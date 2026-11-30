@@ -49,7 +49,8 @@ def readiness(*, registry=None, engines=None):
             state,scope="control",CONTROLS[f.id]
         else:
             state,scope="runtime_required",BLOCKERS.get(f.id,"No registered implementation")
-        rows.append({"id":f.id,"name":f.name,"readiness":state,"scope":scope,
+        from .review_runtime import PREVIEWS
+        rows.append({"id":f.id,"name":f.name,"readiness":state,"scope":scope,"owned_runtime_preview":PREVIEWS.get(f.id),
                      "native_replacement_verified":False,"provider_savings_verified":False})
     counts={key:sum(r["readiness"]==key for r in rows) for key in ("text_engine","structured_candidate","control","runtime_required")}
     return {"total":len(rows),"counts":counts,"features":rows,"provider_savings_verified":False}

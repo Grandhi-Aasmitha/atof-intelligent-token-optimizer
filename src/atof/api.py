@@ -7,7 +7,7 @@ from .service import optimize
 from .reporting import applied_response
 
 app=FastAPI(title='ATOF Phase 8',version='0.8.0')
-DASHBOARD_REVISION = 'native-hooks-v11'
+DASHBOARD_REVISION = 'review-runtime-v12'
 NO_CACHE_HEADERS = {'Cache-Control':'no-store, no-cache, must-revalidate, max-age=0',
                     'Pragma':'no-cache', 'Expires':'0',
                     'X-ATOF-Dashboard-Revision':DASHBOARD_REVISION}
@@ -342,3 +342,9 @@ def recorded_usage_history(request: Request, limit:int=50):
     _local_control_access(request)
     from .analytics import recorded_usage
     return {"records":recorded_usage(limit),"provider_savings_verified":False}
+
+@app.post('/v1/verification/review-five')
+def verify_review_five():
+    """Fixed public synthetic fixtures only; never performs a paid call."""
+    from .review_runtime import review
+    return review()
