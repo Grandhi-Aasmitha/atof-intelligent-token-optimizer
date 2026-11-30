@@ -89,7 +89,7 @@ class OwnedRuntime:
         self.policy=policy or (lambda: (lambda s:s["available"] and s["settings"]["enabled"])(snapshot()))
 
     def ask(self,task,evidence,*,prefix="",required=(),enabled=True,cacheable=False,
-            revision=None,prompt_cache=False,output_cap=None,baseline_cap=256):
+            revision=None,prompt_cache=False,output_cap=None,baseline_cap=256,original_identity=None):
         if not isinstance(task,str) or not task.strip() or not isinstance(evidence,str) or not isinstance(prefix,str):
             raise ValueError("Invalid request")
         if len(task)+len(evidence)+len(prefix)>300000 or not 16<=baseline_cap<=4096:
@@ -106,7 +106,7 @@ class OwnedRuntime:
         if active and prompt_cache and prefix:
             body["prompt_cache_key"]=digest([self.scope,self.model,prefix])
         allowed_cache=bool(active and cacheable and isinstance(revision,str) and revision and required)
-        key=digest([self.scope,revision,body,list(required)])
+        key=digest([self.scope,revision,original_identity,body,list(required)])
         now=self.clock()
         for k in list(self.cache):
             if self.cache[k][0]<=now:del self.cache[k]
@@ -127,8 +127,8 @@ class OwnedRuntime:
         features=[]
         if "prompt_cache_key" in body and r.cached_input_tokens is not None and r.cached_input_tokens>0:
             features.append("core.prompt_caching")
-        if active and output_cap is not None and cap<baseline_cap:
-            features.append("core.output_token") # control applied; not proven reduction
+        if active and output_cap is not None and cap<baseline_cap and quality:
+            features.append("core.output_token") # accepted control; not proven reduction
         return {"answer":r.answer,"cache_hit":False,"model_calls":1,
                 "input_tokens":r.input_tokens,"output_tokens":r.output_tokens,
                 "cached_input_tokens":r.cached_input_tokens,"source":r.source,

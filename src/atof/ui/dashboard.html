@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="atof-dashboard-revision" content="review-runtime-v12">
+<meta name="atof-dashboard-revision" content="hybrid-v13">
 <title>ATOF · Unified dashboard</title>
 <style>
 :root{font-family:system-ui,Segoe UI,sans-serif;color:#182b43;background:#f3f6fa;line-height:1.45}
@@ -12,7 +12,7 @@ label{display:block;font-size:13px;font-weight:650;margin:10px 0 4px}input,selec
 .control-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.toolbar button[aria-pressed=true]{background:#1d548f;color:white}.toolbar button:disabled{opacity:.6}@media(max-width:540px){.control-grid{grid-template-columns:1fr}}
 @media(max-width:850px){.split{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body>
-<header><h1>ATOF · Unified Token Optimization Dashboard</h1><div>See your AI context reduction and the features used.</div><div style="font-size:12px;margin-top:6px">Dashboard revision: review-runtime-v12</div></header>
+<header><h1>ATOF · Unified Token Optimization Dashboard</h1><div>See your AI context reduction and the features used.</div><div style="font-size:12px;margin-top:6px">Dashboard revision: hybrid-v13</div></header>
 <main>
 <section id="connection-panel"><h2>ATOF Control Center</h2><p id="connection" class="muted">Checking ATOF…</p><p id="connection-help" class="muted">Waiting for an AI assistant request.</p>
 <div class="toolbar"><strong>Token optimization</strong><button id="control-on" class="secondary" disabled aria-pressed="false">ON</button><button id="control-off" class="secondary" disabled aria-pressed="false">OFF</button></div>
@@ -26,6 +26,7 @@ label{display:block;font-size:13px;font-weight:650;margin:10px 0 4px}input,selec
 <p id="outcome" role="status" class="muted"></p><h3>Features utilized</h3><div id="applied">No features applied</div><details><summary>Feature evaluation and skip reasons</summary><div class="scroll"><table><thead><tr><th>Feature</th><th>State</th><th>Reason</th></tr></thead><tbody id="feature-diagnostics"></tbody></table></div></details>
 </section>
 <section><h2>Feature catalog <small id="catalog-count"></small></h2><details id="feature-panel"><summary>View all 48 features</summary><p class="muted">Used = applied for this report. Text engines, structured candidates and controls have different execution boundaries. Runtime required = not yet executable. Controls are not counted as token-saving transformations.</p><div id="catalog">Loading feature catalog…</div></details></section>
+<section><h2>Hybrid integration paths</h2><p class="muted">Observed activity, not proof of native host acceptance.</p><div class="scroll"><table><thead><tr><th>Path</th><th>Delivery boundary</th><th>Recent records</th><th>Latest activity</th></tr></thead><tbody id="hybrid-paths"></tbody></table></div><h3>Application runtime effects (separate from input reduction)</h3><p id="application-effects" class="muted">No application runtime record selected.</p></section>
 <section><h2>Five-feature review test</h2><p class="muted">Run the fixed offline fixtures for RAG retrieval, typed semantic compression, prompt caching, response cache and output limit. Simulated provider receipts are not live usage and are not added to native request history.</p><button id="review-five">Run five-feature review</button><p id="review-five-status" role="status"></p><div class="scroll"><table><thead><tr><th>Feature</th><th>Result</th><th>Before → after</th><th>Measurement / scope</th></tr></thead><tbody id="review-five-rows"></tbody></table></div></section>
 <section><h2>Recorded model usage (separate from estimates)</h2><p class="muted">Explicit Copilot host-journal imports or approved Codex gateway receipts. Counts are not matched ON/OFF savings; missing cache or usage stays unavailable.</p><div class="scroll"><table><thead><tr><th>Source / reference</th><th>Model calls</th><th>Input</th><th>Output</th><th>Cached input / read</th></tr></thead><tbody id="recorded-usage"></tbody></table></div></section>
 <section><h2>Request history and comparison</h2>
@@ -58,7 +59,7 @@ function renderCatalog(){
  const card=el('div',null,'feature '+(f.used?'active':f.readiness==='runtime_required'?'planned':'inactive'));
  card.append(el('strong',f.name),el('small',labels[f.state]));if(f.scope)card.append(el('small',f.scope));if(f.owned_runtime_preview)card.append(el('small','Owned review preview: '+f.owned_runtime_preview));card.title=f.id;sections.get(group).append(card)}
 }
-function fromHistory(r){return {id:r.request_id,agent:r.agent,before:r.before_estimate,after:r.after_estimate,removed:r.reduction_estimate,percent:r.reduction_pct,ids:r.features.filter(f=>f.status==='executed').map(f=>f.id),delivery:r.delivery_status,transport:r.transport,fidelity:r.fidelity_status,duration:r.duration_ms,candidate:null,source:r.source_label,deliveryLabel:r.delivery_label,skips:r.skip_reasons||[],trace:r.feature_diagnostics,outcome:r.optimization_outcome,receipt:r.client_reported_outcome,policy:r.control_policy,nativeEvent:r.native_event,nativeSession:r.native_session_ref,nativeReason:r.native_reason,nativeTurn:r.native_turn_ref}}
+function fromHistory(r){return {id:r.request_id,agent:r.agent,before:r.before_estimate,after:r.after_estimate,removed:r.reduction_estimate,percent:r.reduction_pct,ids:r.features.filter(f=>f.status==='executed').map(f=>f.id),delivery:r.delivery_status,transport:r.transport,fidelity:r.fidelity_status,duration:r.duration_ms,candidate:null,source:r.source_label,deliveryLabel:r.delivery_label,skips:r.skip_reasons||[],trace:r.feature_diagnostics,outcome:r.optimization_outcome,receipt:r.client_reported_outcome,policy:r.control_policy,nativeEvent:r.native_event,nativeSession:r.native_session_ref,nativeReason:r.native_reason,nativeTurn:r.native_turn_ref,applicationEffects:r.application_effects}}
 function selectReport(r){
  $('selected').textContent=r?agentName(r.agent):'Waiting for an AI assistant request';
  $('source-label').textContent=r?r.source:'';$('delivery-label').textContent=r?r.deliveryLabel:'';
@@ -70,6 +71,7 @@ function selectReport(r){
  $('outcome').textContent=r?(outcomes[r.outcome]||'Outcome unavailable')+' · '+(r.receipt==='model_response_returned'?'Client reports model response; provider usage unverified.':r.receipt==='submission_unconfirmed'?'Client reports submission unconfirmed.':'Verified provider metrics unavailable.') : '';
  const diagnostics=$('feature-diagnostics');diagnostics.replaceChildren();for(const d of (r?.trace||r?.skips||[]))row(diagnostics,[d.id,d.status,d.reason]);if(!diagnostics.children.length)row(diagnostics,['—','—',r?.trace===null?'Full diagnostics unavailable for older record':'No feature decision recorded']);
  if(r?.nativeEvent){$('details').textContent+=' | Native event: '+r.nativeEvent+' | Session: '+r.nativeSession+' | Turn: '+(r.nativeTurn||'unavailable')+' | '+r.nativeReason;}
+ const app=r?.applicationEffects;$('application-effects').textContent=app?app.status+' · Runtime features: '+(app.runtime_features||[]).join(', ')+' · Calls: '+num(app.model_calls)+' · Input: '+num(app.input_tokens)+' · Output: '+num(app.output_tokens)+' · Cached: '+num(app.cached_input_tokens)+' · End-to-end: '+num(app.latency_ms)+' ms · Quality gate: '+app.quality_passed:'No application runtime record selected.';
  chips($('applied'),r?.ids||[]);
  renderCatalog();
 }
@@ -143,5 +145,6 @@ $('preferred-ide').onchange=()=>changeControl({preferred_ide:$('preferred-ide').
 $('preferred-agent').onchange=()=>changeControl({preferred_agent:$('preferred-agent').value});
 async function refreshUsage(){try{const u=await j('/v1/analytics/recorded-usage');const body=$('recorded-usage');body.replaceChildren();for(const r of u.records)row(body,[r.source+' · '+r.usage_ref.slice(0,12),num(r.model_calls),num(r.input_tokens),num(r.output_tokens),num(r.cache_read_tokens)]);if(!u.records.length)row(body,['No recorded usage available','—','—','—','—'])}catch(e){}}
 $('review-five').onclick=async()=>{const b=$('review-five');b.disabled=true;$('review-five-status').textContent='Running offline fixtures…';try{const r=await post('/v1/verification/review-five',{});$('review-five-rows').replaceChildren();for(const x of r.results)row($('review-five-rows'),[x.feature,x.passed?'PASS':'FAIL',num(x.before)+' → '+num(x.after),x.metric+' · '+x.scope]);$('review-five-status').textContent=r.passed+'/'+r.total+' passed · offline simulated provider; no live savings claim'}catch(e){$('review-five-status').textContent='Review unavailable: '+e.message}finally{b.disabled=false}};
-loadAdapters();refresh();readControl();refreshUsage();setInterval(()=>{refresh();readControl();refreshUsage()},5000);
+async function refreshHybrid(){try{const r=await j('/v1/hybrid/status');const b=$('hybrid-paths');b.replaceChildren();for(const p of r.paths)row(b,[p.name,p.transport+' · '+p.scope,num(p.recent_records),p.latest_native_reason||p.latest_delivery||'Not observed'])}catch(_){$('hybrid-paths').replaceChildren();row($('hybrid-paths'),['Integration status unavailable','—','—','—'])}}
+loadAdapters();refresh();readControl();refreshUsage();refreshHybrid();setInterval(()=>{refresh();readControl();refreshUsage();refreshHybrid()},5000);
 </script></body></html>

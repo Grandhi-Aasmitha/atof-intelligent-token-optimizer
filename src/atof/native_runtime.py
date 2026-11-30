@@ -11,6 +11,7 @@ from .control import snapshot
 from .service import optimize
 from .legacy.tokens import estimate_text
 from .analytics import record
+from .delivery import choose, discard
 
 class NativeEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -106,19 +107,15 @@ def process(event: NativeEvent):
             r.executed_features=[feature];r.executed_feature=feature;r.engine="NativeTestLogEngine"
             r.fidelity_status="passed"
         else:candidate=None
-    if (candidate and r.control_policy=="enabled" and r.fidelity_status=="passed" and r.executed_features
-            and estimate_text(candidate+footer)<estimate_text(event.result)
-            and len((candidate+footer).encode("utf-8"))<len(event.result.encode("utf-8"))):
-        r.original_estimated_tokens=estimate_text(event.result)
-        r.optimized_estimated_tokens=estimate_text(candidate+footer)
+    gate=choose(event.result,candidate+footer if candidate else None,eligible=True,fidelity=r.fidelity_status,
+                features=r.executed_features,enabled=r.control_policy=="enabled" and enabled())
+    if gate.accepted:
+        r.original_estimated_tokens=gate.before
+        r.optimized_estimated_tokens=gate.after
         r.estimated_reduction_tokens=r.original_estimated_tokens-r.optimized_estimated_tokens
         r.estimated_reduction_percent=round(100*r.estimated_reduction_tokens/r.original_estimated_tokens,2)
         r.delivery_status="payload_returned_to_client"
         result.optimized_context=candidate+footer
         return finish(result,"replacement_prepared",{"modifiedResult":{"resultType":"success","textResultForLlm":candidate+footer}})
-    for d in r.decisions:
-        if d.status=="executed":d.status="skipped";d.reason="native_replacement_guard"
-    r.executed_features=[];r.executed_feature=None;r.engine=None
-    r.optimized_estimated_tokens=None;r.estimated_reduction_tokens=None;r.estimated_reduction_percent=None
-    result.optimized_context=None
+    discard(result,"native_replacement_guard")
     return finish(result,"no_safe_reducing_replacement")

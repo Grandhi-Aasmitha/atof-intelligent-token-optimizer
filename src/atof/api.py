@@ -7,7 +7,7 @@ from .service import optimize
 from .reporting import applied_response
 
 app=FastAPI(title='ATOF Phase 8',version='0.8.0')
-DASHBOARD_REVISION = 'review-runtime-v12'
+DASHBOARD_REVISION = 'hybrid-v13'
 NO_CACHE_HEADERS = {'Cache-Control':'no-store, no-cache, must-revalidate, max-age=0',
                     'Pragma':'no-cache', 'Expires':'0',
                     'X-ATOF-Dashboard-Revision':DASHBOARD_REVISION}
@@ -348,3 +348,22 @@ def verify_review_five():
     """Fixed public synthetic fixtures only; never performs a paid call."""
     from .review_runtime import review
     return review()
+
+from .application import ApplicationRequest
+
+@app.post('/v1/applications/prepare')
+def prepare_application(payload: ApplicationRequest, request: Request):
+    """Authorized application REST adapter; caller owns actual provider submission."""
+    _local_control_access(request)
+    if request.headers.get("x-atof-adapter")!="1":
+        raise HTTPException(403,"Explicit application adapter header required")
+    from .application import prepare
+    try:return prepare(payload).public()
+    except PermissionError:raise HTTPException(403,"Application evidence authorization required") from None
+    except ValueError:raise HTTPException(400,"Invalid application request") from None
+
+@app.get('/v1/hybrid/status')
+def hybrid_status(request: Request):
+    _local_control_access(request)
+    from .hybrid import status
+    return status()

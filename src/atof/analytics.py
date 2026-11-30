@@ -26,6 +26,7 @@ def connect(path):
     conn.execute('CREATE TABLE IF NOT EXISTS native_events (request_id TEXT PRIMARY KEY, session_ref TEXT NOT NULL, workspace_ref TEXT NOT NULL, event_name TEXT NOT NULL, reason TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS recorded_usage (usage_ref TEXT PRIMARY KEY, timestamp_utc TEXT NOT NULL, source TEXT NOT NULL, summary_json TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS native_turn_refs (request_id TEXT PRIMARY KEY, turn_ref TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS application_effects (request_id TEXT PRIMARY KEY, summary_json TEXT NOT NULL)')
     return conn
 
 def record(response, native=None):
@@ -84,10 +85,12 @@ def history(limit=50):
     if not path.is_file():return {"enabled":True,"records":[]}
     with closing(connect(path)) as conn, conn:
         conn.row_factory=sqlite3.Row
-        rows=conn.execute("SELECT m.*, COALESCE(p.source_kind, 'legacy_unknown') AS source_kind, d.control_policy, d.decisions_json, c.outcome AS client_reported_outcome, n.session_ref AS native_session_ref, n.workspace_ref AS native_workspace_ref, n.event_name AS native_event, n.reason AS native_reason, t.turn_ref AS native_turn_ref FROM request_metrics m LEFT JOIN request_provenance p ON m.request_id=p.request_id LEFT JOIN request_diagnostics d ON m.request_id=d.request_id LEFT JOIN client_receipts c ON m.request_id=c.request_id LEFT JOIN native_events n ON m.request_id=n.request_id LEFT JOIN native_turn_refs t ON m.request_id=t.request_id ORDER BY m.timestamp_utc DESC,m.request_id DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
+        rows=conn.execute("SELECT m.*, COALESCE(p.source_kind, 'legacy_unknown') AS source_kind, d.control_policy, d.decisions_json, c.outcome AS client_reported_outcome, n.session_ref AS native_session_ref, n.workspace_ref AS native_workspace_ref, n.event_name AS native_event, n.reason AS native_reason, t.turn_ref AS native_turn_ref, a.summary_json AS application_effects_json FROM request_metrics m LEFT JOIN request_provenance p ON m.request_id=p.request_id LEFT JOIN request_diagnostics d ON m.request_id=d.request_id LEFT JOIN client_receipts c ON m.request_id=c.request_id LEFT JOIN native_events n ON m.request_id=n.request_id LEFT JOIN native_turn_refs t ON m.request_id=t.request_id LEFT JOIN application_effects a ON m.request_id=a.request_id ORDER BY m.timestamp_utc DESC,m.request_id DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
     records=[]
     for row in rows:
         item=dict(row)
+        effects=item.pop('application_effects_json',None)
+        item['application_effects']=json.loads(effects) if effects else None
         outcomes=json.loads(item.pop('feature_outcomes_json'))
         stored = item.pop('decisions_json')
         item['feature_diagnostics'] = json.loads(stored) if stored is not None else None
@@ -153,3 +156,16 @@ def recorded_usage(limit=50):
     with closing(connect(path)) as conn, conn:
         rows=conn.execute("SELECT usage_ref,timestamp_utc,source,summary_json FROM recorded_usage ORDER BY timestamp_utc DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
     return [{"usage_ref":a,"timestamp_utc":b,"source":c,**json.loads(d)} for a,b,c,d in rows]
+
+def record_application_effects(request_id,effects):
+    """Counts-only runtime metadata. Never persist the answer, prefix, scope or evidence."""
+    keys=("model","status","runtime_features","model_calls","input_tokens","output_tokens",
+          "cached_input_tokens","quality_passed","latency_ms","prepared_wire_before","prepared_wire_after","source",
+          "cache_hit","output_cap","prompt_cache_requested")
+    summary={k:effects[k] for k in keys if k in effects}
+    path=db_path()
+    if path is None:return False
+    with closing(connect(path)) as conn,conn:
+        conn.execute("INSERT OR IGNORE INTO application_effects VALUES (?,?)",
+                     (request_id,json.dumps(summary,separators=(",",":"))))
+    return True

@@ -9,6 +9,7 @@ from .orchestrator import compose, source_sections
 from .legacy.tokens import estimate_text
 from .premodel import assemble
 from .analytics import record
+from .delivery import choose, policy_enabled
 import sqlite3
 
 
@@ -80,12 +81,15 @@ class AgentAdapter:
                                             record_metrics=False, source_kind="owned_adapter"))
         candidate = response.optimized_context
         prepared = assemble(bound.task, candidate) if candidate else original
-        before, after = estimate_text(original), estimate_text(prepared)
-        if not candidate or response.report.fidelity_status != "passed" or after >= before:
+        gate=choose(original,prepared if candidate else None,eligible=True,fidelity=response.report.fidelity_status,
+                    features=response.report.executed_features,enabled=response.report.control_policy=='enabled' and policy_enabled())
+        before,after=gate.before,gate.after
+        if not gate.accepted:
             response = _clear(response, "owned_payload_prepared",
                               "No accepted reduction; original task and evidence retained.")
             prepared, after = original, before
         else:
+            prepared=gate.payload
             response.report.delivery_status = "owned_payload_prepared"
         if persist:
             _record(response)
@@ -103,6 +107,10 @@ class AgentAdapter:
             raise TypeError("Sender must be callable")
         prepared = self.prepare(request, persist=False)
         response = prepared.response
+        if response.optimized_context is not None and not policy_enabled():
+            # Recheck the shared policy immediately before sending.
+            prepared=self.prepare(request.model_copy(update={'optimization_enabled':False}),persist=False)
+            response=prepared.response
         try:
             answer = sender(prepared.prompt)
         except Exception:

@@ -21,6 +21,7 @@ from .service import optimize
 from .legacy.tokens import estimate_text
 from .native_runtime import enabled, _SENSITIVE, _ERROR
 from .analytics import record, record_usage
+from .delivery import choose
 
 UPSTREAM="https://api.openai.com/v1"
 LIMIT=2_000_000
@@ -99,8 +100,10 @@ def create_app(*,gateway_token,upstream_key,approved_models,transport=None):
         if not reduced or report.report.fidelity_status!="passed" or report.report.control_policy!="enabled":return raw,None
         after={**data,"input":[{**item,"output":reduced}]}
         candidate=json.dumps(after,ensure_ascii=False,separators=(",",":")).encode("utf-8")
-        if len(candidate)>=len(raw) or estimate_text(candidate.decode())>=estimate_text(raw.decode()) or not enabled():return raw,None
-        return candidate,report
+        gate=choose(raw.decode("utf-8"),candidate.decode("utf-8"),eligible=True,fidelity=report.report.fidelity_status,
+                    features=report.report.executed_features,enabled=enabled())
+        if not gate.accepted:return raw,None
+        return gate.payload.encode("utf-8"),report
 
     async def remember(response,request_model):
         value=terminal_candidate(response,request_model)

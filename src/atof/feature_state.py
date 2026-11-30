@@ -33,7 +33,8 @@ def feature_states(record=None, *, registry=None, engines=None):
         info = readiness_by_id.get(f.id, {})
         level = info.get('readiness','runtime_required')
         structured = level == 'structured_candidate'
-        active = (executable and supported or structured and transport == 'structured_api') and f.id in used
+        active = (executable and supported or structured and transport in ('structured_api','owned_adapter') or
+                  f.id == "core.semantic_compression" and transport == "owned_adapter") and f.id in used
         status = ('used' if active else 'structured_available' if structured else 'control_available' if level == 'control' else
                   'planned' if not executable else 'available' if supported else 'unavailable_for_agent')
         result.append({"id":f.id, "name":f.name, "classification":f.classification,
@@ -70,6 +71,9 @@ def present(record):
         item['delivery_label'] = 'Client prepared optimized tool output; model use unverified'
     if item.get("transport") == "vscode_chat_tool":
         item["source_label"] = "Copilot Chat source tool (model use unverified)"
+    if item.get("application_effects"):
+        item["source_label"]="Application SDK (owned sender)"
+        if item["application_effects"].get("status")=="response_cache_hit":item["delivery_label"]="Response cache hit; no model call"
     if item.get("native_event"):
         item["source_label"] = "Copilot native hook (client-reported)"
         if item.get("native_reason") == "replacement_prepared":
