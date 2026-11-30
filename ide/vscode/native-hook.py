@@ -33,6 +33,9 @@ def main():
     if not state.get("available") or not state.get("settings",{}).get("enabled"):return {}
     workspace_ref=digest(os.path.normcase(str(root)))
     out={"event":name,"session_ref":digest(workspace_ref+":"+sid),"workspace_ref":workspace_ref}
+    # Only use an explicit host ID when supplied. Do not infer turn identity from time or prompt text.
+    turn=event.get("turnId",event.get("turn_id"))
+    if isinstance(turn,str) and 0<len(turn)<=512:out["turn_ref"]=digest(out["session_ref"]+":"+turn)
     if name in ("userPromptSubmitted","userPromptTransformed"):
         task=event.get("prompt","")
         if isinstance(task,str) and len(task)<=20000:out["task"]=task

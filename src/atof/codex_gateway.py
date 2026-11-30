@@ -194,8 +194,14 @@ def create_app(*,gateway_token,upstream_key,approved_models,transport=None):
 def main():
     import uvicorn
     models={x.strip() for x in os.environ.get("ATOF_CODEX_APPROVED_MODELS","").split(",") if x.strip()}
+    mode=os.environ.get('ATOF_CODEX_AUTH_MODE','api_key')
+    if mode=='api_key':credential=os.environ.get('ATOF_CODEX_UPSTREAM_API_KEY','')
+    elif mode=='chatgpt_plan_oauth':credential=os.environ.get('ATOF_CODEX_APPROVED_OAUTH_ACCESS_TOKEN','')
+    else:raise ValueError('Unsupported authentication mode')
+    # The caller must obtain its own authorized OAuth token through registered Sign in with ChatGPT.
+    # No automatic discovery, native login token reuse, refresh, or private backend access.
     app=create_app(gateway_token=os.environ.get("ATOF_CODEX_GATEWAY_TOKEN",""),
-                   upstream_key=os.environ.get("ATOF_CODEX_UPSTREAM_API_KEY",""),approved_models=models)
+                   upstream_key=credential,approved_models=models)
     uvicorn.run(app,host="127.0.0.1",port=8769,access_log=False)
 
 if __name__=="__main__":main()

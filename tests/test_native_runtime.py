@@ -13,7 +13,7 @@ def test_native_lifecycle_and_replacement(tmp_path,monkeypatch):
         r=c.post(url,headers=headers,json={"event":event,"session_ref":"a"*64,"workspace_ref":"b"*64,**kwargs})
         assert r.status_code==200
         return r.json()
-    assert call("userPromptSubmitted",task="Explain this application")["hook_output"]=={}
+    assert call("userPromptSubmitted",task="Explain this application",turn_ref="c"*64)["hook_output"]=={}
     assert call("userPromptTransformed",task="Explain this application")["hook_output"]=={}
     body="heartbeat ok\n"*150+"RuntimeError: database unavailable"
     result=call("postToolUse",tool="powershell",command="python run.py",result=body,successful=True)
@@ -30,6 +30,8 @@ def test_native_lifecycle_and_replacement(tmp_path,monkeypatch):
     records=c.get("/v1/analytics/history").json()["records"]
     assert all(r["native_session_ref"]=="a"*64 for r in records)
     assert any(r["native_reason"]=="replacement_prepared" for r in records)
+    assert next(r for r in records if r["native_event"]=="userPromptSubmitted")["native_turn_ref"]=="c"*64
+    assert next(r for r in records if r["native_event"]=="userPromptTransformed")["native_turn_ref"] is None
     assert "heartbeat ok" not in str(records)
     set_enabled(False)
     assert call("userPromptSubmitted",task="ignored")["reason"]=="disabled_or_unavailable"

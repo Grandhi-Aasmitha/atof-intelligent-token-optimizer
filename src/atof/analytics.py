@@ -25,6 +25,7 @@ def connect(path):
     conn.execute('CREATE TABLE IF NOT EXISTS client_receipts (request_id TEXT PRIMARY KEY, outcome TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS native_events (request_id TEXT PRIMARY KEY, session_ref TEXT NOT NULL, workspace_ref TEXT NOT NULL, event_name TEXT NOT NULL, reason TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS recorded_usage (usage_ref TEXT PRIMARY KEY, timestamp_utc TEXT NOT NULL, source TEXT NOT NULL, summary_json TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS native_turn_refs (request_id TEXT PRIMARY KEY, turn_ref TEXT NOT NULL)')
     return conn
 
 def record(response, native=None):
@@ -50,6 +51,8 @@ def record(response, native=None):
         if native:
             conn.execute('INSERT OR IGNORE INTO native_events VALUES (?,?,?,?,?)',
                          (r.request_id, native['session_ref'], native['workspace_ref'], native['event_name'], native['reason']))
+            if native.get('turn_ref'):
+                conn.execute('INSERT OR IGNORE INTO native_turn_refs VALUES (?,?)',(r.request_id,native['turn_ref']))
     return True
 
 def _known_features():
@@ -81,7 +84,7 @@ def history(limit=50):
     if not path.is_file():return {"enabled":True,"records":[]}
     with closing(connect(path)) as conn, conn:
         conn.row_factory=sqlite3.Row
-        rows=conn.execute("SELECT m.*, COALESCE(p.source_kind, 'legacy_unknown') AS source_kind, d.control_policy, d.decisions_json, c.outcome AS client_reported_outcome, n.session_ref AS native_session_ref, n.workspace_ref AS native_workspace_ref, n.event_name AS native_event, n.reason AS native_reason FROM request_metrics m LEFT JOIN request_provenance p ON m.request_id=p.request_id LEFT JOIN request_diagnostics d ON m.request_id=d.request_id LEFT JOIN client_receipts c ON m.request_id=c.request_id LEFT JOIN native_events n ON m.request_id=n.request_id ORDER BY m.timestamp_utc DESC,m.request_id DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
+        rows=conn.execute("SELECT m.*, COALESCE(p.source_kind, 'legacy_unknown') AS source_kind, d.control_policy, d.decisions_json, c.outcome AS client_reported_outcome, n.session_ref AS native_session_ref, n.workspace_ref AS native_workspace_ref, n.event_name AS native_event, n.reason AS native_reason, t.turn_ref AS native_turn_ref FROM request_metrics m LEFT JOIN request_provenance p ON m.request_id=p.request_id LEFT JOIN request_diagnostics d ON m.request_id=d.request_id LEFT JOIN client_receipts c ON m.request_id=c.request_id LEFT JOIN native_events n ON m.request_id=n.request_id LEFT JOIN native_turn_refs t ON m.request_id=t.request_id ORDER BY m.timestamp_utc DESC,m.request_id DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
     records=[]
     for row in rows:
         item=dict(row)

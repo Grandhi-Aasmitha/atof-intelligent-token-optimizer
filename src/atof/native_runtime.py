@@ -17,6 +17,7 @@ class NativeEvent(BaseModel):
     event: Literal["sessionStart","userPromptSubmitted","userPromptTransformed","postToolUse","postToolUseFailure","sessionEnd"]
     session_ref: str = Field(pattern=r"^[0-9a-f]{64}$")
     workspace_ref: str = Field(pattern=r"^[0-9a-f]{64}$")
+    turn_ref: str | None = Field(default=None,pattern=r"^[0-9a-f]{64}$")
     task: str = Field(default="",max_length=20000)
     tool: str = Field(default="",max_length=128)
     command: str = Field(default="",max_length=20000)
@@ -61,7 +62,7 @@ def passing_pytest(body):
 
 def process(event: NativeEvent):
     if not enabled(): return {"hook_output":{},"reason":"disabled_or_unavailable"}
-    meta={"session_ref":event.session_ref,"workspace_ref":event.workspace_ref,"event_name":event.event}
+    meta={"session_ref":event.session_ref,"workspace_ref":event.workspace_ref,"event_name":event.event,"turn_ref":event.turn_ref}
     def finish(result,reason,output=None):
         if not enabled(): return {"hook_output":{},"reason":"disabled_or_unavailable"}
         meta["reason"]=reason
