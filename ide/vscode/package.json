@@ -2,7 +2,7 @@
   "name": "atof-selection-optimizer",
   "displayName": "ATOF Control Center",
   "description": "Shared local optimization controls and approved VS Code model and MCP integrations",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "publisher": "atof-local",
   "private": true,
   "engines": {
@@ -34,6 +34,14 @@
       {
         "command": "atof.disableCopilot",
         "title": "ATOF: Remove Extension-Provided Copilot MCP"
+      },
+      {
+        "command": "atof.configureNative",
+        "title": "ATOF: Configure Native Copilot Hooks"
+      },
+      {
+        "command": "atof.nativeDiagnostics",
+        "title": "ATOF: Native Integration Diagnostics"
       }
     ],
     "configuration": {
@@ -128,7 +136,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },

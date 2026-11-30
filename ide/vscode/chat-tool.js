@@ -15,7 +15,7 @@ function inside(root,target){
   const rel=path.relative(root,target);
   return !!rel&&!path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+path.sep);
 }
-async function readContext({input,token,api,budget,trusted,roots}){
+async function readContext({input,token,api,budget,trusted,roots,onOutcome=()=>{}}){
   const bypass='ATOF unavailable or not applicable; use normal authorized source tools if needed.';
   const disabled='ATOF is OFF; use normal authorized source tools.';
   try{
@@ -68,8 +68,10 @@ async function readContext({input,token,api,budget,trusted,roots}){
       const latest=await api('/v1/control');if(!latest.available||!latest.settings.enabled)return disabled;
       try{await api('/v1/integrations/vscode-native/receipt','POST',{request_id:report.request_id},{'X-ATOF-Adapter':'1'});}catch(_){}
       if(token?.isCancellationRequested||!trusted())return bypass;
+      onOutcome({accepted:true,report});
       return result.optimized_context;
     }
+    onOutcome({accepted:false,report});
     return files.map(f=>'# '+f.path+'\n'+f.content).join('\n\n');
   }catch(_){return bypass;}
 }

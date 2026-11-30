@@ -7,7 +7,7 @@ from .service import optimize
 from .reporting import applied_response
 
 app=FastAPI(title='ATOF Phase 8',version='0.8.0')
-DASHBOARD_REVISION = 'phase13-diagnostics-v10'
+DASHBOARD_REVISION = 'native-hooks-v11'
 NO_CACHE_HEADERS = {'Cache-Control':'no-store, no-cache, must-revalidate, max-age=0',
                     'Pragma':'no-cache', 'Expires':'0',
                     'X-ATOF-Dashboard-Revision':DASHBOARD_REVISION}
@@ -326,3 +326,13 @@ def vscode_native_receipt(payload: NativeReceipt, request: Request):
         raise HTTPException(403,"Explicit local adapter header required")
     from .analytics import native_receipt
     return {"recorded":native_receipt(str(payload.request_id)),"model_consumption_verified":False,"provider_savings_verified":False}
+
+from .native_runtime import NativeEvent
+
+@app.post('/v1/integrations/copilot-native/event')
+def copilot_native_event(payload: NativeEvent, request: Request):
+    _local_control_access(request)
+    if request.headers.get("x-atof-adapter") != "1":
+        raise HTTPException(403,"Explicit local adapter header required")
+    from .native_runtime import process
+    return process(payload)

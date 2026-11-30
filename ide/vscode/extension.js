@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const {localOrigin,request}=require('./client');
 const {buildRequest,acceptPrepared,sendOne,compareInput}=require('./owned');
 const {readContext,TOOL_NAME}=require('./chat-tool');
+const native=require('./native-setup');
 const config=()=>vscode.workspace.getConfiguration('atof');
 const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8081'));
 const api=(route,method,payload,headers)=>request(origin(),route,method,payload,headers);
@@ -107,11 +108,65 @@ function activate(ctx) {
   const status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,90);
   status.command='atof.openDashboard';status.text='$(shield) ATOF';status.show();
   ctx.subscriptions.push(status);
+  const output=vscode.window.createOutputChannel('ATOF Native Integration');ctx.subscriptions.push(output);
+  const roots=()=> (vscode.workspace.workspaceFolders||[]).filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath);
+  function notify(before,after,ids){
+    if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after>=before)return;
+    const saved=before-after;
+    vscode.window.showInformationMessage('ATOF: estimated context reduction '+before+' → '+after+' ('+saved+' tokens); '+ids.join(', ')+'. Model use and billed savings unverified.','View Report').then(action=>{if(action==='View Report')dashboard()});
+  }
+  async function onboard(){
+    try{
+      trustedLocal();const folders=roots();if(folders.length!==1)return safeError('Open one trusted local workspace.');
+      const root=fs.realpathSync(folders[0]);
+      const picked=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:false,canSelectFolders:false,openLabel:'Select approved Python executable (ATOF virtual environment)'});
+      if(!picked?.length||picked[0].scheme!=='file')return;
+      const python=picked[0].fsPath,script=path.join(ctx.extensionPath,'native-hook.py');
+      if(!/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/i.test(path.basename(python)))return safeError('Select an approved Python executable.');
+      const consent=await vscode.window.showWarningMessage('Register six Copilot lifecycle hooks in this workspace? Hooks send supported prompt/tool evidence to the local ATOF service. Existing hook files and security settings are not overwritten. Review organization policy first.',{modal:true},'Register hooks');
+      if(consent!=='Register hooks')return;
+      const target=await native.install(root,python,script,origin());
+      output.appendLine('Workspace hook configuration created or already identical: '+target);
+      vscode.window.showInformationMessage('ATOF native hooks configured. Start a new local Copilot session; execution is not yet verified.');
+    }catch(e){output.appendLine('Native onboarding failed: '+e.message);safeError('Native onboarding incomplete; see ATOF Native Integration output.')}
+  }
+  async function diagnostic(){
+    const folders=roots();
+    const installed=folders.length===1&&await native.configured(folders[0]);
+    let reachable=false,observed=false;
+    try{const state=await api('/v1/control');reachable=state.available;const h=await api('/v1/analytics/history?limit=200');if(folders.length===1){const key=native.workspaceRef(fs.realpathSync(folders[0]));observed=h.records.some(r=>r.native_workspace_ref===key)}}catch(_){}
+    const line='ATOF native: local service '+(reachable?'reachable':'unavailable')+'; trusted '+vscode.workspace.isTrusted+'; hook file '+(installed?'present':'missing')+'; hook activity '+(observed?'recorded':'not observed')+'; tool API '+Boolean(vscode.lm?.registerTool);
+    output.appendLine(line);output.show(true);vscode.window.showInformationMessage(line);
+  }
+  let seeded=false,seen=new Set(),polling=false;
+  async function nativePoll(){
+    if(polling)return;polling=true;
+    try{if(!vscode.workspace.isTrusted||vscode.env.remoteName||roots().length!==1)return;
+      const key=native.workspaceRef(fs.realpathSync(roots()[0]));
+      const data=await api('/v1/analytics/history?limit=200');
+      if(!data.enabled)return;
+      const records=data.records.filter(r=>r.native_workspace_ref===key);
+      if(seeded)for(const r of records.slice().reverse())if(!seen.has(r.request_id)){
+        output.appendLine('Native '+r.native_event+': '+r.native_reason+' ('+r.request_id+')');
+        if(r.native_reason==='replacement_prepared')notify(r.before_estimate,r.after_estimate,r.features.map(f=>f.id));
+      }
+      seen=new Set(records.map(r=>r.request_id));seeded=true;
+    }catch(_){}finally{polling=false}
+  }
+  const pollTimer=setInterval(nativePoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(pollTimer)});nativePoll();
+  if(vscode.workspace.isTrusted&&!vscode.env.remoteName&&roots().length===1){
+    const root=roots()[0],key='atof.nativeOnboardingOffered';
+    native.configured(root).then(async installed=>{if(installed||ctx.workspaceState.get(key))return;
+      await ctx.workspaceState.update(key,true);
+      const choice=await vscode.window.showInformationMessage('ATOF: configure native Copilot hooks once for this workspace to observe normal chat and optimize eligible tool output.','Configure','Later');
+      if(choice==='Configure')await onboard();
+    }).catch(()=>{});
+  }
   if(vscode.lm?.registerTool && vscode.LanguageModelToolResult && vscode.LanguageModelTextPart){
     ctx.subscriptions.push(vscode.lm.registerTool(TOOL_NAME,{
       prepareInvocation(options){return {invocationMessage:'ATOF: read and optimize source',confirmationMessages:{title:'Allow ATOF source retrieval?',message:'Read authorized source in this trusted workspace, send it to local ATOF and return evidence to Copilot: '+String(options.input?.paths?.join(', ')||options.input?.path||'')}};},
       async invoke(options,token){
-        const result=await readContext({input:options.input,token,api,budget:budget(),trusted:()=>vscode.workspace.isTrusted&&!vscode.env.remoteName,roots:()=> (vscode.workspace.workspaceFolders||[]).filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath)});
+        const result=await readContext({input:options.input,token,api,budget:budget(),trusted:()=>vscode.workspace.isTrusted&&!vscode.env.remoteName,roots,onOutcome:({accepted,report})=>{output.appendLine('Native source tool: '+(accepted?'candidate accepted':'no candidate')+' ('+report.request_id+')');if(accepted)notify(report.original_estimated_tokens,report.optimized_estimated_tokens,report.executed_features)}});
         return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(result)]);
       }
     }));
@@ -158,7 +213,7 @@ function activate(ctx) {
     await ctx.globalState.update(KEY,undefined);event.fire();
     vscode.window.showInformationMessage('Extension-provided MCP definition removed. Stop an existing running MCP server through VS Code if needed.');
   }
-  const commands={'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
+  const commands={'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));

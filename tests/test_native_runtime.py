@@ -1,0 +1,36 @@
+from fastapi.testclient import TestClient
+from atof.api import app
+from atof.control import set_enabled
+
+def test_native_lifecycle_and_replacement(tmp_path,monkeypatch):
+    monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_DB",str(tmp_path/"history.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_ENABLED","1")
+    c=TestClient(app,base_url="http://127.0.0.1:8081")
+    url="/v1/integrations/copilot-native/event"
+    headers={"X-ATOF-Adapter":"1"}
+    def call(event,**kwargs):
+        r=c.post(url,headers=headers,json={"event":event,"session_ref":"a"*64,"workspace_ref":"b"*64,**kwargs})
+        assert r.status_code==200
+        return r.json()
+    assert call("userPromptSubmitted",task="Explain this application")["hook_output"]=={}
+    assert call("userPromptTransformed",task="Explain this application")["hook_output"]=={}
+    body="heartbeat ok\n"*150+"RuntimeError: database unavailable"
+    result=call("postToolUse",tool="powershell",command="python run.py",result=body,successful=True)
+    text=result["hook_output"]["modifiedResult"]["textResultForLlm"]
+    assert "RuntimeError: database unavailable" in text and len(text)<len(body)
+    assert not result["provider_savings_verified"]
+    logs="".join(f"tests/test_api.py::test_endpoint_{i} PASSED [100%]\n" for i in range(160))+"================= 160 passed in 2.10s =================\n"
+    result=call("postToolUse",tool="bash",command="pytest -v",result=logs,successful=True)
+    text=result["hook_output"]["modifiedResult"]["textResultForLlm"]
+    assert all(f"tests/test_api.py::test_endpoint_{i}\n" in text for i in range(160))
+    assert "160 passed in 2.10s" in text
+    assert call("postToolUse",tool="read",result=logs,successful=True)["hook_output"]=={}
+    assert call("postToolUse",tool="bash",result=body,successful=False)["hook_output"]=={}
+    records=c.get("/v1/analytics/history").json()["records"]
+    assert all(r["native_session_ref"]=="a"*64 for r in records)
+    assert any(r["native_reason"]=="replacement_prepared" for r in records)
+    assert "heartbeat ok" not in str(records)
+    set_enabled(False)
+    assert call("userPromptSubmitted",task="ignored")["reason"]=="disabled_or_unavailable"
+    assert len(c.get("/v1/analytics/history").json()["records"])==len(records)

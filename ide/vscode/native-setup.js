@@ -1,0 +1,40 @@
+'use strict';
+// One dedicated managed workspace file. Never modify global policy or other hooks.
+const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const EVENTS=['sessionStart','userPromptSubmitted','userPromptTransformed','postToolUse','postToolUseFailure','sessionEnd'];
+const NAME='atof-native-local.json';
+const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
+const workspaceRef=root=>hash(process.platform==='win32'?root.toLowerCase():root);
+const posix=s=>"'"+s.replace(/'/g,"'\\''")+"'";
+const ps=s=>"'"+s.replace(/'/g,"''")+"'";
+function configuration(root,python,script,origin){
+  if([root,python,script].some(s=>typeof s!=='string'||!path.isAbsolute(s)||/[\r\n\0]/.test(s)))throw Error('Absolute paths required');
+  return {version:1,hooks:Object.fromEntries(EVENTS.map(event=>[event,[{type:'command',command:[python,'-I',script,event].map(posix).join(' '),powershell:'& '+[python,'-I',script,event].map(ps).join(' '),cwd:root,timeoutSec:15,env:{ATOF_NATIVE_WORKSPACE:root,ATOF_NATIVE_ORIGIN:origin}}]]))};
+}
+async function folder(root,create=false){
+  const actual=await fs.realpath(root);
+  if(path.relative(root,actual)!==''||path.parse(actual).root===actual)throw Error('Linked or root workspace not allowed');
+  let current=actual;
+  for(const name of ['.github','hooks']){
+    current=path.join(current,name);
+    if(create)try{await fs.mkdir(current)}catch(e){if(e.code!=='EEXIST')throw e}
+    const st=await fs.lstat(current);
+    if(!st.isDirectory()||st.isSymbolicLink()||path.relative(current,await fs.realpath(current))!=='')throw Error('Linked hook directory not allowed');
+  }
+  return current;
+}
+async function install(root,python,script,origin){
+  for(const file of [python,script])if(!(await fs.stat(file)).isFile())throw Error('Missing executable or hook');
+  const dir=await folder(root,true),target=path.join(dir,NAME),data=JSON.stringify(configuration(root,python,script,origin),null,2)+'\n';
+  try{await fs.writeFile(target,data,{flag:'wx',mode:0o600});return target}
+  catch(e){
+    if(e.code!=='EEXIST')throw e;
+    const st=await fs.lstat(target);
+    if(!st.isFile()||st.isSymbolicLink()||st.size>100000||await fs.readFile(target,'utf8')!==data)throw Error('Existing hook differs; review it manually, no overwrite');
+    return target;
+  }
+}
+async function configured(root){
+  try{const target=path.join(await folder(root),NAME);const st=await fs.lstat(target);return st.isFile()&&!st.isSymbolicLink()}catch(_){return false}
+}
+module.exports={install,configured,configuration,workspaceRef,EVENTS};

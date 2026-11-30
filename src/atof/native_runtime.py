@@ -1,0 +1,123 @@
+"""Workspace-approved Copilot hook bridge. No execution or model calls.
+
+Adapted from the consolidated ATOF 2026-11-23 hook contracts. Hook outputs
+are candidate replacements, never proof of host acceptance or provider usage.
+"""
+import re
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+from .models import OptimizeRequest, FeatureDecision
+from .control import snapshot
+from .service import optimize
+from .legacy.tokens import estimate_text
+from .analytics import record
+
+class NativeEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event: Literal["sessionStart","userPromptSubmitted","userPromptTransformed","postToolUse","postToolUseFailure","sessionEnd"]
+    session_ref: str = Field(pattern=r"^[0-9a-f]{64}$")
+    workspace_ref: str = Field(pattern=r"^[0-9a-f]{64}$")
+    task: str = Field(default="",max_length=20000)
+    tool: str = Field(default="",max_length=128)
+    command: str = Field(default="",max_length=20000)
+    result: str = Field(default="",max_length=300000)
+    successful: bool = False
+
+_SENSITIVE = re.compile(r"(?i)-----BEGIN .*PRIVATE KEY-----|(?:password|api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*\S+|authorization\s*:\s*bearer|gh[pousr]_[A-Za-z0-9]{20,}")
+_ERROR = re.compile(r"(?m)^(?:\s*[\w.]+(?:Error|Exception):|Traceback \(most recent call last\):|ERROR[: ])")
+_CASE = re.compile(r"^(\S+::[^\r\n]+?)\s+PASSED(?:\s+\[\s*\d+%\])?\s*$")
+_SUMMARY = re.compile(r"^=+\s*(\d+) passed(?:,\s*\d+ warnings?)?\s+in\s+[\d.]+s\s*=+\s*$")
+_COLLECTED = re.compile(r"^(?:collecting \.\.\. )?collected (\d+) items?\s*$")
+_FAILURE = re.compile(r"\b(?:FAILED|ERROR|Traceback|AssertionError|skipped|xfail|xpass)\b",re.I)
+_FOOTER = re.compile(r"(\r?\n<shellId: [\w.-]+ completed with exit code 0>[ \t\r\n]*)\Z")
+_TERMINALS = {"bash","powershell","run_in_terminal","terminal","shell"}
+_TASKS = {"test_output":"Analyze test results", "error_output":"Analyze error diagnostics"}
+
+def enabled():
+    state=snapshot()
+    return state["available"] and state["settings"]["enabled"]
+
+def terminal_body(value):
+    match=_FOOTER.search(value)
+    body,footer=(value[:match.start()],match.group()) if match else (value,"")
+    if "<shellId:" in body or body.lstrip().startswith(("{","[")) or "\x00" in body:
+        return None
+    return body,footer
+
+def passing_pytest(body):
+    """Keep every case identifier, summary and non-case line."""
+    if _FAILURE.search(body): return None
+    lines=body.splitlines(keepends=True)
+    cases=[(i,_CASE.fullmatch(line.rstrip("\r\n"))) for i,line in enumerate(lines)]
+    cases=[(i,m) for i,m in cases if m]
+    summaries=[m for line in lines if (m:=_SUMMARY.fullmatch(line.strip()))]
+    if len(cases)<2 or len(summaries)!=1 or int(summaries[0][1])!=len(cases): return None
+    if any(int(m[1])!=len(cases) for line in lines if (m:=_COLLECTED.fullmatch(line.strip()))):return None
+    if len({m[1] for _,m in cases})!=len(cases):return None
+    indexes=[i for i,_ in cases]
+    if indexes!=list(range(indexes[0],indexes[-1]+1)):return None
+    replacement="ATOF: all listed test cases PASSED:\n"+"\n".join(m[1] for _,m in cases)+"\n"
+    return "".join(lines[:indexes[0]])+replacement+"".join(lines[indexes[-1]+1:])
+
+def process(event: NativeEvent):
+    if not enabled(): return {"hook_output":{},"reason":"disabled_or_unavailable"}
+    meta={"session_ref":event.session_ref,"workspace_ref":event.workspace_ref,"event_name":event.event}
+    def finish(result,reason,output=None):
+        if not enabled(): return {"hook_output":{},"reason":"disabled_or_unavailable"}
+        meta["reason"]=reason
+        if output is None:result.report.delivery_status="observed_only"
+        record(result,native=meta)
+        return {"hook_output":output or {},"reason":reason,"request_id":result.report.request_id,
+                "model_consumption_verified":False,"provider_savings_verified":False}
+    def observe(reason,task=None):
+        result=optimize(OptimizeRequest(task=task or event.event,agent="copilot",execute=False,delivery_mode="observe_only"),
+                        transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)
+        return finish(result,reason)
+    if event.event=="userPromptSubmitted":
+        return observe("prompt_observed",event.task if event.task.strip() else None)
+    if event.event=="userPromptTransformed":
+        return observe("native_prompt_preserved_no_safe_typed_parts",event.task if event.task.strip() else None)
+    if event.event!="postToolUse":
+        return observe("tool_failure_preserved" if event.event=="postToolUseFailure" else "lifecycle_observed")
+    if event.tool.lower() not in _TERMINALS or not event.successful or not event.result:
+        return observe("unsupported_or_non_successful_tool_result")
+    if _SENSITIVE.search(event.result):return observe("sensitive_evidence_preserved")
+    parts=terminal_body(event.result)
+    if parts is None:return observe("unknown_result_envelope_preserved")
+    body,footer=parts
+    if _ERROR.search(body):
+        slot="error_output"
+    elif re.search(r"\bpytest\b",event.command,re.I) and passing_pytest(body):
+        slot="test_output"
+    elif body.startswith("diff --git "):
+        return observe("diff_preserved_without_verified_review_intent")
+    else:return observe("no_recognized_safe_evidence")
+    result=optimize(OptimizeRequest(task=_TASKS[slot],agent="copilot",**{slot:body}),
+                    transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)
+    r=result.report
+    candidate=result.optimized_context
+    if slot=="test_output":
+        candidate=passing_pytest(body)
+        feature="coding.test_log"
+        before,after=estimate_text(body+footer),estimate_text((candidate or body)+footer)
+        if candidate and after<before:
+            r.decisions=[FeatureDecision(feature_id=feature,status="executed",reason="native_all_pass_identifiers_preserved",estimated_before=before,estimated_after=after)]
+            r.executed_features=[feature];r.executed_feature=feature;r.engine="NativeTestLogEngine"
+            r.fidelity_status="passed"
+        else:candidate=None
+    if (candidate and r.control_policy=="enabled" and r.fidelity_status=="passed" and r.executed_features
+            and estimate_text(candidate+footer)<estimate_text(event.result)
+            and len((candidate+footer).encode("utf-8"))<len(event.result.encode("utf-8"))):
+        r.original_estimated_tokens=estimate_text(event.result)
+        r.optimized_estimated_tokens=estimate_text(candidate+footer)
+        r.estimated_reduction_tokens=r.original_estimated_tokens-r.optimized_estimated_tokens
+        r.estimated_reduction_percent=round(100*r.estimated_reduction_tokens/r.original_estimated_tokens,2)
+        r.delivery_status="payload_returned_to_client"
+        result.optimized_context=candidate+footer
+        return finish(result,"replacement_prepared",{"modifiedResult":{"resultType":"success","textResultForLlm":candidate+footer}})
+    for d in r.decisions:
+        if d.status=="executed":d.status="skipped";d.reason="native_replacement_guard"
+    r.executed_features=[];r.executed_feature=None;r.engine=None
+    r.optimized_estimated_tokens=None;r.estimated_reduction_tokens=None;r.estimated_reduction_percent=None
+    result.optimized_context=None
+    return finish(result,"no_safe_reducing_replacement")

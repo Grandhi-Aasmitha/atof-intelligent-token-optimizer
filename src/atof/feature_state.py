@@ -69,6 +69,12 @@ def present(record):
         item['delivery_label'] = 'Client prepared optimized tool output; model use unverified'
     if item.get("transport") == "vscode_chat_tool":
         item["source_label"] = "Copilot Chat source tool (model use unverified)"
+    if item.get("native_event"):
+        item["source_label"] = "Copilot native hook (client-reported)"
+        if item.get("native_reason") == "replacement_prepared":
+            item["delivery_label"] = "Hook replacement prepared; host acceptance unverified"
+        else:
+            item["delivery_label"] = "Observed only: " + item["native_reason"]
     return item
 
 

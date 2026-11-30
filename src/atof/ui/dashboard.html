@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="atof-dashboard-revision" content="phase13-diagnostics-v10">
+<meta name="atof-dashboard-revision" content="native-hooks-v11">
 <title>ATOF · Unified dashboard</title>
 <style>
 :root{font-family:system-ui,Segoe UI,sans-serif;color:#182b43;background:#f3f6fa;line-height:1.45}
@@ -56,7 +56,7 @@ function renderCatalog(){
  const card=el('div',null,'feature '+(f.used?'active':f.readiness==='runtime_required'?'planned':'inactive'));
  card.append(el('strong',f.name),el('small',labels[f.state]));if(f.scope)card.append(el('small',f.scope));card.title=f.id;sections.get(group).append(card)}
 }
-function fromHistory(r){return {id:r.request_id,agent:r.agent,before:r.before_estimate,after:r.after_estimate,removed:r.reduction_estimate,percent:r.reduction_pct,ids:r.features.filter(f=>f.status==='executed').map(f=>f.id),delivery:r.delivery_status,transport:r.transport,fidelity:r.fidelity_status,duration:r.duration_ms,candidate:null,source:r.source_label,deliveryLabel:r.delivery_label,skips:r.skip_reasons||[],trace:r.feature_diagnostics,outcome:r.optimization_outcome,receipt:r.client_reported_outcome,policy:r.control_policy}}
+function fromHistory(r){return {id:r.request_id,agent:r.agent,before:r.before_estimate,after:r.after_estimate,removed:r.reduction_estimate,percent:r.reduction_pct,ids:r.features.filter(f=>f.status==='executed').map(f=>f.id),delivery:r.delivery_status,transport:r.transport,fidelity:r.fidelity_status,duration:r.duration_ms,candidate:null,source:r.source_label,deliveryLabel:r.delivery_label,skips:r.skip_reasons||[],trace:r.feature_diagnostics,outcome:r.optimization_outcome,receipt:r.client_reported_outcome,policy:r.control_policy,nativeEvent:r.native_event,nativeSession:r.native_session_ref,nativeReason:r.native_reason}}
 function selectReport(r){
  $('selected').textContent=r?agentName(r.agent):'Waiting for an AI assistant request';
  $('source-label').textContent=r?r.source:'';$('delivery-label').textContent=r?r.deliveryLabel:'';
@@ -67,6 +67,7 @@ function selectReport(r){
  const outcomes={candidate_generated:'Reducing candidate generated (not proof of model use)',disabled:'Optimization disabled by global switch',request_disabled:'Optimization disabled for this request',settings_unavailable:'Settings unavailable; original retained',no_eligible_evidence_or_strategy:'No eligible evidence or registered strategy',no_accepted_reduction:'No safe reducing candidate accepted; original retained',optimizer_failed:'Optimizer failed; original retained',legacy_diagnostics_unavailable:'Older record; full diagnostics unavailable. Reproduce to collect a trace.'};
  $('outcome').textContent=r?(outcomes[r.outcome]||'Outcome unavailable')+' · '+(r.receipt==='model_response_returned'?'Client reports model response; provider usage unverified.':r.receipt==='submission_unconfirmed'?'Client reports submission unconfirmed.':'Verified provider metrics unavailable.') : '';
  const diagnostics=$('feature-diagnostics');diagnostics.replaceChildren();for(const d of (r?.trace||r?.skips||[]))row(diagnostics,[d.id,d.status,d.reason]);if(!diagnostics.children.length)row(diagnostics,['—','—',r?.trace===null?'Full diagnostics unavailable for older record':'No feature decision recorded']);
+ if(r?.nativeEvent){$('details').textContent+=' | Native event: '+r.nativeEvent+' | Session: '+r.nativeSession+' | '+r.nativeReason;}
  chips($('applied'),r?.ids||[]);
  renderCatalog();
 }
