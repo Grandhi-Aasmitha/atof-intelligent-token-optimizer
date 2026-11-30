@@ -20,6 +20,7 @@ class NativeEvent(BaseModel):
     workspace_ref: str = Field(pattern=r"^[0-9a-f]{64}$")
     turn_ref: str | None = Field(default=None,pattern=r"^[0-9a-f]{64}$")
     task: str = Field(default="",max_length=20000)
+    transformed_prompt: str | None = Field(default=None,max_length=300000)
     tool: str = Field(default="",max_length=128)
     command: str = Field(default="",max_length=20000)
     result: str = Field(default="",max_length=300000)
@@ -78,7 +79,34 @@ def process(event: NativeEvent):
     if event.event=="userPromptSubmitted":
         return observe("prompt_observed",event.task if event.task.strip() else None)
     if event.event=="userPromptTransformed":
-        return observe("native_prompt_preserved_no_safe_typed_parts",event.task if event.task.strip() else None)
+        # Only an explicit diagnostic request and strictly recognized plain log.
+        # Never touch host-added attachments, instructions, arbitrary prose or code.
+        original=event.transformed_prompt
+        if not original or original!=event.task or _SENSITIVE.search(original):
+            return observe("native_prompt_preserved_no_safe_typed_parts",event.task if event.task.strip() else None)
+        match=re.fullmatch(r"(?i)(Analyze the following (?:application )?error log(?: and (?:explain|identify) the root cause)?:\r?\n\r?\n)(.+)",original,re.S)
+        if not match:return observe("native_prompt_preserved_no_safe_typed_parts",event.task)
+        header,body=match.groups()
+        lines=body.splitlines()
+        if len(lines)<4 or not all(re.fullmatch(r"heartbeat ok",x,re.I) for x in lines[:-1]) or not re.fullmatch(r"[\w.]+(?:Error|Exception): [^\r\n]{1,500}",lines[-1]):
+            return observe("native_prompt_preserved_no_safe_typed_parts",event.task)
+        result=optimize(OptimizeRequest(task=header.strip(),agent="copilot",error_output=body),
+                        transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)
+        r=result.report
+        candidate=result.optimized_context
+        gate=choose(original,header+candidate if candidate else None,eligible=True,
+                    fidelity=r.fidelity_status,features=r.executed_features,
+                    enabled=r.control_policy=="enabled" and enabled())
+        if not gate.accepted:
+            discard(result,gate.reason)
+            return finish(result,"no_safe_reducing_transformed_prompt")
+        r.original_estimated_tokens=gate.before
+        r.optimized_estimated_tokens=gate.after
+        r.estimated_reduction_tokens=gate.before-gate.after
+        r.estimated_reduction_percent=round(100*(gate.before-gate.after)/gate.before,2)
+        r.delivery_status="payload_returned_to_client"
+        result.optimized_context=gate.payload
+        return finish(result,"transformed_prompt_replacement_prepared",{"modifiedTransformedPrompt":gate.payload})
     if event.event!="postToolUse":
         return observe("tool_failure_preserved" if event.event=="postToolUseFailure" else "lifecycle_observed")
     if event.tool.lower() not in _TERMINALS or not event.successful or not event.result:

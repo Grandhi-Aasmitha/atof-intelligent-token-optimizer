@@ -72,11 +72,11 @@ def present(record):
     if item.get("transport") == "vscode_chat_tool":
         item["source_label"] = "Copilot Chat source tool (model use unverified)"
     if item.get("application_effects"):
-        item["source_label"]="Application SDK (owned sender)"
+        item["source_label"]="Application REST preparation" if item["application_effects"].get("status")=="caller_must_submit" else "Application SDK (owned sender)"
         if item["application_effects"].get("status")=="response_cache_hit":item["delivery_label"]="Response cache hit; no model call"
     if item.get("native_event"):
         item["source_label"] = "Copilot native hook (client-reported)"
-        if item.get("native_reason") == "replacement_prepared":
+        if item.get("native_reason") in ("replacement_prepared","transformed_prompt_replacement_prepared"):
             item["delivery_label"] = "Hook replacement prepared; host acceptance unverified"
         else:
             item["delivery_label"] = "Observed only: " + item["native_reason"]

@@ -37,4 +37,19 @@ async function install(root,python,script,origin){
 async function configured(root){
   try{const target=path.join(await folder(root),NAME);const st=await fs.lstat(target);return st.isFile()&&!st.isSymbolicLink()}catch(_){return false}
 }
-module.exports={install,configured,configuration,workspaceRef,EVENTS};
+async function inspect(root,script){
+  try{
+    const target=path.join(await folder(root),NAME);
+    const st=await fs.lstat(target);
+    if(!st.isFile()||st.isSymbolicLink()||st.size>100000)return 'invalid';
+    const data=JSON.parse(await fs.readFile(target,'utf8'));
+    if(data.version!==1||!data.hooks||!EVENTS.every(e=>Array.isArray(data.hooks[e])&&data.hooks[e].length===1))return 'invalid';
+    const present=EVENTS.every(e=>{
+      const h=data.hooks[e][0];
+      return h.type==='command'&&typeof h.command==='string'&&h.command.includes(posix(script))&&
+             typeof h.powershell==='string'&&h.powershell.includes(ps(script));
+    });
+    return present?'current_script_referenced':'stale_or_modified';
+  }catch(e){return e.code==='ENOENT'?'missing':'invalid'}
+}
+module.exports={install,configured,configuration,workspaceRef,inspect,EVENTS};

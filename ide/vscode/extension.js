@@ -132,10 +132,10 @@ function activate(ctx) {
   }
   async function diagnostic(){
     const folders=roots();
-    const installed=folders.length===1&&await native.configured(folders[0]);
+    const installed=folders.length===1?await native.inspect(folders[0],path.join(ctx.extensionPath,'native-hook.py')):'single_workspace_required';
     let reachable=false,observed=false;
     try{const state=await api('/v1/control');reachable=state.available;const h=await api('/v1/analytics/history?limit=200');if(folders.length===1){const key=native.workspaceRef(fs.realpathSync(folders[0]));observed=h.records.some(r=>r.native_workspace_ref===key)}}catch(_){}
-    const line='ATOF native: local service '+(reachable?'reachable':'unavailable')+'; trusted '+vscode.workspace.isTrusted+'; hook file '+(installed?'present':'missing')+'; hook activity '+(observed?'recorded':'not observed')+'; tool API '+Boolean(vscode.lm?.registerTool);
+    const line='ATOF native: local service '+(reachable?'reachable':'unavailable')+'; trusted '+vscode.workspace.isTrusted+'; hook file '+installed+'; hook activity '+(observed?'recorded':'not observed')+'; tool API '+Boolean(vscode.lm?.registerTool);
     output.appendLine(line);output.show(true);vscode.window.showInformationMessage(line);
   }
   let seeded=false,seen=new Set(),polling=false;
@@ -148,7 +148,7 @@ function activate(ctx) {
       const records=data.records.filter(r=>r.native_workspace_ref===key);
       if(seeded)for(const r of records.slice().reverse())if(!seen.has(r.request_id)){
         output.appendLine('Native '+r.native_event+': '+r.native_reason+' ('+r.request_id+')');
-        if(r.native_reason==='replacement_prepared')notify(r.before_estimate,r.after_estimate,r.features.map(f=>f.id));
+        if(['replacement_prepared','transformed_prompt_replacement_prepared'].includes(r.native_reason))notify(r.before_estimate,r.after_estimate,r.features.map(f=>f.id));
       }
       seen=new Set(records.map(r=>r.request_id));seeded=true;
     }catch(_){}finally{polling=false}
@@ -156,7 +156,12 @@ function activate(ctx) {
   const pollTimer=setInterval(nativePoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(pollTimer)});nativePoll();
   if(vscode.workspace.isTrusted&&!vscode.env.remoteName&&roots().length===1){
     const root=roots()[0],key='atof.nativeOnboardingOffered';
-    native.configured(root).then(async installed=>{if(installed||ctx.workspaceState.get(key))return;
+    native.inspect(root,path.join(ctx.extensionPath,'native-hook.py')).then(async installed=>{
+      if(installed==='stale_or_modified'||installed==='invalid'){
+        output.appendLine('Native hook configuration is stale or modified. Review the existing ATOF file, then rerun onboarding; no automatic overwrite.');
+        return;
+      }
+      if(installed==='current_script_referenced'||ctx.workspaceState.get(key))return;
       await ctx.workspaceState.update(key,true);
       const choice=await vscode.window.showInformationMessage('ATOF: configure native Copilot hooks once for this workspace to observe normal chat and optimize eligible tool output.','Configure','Later');
       if(choice==='Configure')await onboard();

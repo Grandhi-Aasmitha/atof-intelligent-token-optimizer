@@ -136,7 +136,8 @@ def prepare(request:ApplicationRequest, *, persist=True):
         discard(result,gate.reason)
         if not active:r.control_policy="request_disabled" if not request.enabled else "disabled"
     prepared=Prepared(request,original,candidate if gate.accepted else original,result,gate.before,gate.after,gate.reason)
-    if persist:_safe_record(result)
+    if persist:_safe_record(result,{"status":"caller_must_submit","runtime_features":[],
+        "prepared_wire_before":gate.before,"prepared_wire_after":gate.after})
     return prepared
 
 def _safe_record(response,effects=None):

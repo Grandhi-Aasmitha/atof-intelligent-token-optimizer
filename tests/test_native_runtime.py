@@ -15,6 +15,13 @@ def test_native_lifecycle_and_replacement(tmp_path,monkeypatch):
         return r.json()
     assert call("userPromptSubmitted",task="Explain this application",turn_ref="c"*64)["hook_output"]=={}
     assert call("userPromptTransformed",task="Explain this application")["hook_output"]=={}
+    prompt="Analyze the following error log and explain the root cause:\n\n"+"heartbeat ok\n"*150+"RuntimeError: database unavailable"
+    transformed=call("userPromptTransformed",task=prompt,transformed_prompt=prompt)
+    reduced=transformed["hook_output"]["modifiedTransformedPrompt"]
+    assert reduced.startswith("Analyze the following error log and explain the root cause:\n\n")
+    assert "RuntimeError: database unavailable" in reduced and len(reduced)<len(prompt)
+    assert call("userPromptTransformed",task=prompt,transformed_prompt=prompt+"\nHost attachment")["hook_output"]=={}
+    assert call("userPromptTransformed",task="Repeat the following log exactly:\n\n"+prompt,transformed_prompt="Repeat the following log exactly:\n\n"+prompt)["hook_output"]=={}
     body="heartbeat ok\n"*150+"RuntimeError: database unavailable"
     result=call("postToolUse",tool="powershell",command="python run.py",result=body,successful=True)
     text=result["hook_output"]["modifiedResult"]["textResultForLlm"]

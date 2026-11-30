@@ -39,6 +39,9 @@ def main():
     if name in ("userPromptSubmitted","userPromptTransformed"):
         task=event.get("prompt","")
         if isinstance(task,str) and len(task)<=20000:out["task"]=task
+        if name=="userPromptTransformed":
+            transformed=event.get("transformedPrompt",event.get("transformed_prompt"))
+            if isinstance(transformed,str) and len(transformed)<=300000:out["transformed_prompt"]=transformed
     if name=="postToolUse":
         tool=event.get("toolName",event.get("tool_name",""))
         args=event.get("toolArgs",event.get("tool_input",{}))

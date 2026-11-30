@@ -3,7 +3,7 @@ Three adapters share the existing deterministic engine and the final delivery gu
 - Applications: explicit authorized SDK or REST preparation. The ApplicationRuntime owns one approved Responses-format sender, model and identity. ApplicationRequest accepts typed retrieval chunks, factual records or existing OptimizeRequest evidence (one contract per request).
 - Codex: approved local Responses gateway, fresh provenance-correlated diagnostic outputs only; unknown or historical envelopes pass unchanged.
 - Workspace: supported Copilot native hook result replacement and Copilot/Codex/Claude MCP. The host decides acceptance. Legacy VS Code Local hook contracts do not support the same result replacement as the shared Copilot harness.
-All preserve original on rejected fidelity, nonreducing wire payload, unsupported capability or disabled policy. No unrestricted native interception. Provider receipts, runtime controls and input estimates are distinct.
+The shared Copilot transformed-prompt hook supports a narrow explicit diagnostic prompt with a repeated heartbeat-only log and one final exception. It preserves the task and unknown or host-added content. All preserve original on rejected fidelity, nonreducing wire payload, unsupported capability or disabled policy. No unrestricted native interception. Provider receipts, runtime controls and input estimates are distinct.
 
 ## SDK example
 ```python
