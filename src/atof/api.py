@@ -336,3 +336,9 @@ def copilot_native_event(payload: NativeEvent, request: Request):
         raise HTTPException(403,"Explicit local adapter header required")
     from .native_runtime import process
     return process(payload)
+
+@app.get('/v1/analytics/recorded-usage')
+def recorded_usage_history(request: Request, limit:int=50):
+    _local_control_access(request)
+    from .analytics import recorded_usage
+    return {"records":recorded_usage(limit),"provider_savings_verified":False}

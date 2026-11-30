@@ -47,7 +47,7 @@ def main():
         if isinstance(args,dict):
             cmd=args.get("command",args.get("cmd",""))
             if isinstance(cmd,str) and len(cmd)<=20000:out["command"]=cmd
-        if isinstance(result,dict) and result.get("resultType",result.get("result_type"))=="success" and set(result).issubset({"resultType","result_type","textResultForLlm","text_result_for_llm"}):
+        if isinstance(tool,str) and tool.lower() in {"bash","powershell","run_in_terminal","terminal","shell"} and isinstance(result,dict) and result.get("resultType",result.get("result_type"))=="success" and set(result).issubset({"resultType","result_type","textResultForLlm","text_result_for_llm"}):
             text=result.get("textResultForLlm",result.get("text_result_for_llm",""))
             if isinstance(text,str) and len(text)<=300000:
                 out["result"]=text;out["successful"]=True

@@ -24,6 +24,7 @@ def connect(path):
     conn.execute('CREATE TABLE IF NOT EXISTS request_diagnostics (request_id TEXT PRIMARY KEY, control_policy TEXT NOT NULL, decisions_json TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS client_receipts (request_id TEXT PRIMARY KEY, outcome TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS native_events (request_id TEXT PRIMARY KEY, session_ref TEXT NOT NULL, workspace_ref TEXT NOT NULL, event_name TEXT NOT NULL, reason TEXT NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS recorded_usage (usage_ref TEXT PRIMARY KEY, timestamp_utc TEXT NOT NULL, source TEXT NOT NULL, summary_json TEXT NOT NULL)')
     return conn
 
 def record(response, native=None):
@@ -132,3 +133,20 @@ def native_receipt(request_id):
         if not row: return False
         conn.execute("INSERT OR IGNORE INTO client_receipts VALUES (?,?)",(request_id,"native_tool_output_prepared"))
         return True
+
+def record_usage(usage_ref, source, summary):
+    """Explicit counts-only import or received upstream usage; no prompts or credentials."""
+    path=db_path()
+    if path is None:return False
+    if source not in ("copilot_host_journal","codex_gateway_upstream"):raise ValueError("Unknown usage source")
+    with closing(connect(path)) as conn, conn:
+        conn.execute("INSERT OR REPLACE INTO recorded_usage VALUES (?,?,?,?)",
+            (usage_ref,datetime.now(timezone.utc).isoformat(),source,json.dumps(summary,separators=(",",":"))))
+    return True
+
+def recorded_usage(limit=50):
+    path=db_path()
+    if path is None or not path.is_file():return []
+    with closing(connect(path)) as conn, conn:
+        rows=conn.execute("SELECT usage_ref,timestamp_utc,source,summary_json FROM recorded_usage ORDER BY timestamp_utc DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
+    return [{"usage_ref":a,"timestamp_utc":b,"source":c,**json.loads(d)} for a,b,c,d in rows]
