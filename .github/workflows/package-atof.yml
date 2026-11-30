@@ -26,6 +26,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: maven
+          cache-dependency-path: ide/intellij/pom.xml
       - name: Download pinned IntelliJ SDK
         shell: bash
         run: |
@@ -38,7 +40,14 @@ jobs:
           python-version: '3.11'
       - name: Test and build plugin with Maven
         working-directory: ide/intellij
-        run: mvn --batch-mode --no-transfer-progress -Didea.home="$RUNNER_TEMP/atof-idea" clean verify
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if mvn --batch-mode --no-transfer-progress -Didea.home="$RUNNER_TEMP/atof-idea" clean verify 2>&1 | tee "$RUNNER_TEMP/atof-maven.log"; then exit 0; fi
+            if [ "$attempt" = 3 ] || ! grep -Eq 'HTTP Status: 429|status code 429|status 429' "$RUNNER_TEMP/atof-maven.log"; then exit 1; fi
+            sleep $((attempt * 30))
+          done
       - name: Validate plugin ZIP and stage artifact
         run: python scripts/package_artifacts.py intellij
       - uses: actions/upload-artifact@v4
