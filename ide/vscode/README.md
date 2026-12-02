@@ -16,3 +16,6 @@ Use [the prebuilt package guide](https://github.com/Grandhi-Aasmitha/atof-intell
 ## Live owned Copilot token measurement (0.9.2)
 
 Run **ATOF: Ask AI with ATOF** with authorized selected evidence. Select and approve a Copilot language model. The extension requests the selected model's token count for the original and prepared complete user messages before submitting exactly one prepared message. After a response, the notification shows both counts and their difference if the model supports countTokens. The dashboard retains local context estimates and an advisory response receipt. These counts exclude internal system/agent context and are not provider billing receipts. No extra generation is used for counting. Ordinary Copilot native chat remains tool-selected and is not intercepted.
+
+## Guided plugin onboarding (0.10.0)
+Prefer the [one-time setup guide]( ../../docs/UNIVERSAL_PLUGIN_SETUP.md ) for the shared backend and credential-free local bridge. The manual HTTP setup above remains optional.

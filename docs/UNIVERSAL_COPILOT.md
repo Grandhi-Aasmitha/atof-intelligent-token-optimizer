@@ -102,3 +102,6 @@ Keep this code, tests, configuration templates and versioned technical docs in o
 - Enterprise remote service, TLS/OAuth/Entra ID, user isolation, centralized storage and secure deployment are not implemented. Do not expose this loopback app through a proxy or container public listener.
 
 References: https://code.visualstudio.com/docs/agents/reference/mcp-configuration ; https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp ; https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+
+## Guided plugin onboarding (0.10.0)
+Prefer the [one-time setup guide]( UNIVERSAL_PLUGIN_SETUP.md ) for the shared backend and credential-free local bridge. The manual HTTP setup above remains optional.

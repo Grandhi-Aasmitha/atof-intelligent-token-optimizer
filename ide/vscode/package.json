@@ -2,7 +2,7 @@
   "name": "atof-selection-optimizer",
   "displayName": "ATOF Control Center",
   "description": "Shared local optimization controls and approved VS Code model and MCP integrations",
-  "version": "0.9.6",
+  "version": "0.10.0",
   "publisher": "atof-local",
   "private": true,
   "engines": {
@@ -42,6 +42,18 @@
       {
         "command": "atof.nativeDiagnostics",
         "title": "ATOF: Native Integration Diagnostics"
+      },
+      {
+        "command": "atof.connectUniversal",
+        "title": "ATOF: Connect Copilot (One-Time Setup)"
+      },
+      {
+        "command": "atof.universalDiagnostics",
+        "title": "ATOF: Universal Connection Diagnostics"
+      },
+      {
+        "command": "atof.openUniversal",
+        "title": "ATOF: Open Universal Center"
       }
     ],
     "configuration": {
@@ -49,7 +61,7 @@
       "properties": {
         "atof.apiUrl": {
           "type": "string",
-          "default": "http://127.0.0.1:8081",
+          "default": "http://127.0.0.1:8080",
           "scope": "machine",
           "description": "Local ATOF service origin; HTTP loopback only."
         },
@@ -82,7 +94,7 @@
         "displayName": "ATOF: Read optimized source",
         "toolReferenceName": "atofContext",
         "canBeReferencedInPrompt": true,
-        "when": "atof.optimizationEnabled && isWorkspaceTrusted",
+        "when": "atof.optimizationEnabled && isWorkspaceTrusted && !atof.universalConfigured",
         "userDescription": "Read and optimize authorized source files or a saved diagnostic artifact.",
         "modelDescription": "For read-only code explanations, dependency and repository questions, saved build/error/test logs or saved diffs, prefer this tool before reading full evidence. Discover relevant paths with normal authorized workspace search; pass up to eight source paths or one saved artifact and the actual task. Never use for edits or exact full-file reviews. If insufficient, use ordinary authorized tools.",
         "inputSchema": {
@@ -126,7 +138,7 @@
     "chatInstructions": [
       {
         "path": "./agents/atof.instructions.md",
-        "when": "atof.optimizationEnabled && isWorkspaceTrusted"
+        "when": "atof.optimizationEnabled && isWorkspaceTrusted && !atof.universalConfigured"
       }
     ],
     "chatAgents": [
@@ -136,7 +148,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },

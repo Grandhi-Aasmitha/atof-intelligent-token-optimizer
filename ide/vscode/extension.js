@@ -6,6 +6,7 @@ const {localOrigin,request}=require('./client');
 const {buildRequest,acceptPrepared,sendOne,compareInput}=require('./owned');
 const {readContext,TOOL_NAME}=require('./chat-tool');
 const native=require('./native-setup');
+const universal=require('./universal-setup');
 const config=()=>vscode.workspace.getConfiguration('atof');
 const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8081'));
 const api=(route,method,payload,headers)=>request(origin(),route,method,payload,headers);
@@ -109,6 +110,7 @@ function activate(ctx) {
   status.command='atof.openDashboard';status.text='$(shield) ATOF';status.show();
   ctx.subscriptions.push(status);
   const output=vscode.window.createOutputChannel('ATOF Native Integration');ctx.subscriptions.push(output);
+  vscode.commands.executeCommand('setContext','atof.universalConfigured',Boolean(ctx.workspaceState.get(universal.KEY)));
   const roots=()=> (vscode.workspace.workspaceFolders||[]).filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath);
   function notify(before,after,ids){
     if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after>=before)return;
@@ -163,8 +165,9 @@ function activate(ctx) {
       }
       if(installed==='current_script_referenced'||ctx.workspaceState.get(key))return;
       await ctx.workspaceState.update(key,true);
-      const choice=await vscode.window.showInformationMessage('ATOF: configure native Copilot hooks once for this workspace to observe normal chat and optimize eligible tool output.','Configure','Later');
-      if(choice==='Configure')await onboard();
+      if(ctx.workspaceState.get(universal.KEY))return;
+      const choice=await vscode.window.showInformationMessage('ATOF: connect this project to the universal Copilot service once.','Connect','Later');
+      if(choice==='Connect')await connectUniversal();
     }).catch(()=>{});
   }
   if(vscode.lm?.registerTool && vscode.LanguageModelToolResult && vscode.LanguageModelTextPart){
@@ -218,7 +221,12 @@ function activate(ctx) {
     await ctx.globalState.update(KEY,undefined);event.fire();
     vscode.window.showInformationMessage('Extension-provided MCP definition removed. Stop an existing running MCP server through VS Code if needed.');
   }
-  const commands={'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
+  async function connectUniversal(){try{const data=await universal.setup(ctx);if(data){output.appendLine('Universal registration: '+data.client_id);await controlStatus(status)}}catch(e){safeError(e.message||'Universal setup failed.')}}
+  async function universalDiagnostics(){try{const s=await api('/v1/universal/status');const id=ctx.workspaceState.get(universal.KEY);const registered=s.clients.some(c=>c.id===id);const recent=s.activity.filter(a=>a.client_id===id);const line='ATOF Universal: '+(registered?'registered':'not registered')+'; '+(recent.some(a=>a.event==='tools_list')?'tools discovered':'discovery not observed')+'; '+(recent[0]?.event||'no activity');output.appendLine(line);output.show(true);vscode.window.showInformationMessage(line)}catch(_){safeError('Start the universal backend and check the configured port.')}}
+  let lastUniversal=undefined,universalSeen=new Set(),universalPolling=false;
+  const universalPoll=async()=>{if(universalPolling||!vscode.workspace.isTrusted||vscode.env.remoteName)return;const id=ctx.workspaceState.get(universal.KEY);if(!id)return;universalPolling=true;try{const s=await api('/v1/universal/status');const recent=s.activity.filter(a=>a.client_id===id&&a.request_id);if(lastUniversal===id)for(const a of recent.slice().reverse())if(!universalSeen.has(a.request_id)){output.appendLine('Universal '+a.event+': '+a.reason+' ('+a.request_id+')');if(a.event==='candidate_returned')notify(a.before_estimate,a.after_estimate,a.features||[])}lastUniversal=id;universalSeen=new Set(recent.map(a=>a.request_id))}catch(_){}finally{universalPolling=false}};
+  const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
+  const commands={'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/universal')),'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));
