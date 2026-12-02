@@ -24,7 +24,7 @@ public final class ControlView extends ViewPart {
     public static final String ID="dev.atof.eclipse.control";
     private Composite panel;
     private Display display;
-    private Label status;
+    private Label status,note,usage;
     private Button on,off,refresh;
     private boolean busy;
     private volatile boolean disposed;
@@ -41,12 +41,14 @@ public final class ControlView extends ViewPart {
         panel=new Composite(parent,SWT.NONE);panel.setLayout(new GridLayout(1,false));
         status=new Label(panel,SWT.WRAP);status.setLayoutData(new GridData(SWT.FILL,SWT.TOP,true,false));
         status.setText("Checking local ATOF…");
-        Label note=new Label(panel,SWT.WRAP);note.setLayoutData(new GridData(SWT.FILL,SWT.TOP,true,false));
-        note.setText("Native AI connection: unverified");
+        note=new Label(panel,SWT.WRAP);note.setLayoutData(new GridData(SWT.FILL,SWT.TOP,true,false));
+        note.setText("Copilot: registration not verified");
+        usage=new Label(panel,SWT.WRAP);usage.setLayoutData(new GridData(SWT.FILL,SWT.TOP,true,false));usage.setText("Estimated savings · 5h — / 7d —");
+        button("Connect Copilot (One-Time Setup)",()->UniversalSetup.setup(panel.getShell(),()->updateControl(null)));
         on=button("Optimization ON",()->updateControl(true));
         off=button("Optimization OFF",()->updateControl(false));
         refresh=button("Refresh",()->updateControl(null));
-        button("Open Control Center",this::dashboard);
+        button("Manage usage",this::dashboard);
         Label optional=new Label(panel,SWT.WRAP);optional.setLayoutData(new GridData(SWT.FILL,SWT.TOP,true,false));
         optional.setText("Optional: single-turn approved API request, using selected editor text only.");
         button("Ask AI — OpenAI API",()->ask(ProviderSender.Provider.OPENAI));
@@ -65,16 +67,22 @@ public final class ControlView extends ViewPart {
         if(busy||disposed)return;busy=true;on.setEnabled(false);off.setEnabled(false);refresh.setEnabled(false);
         controlJob=new Job("ATOF local controls"){
             @Override protected IStatus run(IProgressMonitor monitor){
-                JsonObject result=null;
+                JsonObject result=null;String connection="Copilot: not registered / unavailable",metrics="Estimated savings · 5h — / 7d —";
                 try{
                     if(!monitor.isCanceled()){
-                        AtofClient client=new AtofClient();
+                        AtofClient client=UniversalSetup.client();
                         result=enabled==null?client.control():client.enabled(enabled);
+                        var info=UniversalSetup.read("/v1/universal/status");String id=UniversalSetup.id();boolean registered=false,discovered=false;
+                        for(var c:info.getAsJsonArray("clients"))if(id.equals(c.getAsJsonObject().get("id").getAsString()))registered=true;
+                        for(var a:info.getAsJsonArray("activity"))if(id.equals(a.getAsJsonObject().get("client_id").getAsString())&&"tools_list".equals(a.getAsJsonObject().get("event").getAsString()))discovered=true;
+                        if(registered)connection="Copilot: "+(discovered?"tools discovered (observed)":"awaiting discovery");
+                        var u=UniversalSetup.read("/v1/universal/usage");var w=UniversalSetup.object(u,"windows");
+                        metrics="Estimated savings · 5h "+UniversalSetup.count(UniversalSetup.object(w,"five_hours"),"saved")+" / 7d "+UniversalSetup.count(UniversalSetup.object(w,"seven_days"),"saved");
                     }
                 }catch(Exception ignored){}
-                JsonObject data=result;
+                JsonObject data=result;String connectionState=connection,usageState=metrics;
                 ui(()->{
-                    busy=false;refresh.setEnabled(true);
+                    busy=false;refresh.setEnabled(true);note.setText(connectionState);usage.setText(usageState);
                     try{
                         if(data==null||!data.get("available").getAsBoolean())throw new IllegalStateException();
                         boolean active=data.getAsJsonObject("settings").get("enabled").getAsBoolean();
@@ -89,7 +97,7 @@ public final class ControlView extends ViewPart {
         controlJob.setSystem(true);controlJob.schedule();
     }
     private void dashboard(){
-        try{PlatformUI.getWorkbench().getBrowserSupport().getExternalBrowser().openURL(new AtofClient().dashboard().toURL());}
+        try{PlatformUI.getWorkbench().getBrowserSupport().getExternalBrowser().openURL(UniversalSetup.client().dashboard().toURL());}
         catch(Exception ex){MessageDialog.openError(panel.getShell(),"ATOF","Cannot open local Control Center. Check service URL.");}
     }
     private String selectedText(){
@@ -123,7 +131,7 @@ public final class ControlView extends ViewPart {
             @Override protected IStatus run(IProgressMonitor monitor){
                 try{
                     if(monitor.isCanceled()||disposed)return Status.CANCEL_STATUS;
-                    String prompt=new AtofClient().prepare(provider.adapter,task,evidence);
+                    String prompt=UniversalSetup.client().prepare(provider.adapter,task,evidence);
                     if(monitor.isCanceled()||disposed)return Status.CANCEL_STATUS;
                     String answer=ProviderSender.send(provider,model,prompt,key);
                     if(monitor.isCanceled()||disposed)return Status.CANCEL_STATUS;

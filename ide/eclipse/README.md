@@ -22,3 +22,6 @@ See docs/PHASE8_ECLIPSE_INTEGRATION.md.
 ## Prebuilt packages (recommended for installation)
 
 Use [the prebuilt package guide](../../docs/INSTALL_PREBUILT_PACKAGES.md) and the repository's ATOF installable packages workflow. Download the artifact only after its job succeeds. Local Gradle, Maven and VSCE are not necessary for installing the corresponding prebuilt plugin. The local engine still needs Python. The existing developer build commands are optional for contributors.
+
+## Universal Copilot setup (0.10.2)
+Use the universal backend on port 8080, not the old API-only launcher. The ATOF view now has Connect Copilot (One-Time Setup), which creates a local approved grant and a credential-free MCP configuration to merge into GitHub Copilot → Edit preferences → MCP → Server Configurations. It does not edit private Eclipse preferences. Keep the normal Copilot sign-in; approve the server and use normal Agent chat. See [the six-step guide](../../docs/ATOF_SIX_STEP_SETUP.md). Eclipse MCP acceptance remains unverified; no unsupported hooks are installed.
