@@ -177,6 +177,12 @@ def mount(app, registry=None, engine=None):
         local(request)
         return {'enabled':server.engine.enabled(),**registry.status()}
 
+    @app.get('/v1/universal/usage')
+    def usage(request:Request):
+        local(request)
+        try:return {'enabled':server.engine.enabled(),**registry.usage()}
+        except (OSError,ValueError,sqlite3.Error):raise HTTPException(503,'Local usage unavailable') from None
+
     @app.get('/universal',response_class=HTMLResponse)
     def dashboard(request:Request):
         local(request)

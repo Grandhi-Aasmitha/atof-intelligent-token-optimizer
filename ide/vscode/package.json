@@ -2,7 +2,7 @@
   "name": "atof-selection-optimizer",
   "displayName": "ATOF Control Center",
   "description": "Shared local optimization controls and approved VS Code model and MCP integrations",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "publisher": "atof-local",
   "private": true,
   "engines": {
@@ -54,6 +54,10 @@
       {
         "command": "atof.openUniversal",
         "title": "ATOF: Open Universal Center"
+      },
+      {
+        "command": "atof.showUsage",
+        "title": "ATOF: Show Usage Summary"
       }
     ],
     "configuration": {
@@ -148,7 +152,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },
