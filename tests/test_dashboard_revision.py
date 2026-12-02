@@ -2,6 +2,39 @@ from fastapi.testclient import TestClient
 from atof.api import app, DASHBOARD_REVISION
 
 
+def test_observation_does_not_hide_latest_reducing_candidate():
+    import json
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is required to exercise the dashboard JavaScript")
+    html = (Path(__file__).resolve().parents[1] / "src" / "atof" / "ui" / "dashboard.html").read_text(encoding="utf-8")
+    function = re.search(r"function defaultReport\(state\)\{.*?\n\}", html, re.S).group()
+    observed = {"request_id": "observation", "native_event": "postToolUse",
+                "delivery_status": "observed_only", "source_kind": "agent_tool"}
+    candidate = {"request_id": "candidate", "source_kind": "agent_tool",
+                 "delivery_status": "payload_returned_to_client", "reduction_estimate": 25, "after_estimate": 100}
+    test_record = {**candidate, "request_id": "test", "source_kind": "developer_test"}
+    latest_request = {**candidate, "request_id": "latest", "reduction_estimate": None, "after_estimate": None}
+    cases = [
+        ({"latest": observed, "history": [observed, test_record, candidate]}, "candidate"),
+        ({"latest": observed, "history": [observed, test_record]}, "observation"),
+        ({"latest": latest_request, "history": [latest_request, candidate]}, "latest"),
+        ({"latest": None, "history": []}, None),
+    ]
+    script = function + "\nconst cases = " + json.dumps(cases) + ";\n" + """
+for (const [state, expected] of cases) {
+    if ((defaultReport(state)?.request_id ?? null) !== expected) process.exit(1);
+}
+"""
+    subprocess.run([node, "-e", script], check=True)
+
+
 def test_dashboard_revision_and_cache():
     client = TestClient(app)
     page = client.get('/dashboard')

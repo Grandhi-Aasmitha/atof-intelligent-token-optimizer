@@ -36,7 +36,7 @@ table{font-size:12px}th{color:var(--muted);font-weight:600;background:#fafbfc;wh
 <section id="connection-panel"><div class="control-strip"><div><h2>ATOF Control Center</h2><p id="connection" class="muted" role="status">Checking local service…</p></div><div class="toggle" role="group" aria-label="Token optimization"><button id="control-on" class="secondary" disabled aria-pressed="false">ON</button><button id="control-off" class="secondary" disabled aria-pressed="false">OFF</button></div></div><p id="control-status" role="status" class="muted">Loading local settings…</p></section>
 <section id="connections"><div class="section-head"><h2>Copilot connections</h2><span id="universal-summary" class="pill-status" role="status">Checking…</span></div><div class="ide-grid"><div class="ide-card"><strong>VS Code</strong><span id="ide-vscode" class="ide-state">Checking…</span><small id="ide-vscode-detail">ATOF: Connect Copilot (One-Time Setup)</small></div><div class="ide-card"><strong>IntelliJ IDEA</strong><span id="ide-intellij" class="ide-state">Checking…</span><small id="ide-intellij-detail">ATOF tool window → Connect Copilot</small></div></div><p id="connection-help" class="muted">Waiting for activity.</p><p id="universal-guidance" class="muted">Register from the IDE once, then approve the Copilot MCP server.</p></section>
 <section id="report"><div class="section-head"><h2>ATOF — Optimization Report</h2><span class="pill-status">Latest selected request</span></div>
-<div class="report-meta"><p id="selected" class="muted">Waiting for an AI assistant request</p><p id="source-label" class="muted"></p><strong id="delivery-label" role="status"></strong></div>
+<div class="report-meta"><p id="selected" class="muted">Waiting for an AI assistant request</p><p id="report-selection" class="muted"></p><p id="latest-activity" class="muted"></p><p id="source-label" class="muted"></p><strong id="delivery-label" role="status"></strong></div>
 <div class="metrics"><div class="metric"><small>Original estimated tokens</small><strong id="before">—</strong><div class="track"><div id="beforebar" class="bar"></div></div></div><div class="metric"><small>Optimized estimated tokens</small><strong id="after">—</strong><div class="track"><div id="afterbar" class="bar after"></div></div></div><div class="metric"><small>Estimated tokens saved</small><strong id="removed">—</strong></div><div class="metric"><small>Reduction</small><strong id="percent">—</strong></div></div>
 <p class="muted">Estimated context reduction, not verified provider savings.</p><details><summary>Technical details</summary><p id="details" class="muted"></p></details>
 <p id="outcome" role="status" class="muted"></p><h3>Features utilized</h3><div id="applied">No features applied</div><details><summary>Feature evaluation and skip reasons</summary><div class="scroll"><table><thead><tr><th>Feature</th><th>State</th><th>Reason</th></tr></thead><tbody id="feature-diagnostics"></tbody></table></div></details>
@@ -66,6 +66,11 @@ const pct=x=>x==null?'—':num(x)+'%';
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=String(txt);if(cls)n.className=cls;return n};
 const agentName=a=>({custom_api:'ATOF local API',copilot:'GitHub Copilot',codex:'Codex',claude:'Claude',chatgpt:'OpenAI API',gemini:'Gemini API'})[a]||a;
 let catalog=[], records=[], selectedId=null, refreshing=false;
+function defaultReport(state){
+ const latest=state.latest;
+ if(!latest?.native_event||latest.delivery_status!=='observed_only')return latest;
+ return state.history.find(r=>['agent_tool','owned_adapter','structured_api'].includes(r.source_kind)&&r.delivery_status!=='observed_only'&&r.reduction_estimate>0&&r.after_estimate!=null)||latest;
+}
 async function j(url,options){const r=await fetch(url,{...options,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 const post=(url,body)=>j(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function chips(node,ids){node.replaceChildren();if(!ids.length){node.textContent='None';return}for(const id of ids){const f=catalog.find(x=>x.id===id);node.append(el('span',f?f.name:id,'chip'))}}
@@ -107,12 +112,15 @@ function renderHistory(){
 async function refresh(){
  if(refreshing)return;refreshing=true;
  const requested=selectedId;
- try{const s=await j('/v1/dashboard/state'+(requested?'?request_id='+encodeURIComponent(requested):''));
+ try{let s=await j('/v1/dashboard/state'+(requested?'?request_id='+encodeURIComponent(requested):''));
+ if(!requested){const report=defaultReport(s);if(report&&report.request_id!==s.selected?.request_id)s=await j('/v1/dashboard/state?request_id='+encodeURIComponent(report.request_id))}
  if(requested!==selectedId)return;
  records=s.history;catalog=s.features;
  $('connection').textContent='ATOF is running';
  $('connection-help').textContent=s.connection.latest_agent_tool?'Latest recorded adapter: '+agentName(s.connection.latest_agent_tool):'No agent request recorded yet.';
  $('storage').textContent=s.service.analytics_enabled?'Latest 200 records. Tests are separate from agent and owned API requests.':'History disabled; enable local analytics to record requests.';
+ $('report-selection').textContent=s.selected?(requested?'Selected history record':s.selected.request_id===s.latest?.request_id?'Latest request':'Latest reducing candidate, not latest activity')+' · '+s.selected.timestamp_utc:'';
+ $('latest-activity').textContent=s.latest&&s.selected?.request_id!==s.latest.request_id?'Latest activity · '+s.latest.timestamp_utc+' · '+s.latest.delivery_label:'';
  selectReport(s.selected?fromHistory(s.selected):null);
  renderHistory();
  }catch(e){$('connection').textContent='ATOF status unavailable';$('connection-help').textContent='Could not refresh the local service.';$('storage').textContent='History unavailable: '+e.message}finally{refreshing=false;if(requested!==selectedId)refresh()}
