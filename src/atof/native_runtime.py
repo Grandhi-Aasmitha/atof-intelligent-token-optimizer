@@ -7,11 +7,10 @@ import re
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from .models import OptimizeRequest, FeatureDecision
-from .control import snapshot
 from .service import optimize
 from .legacy.tokens import estimate_text
 from .analytics import record
-from .delivery import choose, discard
+from .delivery import finalize, policy_enabled
 
 class NativeEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -37,8 +36,7 @@ _TERMINALS = {"bash","powershell","run_in_terminal","terminal","shell"}
 _TASKS = {"test_output":"Analyze test results", "error_output":"Analyze error diagnostics"}
 
 def enabled():
-    state=snapshot()
-    return state["available"] and state["settings"]["enabled"]
+    return policy_enabled()
 
 def terminal_body(value):
     match=_FOOTER.search(value)
@@ -94,18 +92,11 @@ def process(event: NativeEvent):
                         transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)
         r=result.report
         candidate=result.optimized_context
-        gate=choose(original,header+candidate if candidate else None,eligible=True,
-                    fidelity=r.fidelity_status,features=r.executed_features,
-                    enabled=r.control_policy=="enabled" and enabled())
+        gate=finalize(result,original,header+candidate if candidate else None,
+                      eligible=True,enabled=enabled(),accepted_status="payload_returned_to_client",
+                      rejected_status="observed_only")
         if not gate.accepted:
-            discard(result,gate.reason)
             return finish(result,"no_safe_reducing_transformed_prompt")
-        r.original_estimated_tokens=gate.before
-        r.optimized_estimated_tokens=gate.after
-        r.estimated_reduction_tokens=gate.before-gate.after
-        r.estimated_reduction_percent=round(100*(gate.before-gate.after)/gate.before,2)
-        r.delivery_status="payload_returned_to_client"
-        result.optimized_context=gate.payload
         return finish(result,"transformed_prompt_replacement_prepared",{"modifiedTransformedPrompt":gate.payload})
     if event.event!="postToolUse":
         return observe("tool_failure_preserved" if event.event=="postToolUseFailure" else "lifecycle_observed")
@@ -135,15 +126,9 @@ def process(event: NativeEvent):
             r.executed_features=[feature];r.executed_feature=feature;r.engine="NativeTestLogEngine"
             r.fidelity_status="passed"
         else:candidate=None
-    gate=choose(event.result,candidate+footer if candidate else None,eligible=True,fidelity=r.fidelity_status,
-                features=r.executed_features,enabled=r.control_policy=="enabled" and enabled())
+    gate=finalize(result,event.result,candidate+footer if candidate else None,
+                  eligible=True,enabled=enabled(),accepted_status="payload_returned_to_client",
+                  rejected_status="observed_only",rejection_reason="native_replacement_guard")
     if gate.accepted:
-        r.original_estimated_tokens=gate.before
-        r.optimized_estimated_tokens=gate.after
-        r.estimated_reduction_tokens=r.original_estimated_tokens-r.optimized_estimated_tokens
-        r.estimated_reduction_percent=round(100*r.estimated_reduction_tokens/r.original_estimated_tokens,2)
-        r.delivery_status="payload_returned_to_client"
-        result.optimized_context=candidate+footer
-        return finish(result,"replacement_prepared",{"modifiedResult":{"resultType":"success","textResultForLlm":candidate+footer}})
-    discard(result,"native_replacement_guard")
+        return finish(result,"replacement_prepared",{"modifiedResult":{"resultType":"success","textResultForLlm":gate.payload}})
     return finish(result,"no_safe_reducing_replacement")

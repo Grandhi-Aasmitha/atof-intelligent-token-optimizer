@@ -17,7 +17,7 @@ from .orchestrator import compose, source_sections
 from .service import optimize
 from .structured import StructuredRequest, Unit, optimize_structured
 from .review_runtime import compact_facts, canonical, digest, OwnedRuntime
-from .delivery import choose, policy_enabled, discard
+from .delivery import finalize, policy_enabled, discard
 from .legacy.tokens import estimate_text
 from .analytics import record, record_application_effects
 
@@ -120,21 +120,15 @@ def prepare(request:ApplicationRequest, *, persist=True):
         result=optimize(OptimizeRequest(task=request.task,optimization_enabled=active),
                         transport="owned_adapter",source_kind="owned_adapter",record_metrics=False)
     r=result.report
-    gate=choose(wire(request.task,original,request.prefix),
-                wire(request.task,candidate,request.prefix) if candidate is not None else None,
-                eligible=True,fidelity=r.fidelity_status,features=r.executed_features,
-                enabled=active and policy_enabled() and r.control_policy=="enabled")
+    gate=finalize(result,wire(request.task,original,request.prefix),
+                  wire(request.task,candidate,request.prefix) if candidate is not None else None,
+                  eligible=True,enabled=active and policy_enabled(),
+                  accepted_status="owned_payload_prepared",rejected_status="owned_payload_prepared",
+                  retained_context=candidate)
     r.execution_transport="owned_adapter";r.source_kind="owned_adapter"
-    r.original_estimated_tokens=gate.before
     r.execution_duration_ms=round((perf_counter()-started)*1000,3)
-    r.delivery_status="owned_payload_prepared"
-    if gate.accepted:
-        result.optimized_context=candidate
-        r.optimized_estimated_tokens=gate.after;r.estimated_reduction_tokens=gate.before-gate.after
-        r.estimated_reduction_percent=round(100*(gate.before-gate.after)/gate.before,2)
-    else:
-        discard(result,gate.reason)
-        if not active:r.control_policy="request_disabled" if not request.enabled else "disabled"
+    if not gate.accepted and not active:
+        r.control_policy="request_disabled" if not request.enabled else "disabled"
     prepared=Prepared(request,original,candidate if gate.accepted else original,result,gate.before,gate.after,gate.reason)
     if persist:_safe_record(result,{"status":"caller_must_submit","runtime_features":[],
         "prepared_wire_before":gate.before,"prepared_wire_after":gate.after})

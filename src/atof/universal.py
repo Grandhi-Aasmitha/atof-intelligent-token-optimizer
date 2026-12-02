@@ -39,24 +39,16 @@ class ExistingEngine:
         from .models import OptimizeRequest
         from .service import optimize
         from .orchestrator import compose,source_sections
-        from .delivery import choose,discard
+        from .delivery import finalize
         from .analytics import record
         kwargs={'files':files} if kind=='source' else {kind:files[0]['content']}
         req=OptimizeRequest(task=task,agent='copilot',**kwargs)
         original=compose(source_sections(req))
         response=optimize(req,transport='mcp_explicit',source_kind='agent_tool',record_metrics=False)
         r=response.report
-        gate=choose(original,response.optimized_context,eligible=True,fidelity=r.fidelity_status,
-                    features=r.executed_features,enabled=r.control_policy=='enabled' and self.enabled())
-        r.original_estimated_tokens=gate.before
-        if gate.accepted:
-            r.optimized_estimated_tokens=gate.after
-            r.estimated_reduction_tokens=gate.before-gate.after
-            r.estimated_reduction_percent=round(100*(gate.before-gate.after)/gate.before,2)
-            r.delivery_status='mcp_tool_result_returned'
-        else:
-            discard(response,gate.reason)
-            r.delivery_status='observed_only'
+        gate=finalize(response,original,response.optimized_context,eligible=True,
+                      enabled=self.enabled(),accepted_status='mcp_tool_result_returned',
+                      rejected_status='observed_only')
         # Recheck OFF before recording or returning. ATOF cannot revoke a result
         # that was already sent to a client before a concurrent policy change.
         if not self.enabled():

@@ -41,3 +41,34 @@ def discard(response, reason):
     r.optimized_estimated_tokens=None;r.estimated_reduction_tokens=None;r.estimated_reduction_percent=None
     response.optimized_context=None
     return response
+
+
+def finalize(response, original, candidate, *, eligible, enabled,
+             accepted_status, rejected_status, retained_context=None,
+             rejection_reason=None):
+    """Apply one final wire gate and one reporting contract.
+
+    The adapter builds the wire payload and chooses its delivery label. Some
+    adapters retain only the evidence in optimized_context, not the envelope;
+    retained_context is that explicit evidence representation. The shared gate
+    measures the actual compared strings, never estimates from a prior stage.
+    This method neither authorizes evidence nor submits anything to a model.
+    """
+    r = response.report
+    gate = choose(original, candidate, eligible=eligible,
+                  fidelity=r.fidelity_status, features=r.executed_features,
+                  enabled=enabled and r.control_policy == "enabled")
+    r.original_estimated_tokens = gate.before
+    if gate.accepted:
+        response.optimized_context = gate.payload if retained_context is None else retained_context
+        r.optimized_estimated_tokens = gate.after
+        r.estimated_reduction_tokens = gate.before - gate.after
+        r.estimated_reduction_percent = round(100 * (gate.before - gate.after) / gate.before, 2)
+        r.delivery_status = accepted_status
+    else:
+        discard(response, rejection_reason or gate.reason)
+        r.delivery_status = rejected_status
+    # The budget refers to the same final comparison boundary as the report.
+    if r.token_budget is not None:
+        r.budget_status = "within_budget" if gate.after <= r.token_budget else "over_budget"
+    return gate
