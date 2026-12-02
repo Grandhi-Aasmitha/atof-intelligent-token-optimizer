@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi.testclient import TestClient
 from atof.universal import create_app
-from atof.universal_onboard import connect, insert, snapshot
+from atof.universal_onboard import connect, insert, snapshot, export_eclipse
 from atof.universal_security import Registry
 from atof.universal_bridge import Bridge, load_credential, protect, unprotect
 
@@ -69,3 +69,25 @@ def test_reject_project_config_and_wrong_service(local):
 
 def test_credential_roundtrip():
     assert unprotect(protect(b"local fixture"))==b"local fixture"
+
+
+def test_eclipse_export_then_same_bridge(local):
+    home,root,reg,port=local
+    response=export_eclipse(root,["app.log"],port,registry=reg)
+    assert response["registered"] and not response["configured"]
+    id=response["client_id"]
+    assert id.startswith("eclipse-")
+    credential=load_credential(reg,id)
+    server=response["configuration"]["servers"]["atof-universal"]
+    assert server["args"]==["-I","-m","atof.universal_bridge","--id",id]
+    assert credential["token"] not in json.dumps(response)
+    assert reg.status()["clients"]==[{"id":id,"ide":"eclipse"}]
+    bridge=Bridge(reg,id)
+    def rpc(method,params=None):
+        return bridge.forward({"jsonrpc":"2.0","id":1,"method":method,"params":params or {}})
+    assert rpc("initialize",{"protocolVersion":"2025-11-25"})["result"]["protocolVersion"]=="2025-11-25"
+    assert len(rpc("tools/list")["result"]["tools"])==2
+    assert "database unavailable" in rpc("tools/call",{"name":"atof_read_context","arguments":{"task":"Analyze error","kind":"error_output","paths":["app.log"]}})["result"]["content"][0]["text"]
+    assert reg.revoke(id)
+    assert "error" in rpc("ping")
+    assert not (home/"mcp.json").exists()

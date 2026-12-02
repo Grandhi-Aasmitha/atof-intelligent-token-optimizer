@@ -1,4 +1,4 @@
-"""Explicit local onboarding; invoked by either IDE's setup wizard.
+"""Explicit local onboarding; invoked by the IDE setup wizards.
 
 Writes one credential-free stdio entry to the selected personal Copilot file.
 No public endpoint can authorize filesystem access or install a server.
@@ -107,16 +107,41 @@ def connect(ide,workspace,files,port,config,*,registry=None,home=None,status=ser
         raise
     return {"client_id":client_id,"ide":ide,"configured":True,"model_consumption_verified":False}
 
+def export_eclipse(workspace,files,port,*,registry=None,status=service_status):
+    """Prepare an approved local grant and token-free JSON for public Eclipse settings.
+    Never edit private Copilot preferences or claim server discovery.
+    """
+    registry=registry or Registry()
+    status(port)
+    client_id="eclipse-"+secrets.token_hex(8)
+    token=registry.approve(client_id,"eclipse",workspace,files)
+    try:
+        if not any(c.get("id")==client_id and c.get("ide")=="eclipse" for c in status(port)["clients"]):
+            raise ValueError("Backend and onboarding must use the same local registry")
+        save_credential(registry,client_id,port,token)
+    except BaseException:
+        registry.revoke(client_id)
+        try:location(registry,client_id).unlink(missing_ok=True)
+        except (OSError,ValueError):pass
+        raise
+    return {"client_id":client_id,"ide":"eclipse","configured":False,"registered":True,
+            "configuration":{"servers":{NAME:entry("eclipse",sys.executable,client_id)}},
+            "model_consumption_verified":False}
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--ide",choices=["vscode","intellij"],required=True)
+    p.add_argument("--ide",choices=["vscode","intellij","eclipse"],required=True)
     p.add_argument("--workspace",required=True);p.add_argument("--allow",action="append",required=True)
-    p.add_argument("--config",required=True);p.add_argument("--port",type=int,default=8080)
+    p.add_argument("--config");p.add_argument("--export-eclipse",action="store_true");p.add_argument("--port",type=int,default=8080)
     p.add_argument("--confirm",action="store_true")
     a=p.parse_args(argv)
     if not a.confirm:p.error("Explicit approval required")
+    if a.ide=="eclipse":
+        if not a.export_eclipse or a.config:p.error("Eclipse requires --export-eclipse and no --config")
+    elif not a.config or a.export_eclipse:p.error("Select the personal Copilot config")
     try:
-        print(json.dumps(connect(a.ide,a.workspace,a.allow,a.port,a.config)))
+        result=export_eclipse(a.workspace,a.allow,a.port) if a.ide=="eclipse" else connect(a.ide,a.workspace,a.allow,a.port,a.config)
+        print(json.dumps(result))
         return 0
     except Exception:
         # Never print config, credential, file content or exception details.

@@ -145,7 +145,7 @@ class Registry:
         return conn
 
     def approve(self, client_id, ide, root, files):
-        if not ID.fullmatch(client_id) or ide not in ('vscode','intellij'):
+        if not ID.fullmatch(client_id) or ide not in ('vscode','intellij','eclipse'):
             raise ValueError('Unsupported client')
         root = Path(root).expanduser().resolve(strict=True)
         if root == root.parent or root == Path.home().resolve():
@@ -201,7 +201,8 @@ class Registry:
                     AND typeof(before_tokens)='integer' AND typeof(after_tokens)='integer'
                     AND before_tokens>after_tokens AND after_tokens>=0
                     AND at>=datetime('now',?) AND at<=CURRENT_TIMESTAMP""",(period,)).fetchone()
-                windows[name]={"requests":n,"before":before,"after":after,
+                skipped=db.execute("SELECT count(*) FROM activity WHERE event='skipped' AND at>=datetime('now',?) AND at<=CURRENT_TIMESTAMP",(period,)).fetchone()[0]
+                windows[name]={"requests":n,"skipped":skipped,"before":before,"after":after,
                     "saved":before-after if n else None,
                     "reduction_pct":round(100*(before-after)/before,2) if n and before else None}
             latest = db.execute("""SELECT at,before_tokens,after_tokens,features
