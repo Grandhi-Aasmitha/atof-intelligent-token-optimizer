@@ -25,3 +25,6 @@ Revoke a grant with the existing CLI:
 Then remove only the atof-universal entry in the personal Copilot MCP settings. The old local credential is ineffective after revocation. Neither wizard creates/starts the engine automatically; install and start once first. Optional existing logon task may start the service. Actual IDE acceptance and Windows setup need validation.
 
 Documentation: https://code.visualstudio.com/docs/agents/reference/mcp-configuration and https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/extend-copilot-chat-with-mcp?tool=jetbrains
+
+## Simplified dashboard (universal-simple-v14)
+Open `/dashboard` on the selected local port. `/universal` now redirects to the Connections section of the same page. The top-level view contains the shared ON/OFF policy, two Copilot IDE registrations and recent discovery status, latest request estimates and features, and recent Copilot activity. Expand Request history or Advanced for the original detailed reports, feature catalog, recorded usage and verification. Missing records remain empty, not zero savings. Discovery is historical; model consumption and actual savings are not inferred. The IntelliJ panel uses a single toggle, connection setup, refresh and one dashboard link. No optimization logic or authorization policy changed.

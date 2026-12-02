@@ -180,7 +180,8 @@ def mount(app, registry=None, engine=None):
     @app.get('/universal',response_class=HTMLResponse)
     def dashboard(request:Request):
         local(request)
-        return HTMLResponse('''<!doctype html><meta charset="utf-8"><title>ATOF Universal</title><style>body{font:16px system-ui;max-width:1000px;margin:40px auto;padding:0 18px}pre{white-space:pre-wrap;background:#eee;padding:18px}a{color:#245a9e}</style><h1>ATOF Universal — Copilot</h1><p><a href="/dashboard">Open existing ATOF Control Center / ON-OFF</a></p><p>Refresh for current registrations and tool activity. Candidate return is not model acceptance or billed savings.</p><p><a href="/v1/universal/status">IDE registrations and activity (JSON)</a></p><script>fetch('/v1/universal/status').then(r=>r.json()).then(d=>{const p=document.createElement('pre');p.textContent=JSON.stringify(d,null,2);document.body.appendChild(p)}).catch(()=>{})</script>''',headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"})
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse('/dashboard#connections',status_code=307,headers={'Cache-Control':'no-store'})
     return app
 
 
