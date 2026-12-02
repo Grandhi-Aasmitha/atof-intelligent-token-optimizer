@@ -27,9 +27,9 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
                 busy=true;on.setEnabled(false);off.setEnabled(false);refresh.setEnabled(false);
                 ApplicationManager.getApplication().executeOnPooledThread(()->{
                     JsonObject result=null;String connection="Universal: not registered or unavailable";
-                    try{AtofClient client=new AtofClient();result=enabled==null?client.control():client.enabled(enabled);
+                    try{AtofClient client=UniversalSetup.client();result=enabled==null?client.control():client.enabled(enabled);
                         String id=com.intellij.ide.util.PropertiesComponent.getInstance(project).getValue("atof.universal.client","");
-                        JsonObject info=client.universalStatus();boolean registered=false,discovered=false;String latest=null;
+                        JsonObject info=UniversalSetup.status();boolean registered=false,discovered=false;String latest=null;
                         for(var item:info.getAsJsonArray("clients"))if(id.equals(item.getAsJsonObject().get("id").getAsString()))registered=true;
                         for(var item:info.getAsJsonArray("activity")){var a=item.getAsJsonObject();if(id.equals(a.get("client_id").getAsString())){String event=a.get("event").getAsString();if(latest==null)latest=event;if(event.equals("tools_list"))discovered=true;}}
                         if(registered)connection="Universal: "+(discovered?"tools discovered":"registered; awaiting discovery")+(latest==null?"":" / "+latest);
@@ -50,10 +50,10 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         Control control=new Control();
         on.addActionListener(e->control.load(true));off.addActionListener(e->control.load(false));
         refresh.addActionListener(e->control.load(null));
-        dashboard.addActionListener(e->{try{BrowserUtil.browse(new AtofClient().dashboard().toString());}
+        dashboard.addActionListener(e->{try{BrowserUtil.browse(UniversalSetup.client().dashboard().toString());}
             catch(Exception ignored){state.setText("Invalid local ATOF URL");}});
         connect.addActionListener(e->UniversalSetup.connect(project,panel,()->control.load(null)));
-        universal.addActionListener(e->{try{BrowserUtil.browse(new AtofClient().universalDashboard().toString());}catch(Exception ignored){state.setText("Invalid local ATOF URL");}});
+        universal.addActionListener(e->{try{BrowserUtil.browse(UniversalSetup.dashboard().toString());}catch(Exception ignored){state.setText("Invalid local ATOF URL");}});
         Timer timer=new Timer(10000,e->{if(panel.isShowing())control.load(null);});timer.start();
         Content content=ContentFactory.getInstance().createContent(panel,"",false);
         content.setDisposer(()->{control.disposed=true;timer.stop();});

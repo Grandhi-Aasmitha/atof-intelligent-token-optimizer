@@ -8,7 +8,8 @@ const {readContext,TOOL_NAME}=require('./chat-tool');
 const native=require('./native-setup');
 const universal=require('./universal-setup');
 const config=()=>vscode.workspace.getConfiguration('atof');
-const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8081'));
+// The old default was http://127.0.0.1:8081. The new wizard saves the selected port.
+const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8080'));
 const api=(route,method,payload,headers)=>request(origin(),route,method,payload,headers);
 const budget=()=>config().get('tokenBudget',1600);
 function trustedLocal() {

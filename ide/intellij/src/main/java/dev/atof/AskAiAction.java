@@ -36,7 +36,7 @@ public final class AskAiAction extends AnAction implements DumbAware {
             @Override public void run(@NotNull ProgressIndicator indicator){
                 try{
                     indicator.checkCanceled();
-                    String prompt=new AtofClient().prepare(provider.adapter,task,text);
+                    String prompt=UniversalSetup.client().prepare(provider.adapter,task,text);
                     indicator.checkCanceled();
                     String answer=ProviderSender.send(provider,model,prompt,key);
                     indicator.checkCanceled();

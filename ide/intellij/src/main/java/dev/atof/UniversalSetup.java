@@ -20,6 +20,11 @@ final class UniversalSetup {
         return PropertiesComponent.getInstance().getValue("atof.universal.origin",
                 System.getProperty("atof.apiUrl","http://127.0.0.1:8080"));
     }
+    static AtofClient client(){return new AtofClient(new LocalTransport(origin()));}
+    static com.google.gson.JsonObject status() throws Exception {
+        return JsonParser.parseString(new LocalTransport(origin()).request("/v1/universal/status","GET",null,java.util.Map.of())).getAsJsonObject();
+    }
+    static java.net.URI dashboard(){return new LocalTransport(origin()).dashboard().resolve("/universal");}
     static void connect(Project project,JComponent parent,Runnable refresh){
         if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null){
             JOptionPane.showMessageDialog(parent,"Open a trusted local project first.");return;
