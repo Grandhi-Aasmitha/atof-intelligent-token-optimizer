@@ -1,0 +1,3 @@
+Local overlay verification
+14 passed, 1 skipped (existing engine integration requires complete checkout).
+Transport tests use controlled engine; not proof of provider savings.

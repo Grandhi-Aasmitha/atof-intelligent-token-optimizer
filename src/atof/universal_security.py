@@ -1,0 +1,188 @@
+"""Local-only workspace grants. Tokens are random and stored as hashes only.
+Not a multi-tenant security boundary. The OS account owning this registry must
+be trusted. Never place the registry in a repository or shared directory.
+"""
+from dataclasses import dataclass
+from pathlib import Path
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+import stat
+from contextlib import closing
+
+LIMIT = 300_000
+EXTENSIONS = {".py", ".java", ".kt", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs", ".cs", ".sql", ".md", ".txt", ".log", ".diff", ".patch", ".html", ".css", ".xml", ".rb", ".php", ".c", ".cpp", ".h"}
+DENIED = re.compile(r"(?i)secret|credential|password|token|private[_-]?key|^config[._-]|^settings[._-]|^(?:node_modules|vendor|dist|build|target|private|__pycache__|venv|proc|sys|dev)$")
+SENSITIVE = re.compile(r"(?i)-----BEGIN [^\n]*PRIVATE KEY-----|(?:password|api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*['\"]?\S+|authorization\s*:\s*bearer|gh[pousr]_[A-Za-z0-9]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}")
+TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+
+
+def normalize(relative):
+    if not isinstance(relative, str) or not 1 <= len(relative) <= 1024:
+        raise ValueError("Invalid relative path")
+    p = relative.replace('\\', '/')
+    parts = p.split('/')
+    if any(not x or x in ('.', '..') or x.startswith('.') or x.endswith(('.', ' '))
+           or DENIED.search(x) or re.fullmatch(r'(?i)(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(?:\..*)?',x)
+           or re.search(r'[\x00-\x1f:*?"<>|]', x) for x in parts):
+        raise ValueError("Restricted path")
+    if Path(p).suffix.lower() not in EXTENSIONS:
+        raise ValueError("Unsupported extension")
+    return p
+
+
+def _plain(path, *, directory):
+    s = path.lstat()
+    if stat.S_ISLNK(s.st_mode) or getattr(s, 'st_file_attributes', 0) & 0x400:
+        raise ValueError("Links and reparse points are denied")
+    if not (stat.S_ISDIR(s.st_mode) if directory else stat.S_ISREG(s.st_mode)):
+        raise ValueError("Unexpected file type")
+    if not directory and s.st_nlink != 1:
+        raise ValueError("Hard-linked files are denied")
+    return s
+
+
+def _identity(s):
+    return s.st_dev, s.st_ino
+
+
+def locate(root, relative):
+    root = Path(root)
+    _plain(root, directory=True)
+    if root.resolve(strict=True) != root:
+        raise ValueError("Workspace root changed")
+    current = root
+    parts = normalize(relative).split('/')
+    for i, segment in enumerate(parts):
+        current = current / segment
+        _plain(current, directory=i < len(parts)-1)
+    if current.resolve(strict=True) != current:
+        raise ValueError("Resolved path changed")
+    return current
+
+
+def read_approved(root, relative, root_id):
+    root = Path(root)
+    if _identity(_plain(root, directory=True)) != tuple(root_id):
+        raise ValueError("Workspace identity changed")
+    path = locate(root, relative)
+    initial = _plain(path, directory=False)
+    if initial.st_size > LIMIT:
+        raise ValueError("File too large")
+    # POSIX directory-fd traversal prevents a parent-directory symlink race.
+    # Windows: reparse checks and identity verification before reading. Only
+    # trusted, locally controlled workspaces are in scope for this prototype.
+    flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    dirs = []
+    fd = None
+    try:
+        if os.name != 'nt' and os.open in os.supports_dir_fd:
+            dflags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            dirs.append(os.open(root, dflags))
+            if _identity(os.fstat(dirs[0])) != tuple(root_id):
+                raise ValueError("Workspace changed")
+            parts = normalize(relative).split('/')
+            for segment in parts[:-1]:
+                dirs.append(os.open(segment, dflags, dir_fd=dirs[-1]))
+            fd = os.open(parts[-1], flags, dir_fd=dirs[-1])
+        else:
+            fd = os.open(path, flags)
+        opened = os.fstat(fd)
+        if (not stat.S_ISREG(opened.st_mode) or opened.st_nlink != 1 or opened.st_size > LIMIT
+                or _identity(opened) != _identity(initial)
+                or _identity(opened) != _identity(_plain(locate(root, relative), directory=False))):
+            raise ValueError("File identity changed")
+        with os.fdopen(fd, 'rb') as stream:
+            fd = None
+            raw = stream.read(LIMIT + 1)
+            final = os.fstat(stream.fileno())
+        if len(raw) > LIMIT or final.st_size != opened.st_size or final.st_mtime_ns != opened.st_mtime_ns:
+            raise ValueError("File changed or exceeds limit")
+        text = raw.decode('utf-8', errors='strict')
+        if not text.strip() or '\x00' in text or SENSITIVE.search(text):
+            raise ValueError("Empty, binary or potentially sensitive evidence")
+        return text
+    finally:
+        if fd is not None:
+            os.close(fd)
+        for d in reversed(dirs):
+            os.close(d)
+
+
+@dataclass(frozen=True)
+class Grant:
+    client_id: str
+    ide: str
+    root: Path
+    root_id: tuple
+    files: tuple
+
+
+class Registry:
+    def __init__(self, path=None):
+        self.path = Path(path or Path.home()/'.atof'/'universal'/'clients.sqlite3').expanduser()
+
+    def connect(self):
+        self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        if self.path.is_symlink() or self.path.parent.is_symlink():
+            raise ValueError('Linked registry denied')
+        if not self.path.exists():
+            try:
+                fd = os.open(self.path, os.O_WRONLY|os.O_CREAT|os.O_EXCL, 0o600)
+                os.close(fd)
+            except FileExistsError:
+                pass
+        if os.name != 'nt' and self.path.stat().st_mode & 0o077:
+            raise PermissionError('Registry must be private (chmod 600)')
+        conn = sqlite3.connect(self.path, timeout=5)
+        conn.execute('CREATE TABLE IF NOT EXISTS grants (id TEXT PRIMARY KEY, ide TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, root TEXT NOT NULL, root_id TEXT NOT NULL, files TEXT NOT NULL)')
+        conn.execute('CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, client_id TEXT NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, event TEXT NOT NULL, request_id TEXT, before_tokens INTEGER, after_tokens INTEGER, features TEXT NOT NULL, reason TEXT NOT NULL)')
+        return conn
+
+    def approve(self, client_id, ide, root, files):
+        if not ID.fullmatch(client_id) or ide not in ('vscode','intellij'):
+            raise ValueError('Unsupported client')
+        root = Path(root).expanduser().resolve(strict=True)
+        if root == root.parent or root == Path.home().resolve():
+            raise ValueError('Approve a specific project, not the drive or home directory')
+        identity = _identity(_plain(root, directory=True))
+        names = tuple(dict.fromkeys(normalize(x) for x in files))
+        if not 1 <= len(names) <= 256:
+            raise ValueError('Approve 1–256 explicit file paths')
+        for x in names:
+            locate(root, x)
+        token = secrets.token_urlsafe(32)
+        with closing(self.connect()) as db, db:
+            db.execute('INSERT INTO grants VALUES (?,?,?,?,?,?)', (client_id, ide, hashlib.sha256(token.encode()).hexdigest(), str(root), json.dumps(identity), json.dumps(names)))
+        return token
+
+    def authenticate(self, header):
+        if not isinstance(header,str) or not header.startswith('Bearer ') or not TOKEN.fullmatch(header[7:]):
+            return None
+        digest = hashlib.sha256(header[7:].encode()).hexdigest()
+        with closing(self.connect()) as db:
+            row = db.execute('SELECT id,ide,digest,root,root_id,files FROM grants WHERE digest=?', (digest,)).fetchone()
+        if row and hmac.compare_digest(digest, row[2]):
+            return Grant(row[0],row[1],Path(row[3]),tuple(json.loads(row[4])),tuple(json.loads(row[5])))
+        return None
+
+    def revoke(self, client_id):
+        with closing(self.connect()) as db, db:
+            return db.execute('DELETE FROM grants WHERE id=?',(client_id,)).rowcount == 1
+
+    def event(self, grant, event, *, request_id=None, before=None, after=None, features=(), reason=''):
+        # Store only fixed server-produced metadata. No task, token, source or root.
+        with closing(self.connect()) as db, db:
+            db.execute('INSERT INTO activity(client_id,event,request_id,before_tokens,after_tokens,features,reason) VALUES (?,?,?,?,?,?,?)', (grant.client_id,event,request_id,before,after,json.dumps(list(features)),reason))
+            db.execute('DELETE FROM activity WHERE id <= (SELECT coalesce(max(id),0)-2000 FROM activity)')
+
+    def status(self):
+        with closing(self.connect()) as db:
+            clients = db.execute('SELECT id,ide FROM grants ORDER BY id').fetchall()
+            activity = db.execute('SELECT client_id,at,event,request_id,before_tokens,after_tokens,features,reason FROM activity ORDER BY id DESC LIMIT 100').fetchall()
+        return {'clients':[{'id':a,'ide':b} for a,b in clients], 'activity':[dict(client_id=a,timestamp=b,event=c,request_id=d,before_estimate=e,after_estimate=f,features=json.loads(g),reason=h) for a,b,c,d,e,f,g,h in activity], 'model_consumption_verified':False,'provider_savings_verified':False}

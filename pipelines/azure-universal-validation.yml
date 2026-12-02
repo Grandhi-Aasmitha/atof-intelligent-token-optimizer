@@ -1,0 +1,33 @@
+# Azure Pipelines STEPS template, not a self-contained triggered pipeline.
+# Parent orchestration must check out an approved immutable GitLab commit
+# using an authorized service connection/agent before calling this template.
+parameters:
+- name: sourceDirectory
+  type: string
+- name: pythonCommand
+  type: string
+  default: python
+steps:
+- script: |
+    ${{ parameters.pythonCommand }} -m pip install -e ".[dev]"
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Install shared ATOF package
+- script: |
+    ${{ parameters.pythonCommand }} -m pytest -q --junitxml="$(Agent.TempDirectory)/atof-universal-tests.xml"
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  env:
+    ATOF_CONTROL_DB: $(Agent.TempDirectory)/atof-control-$(Build.BuildId).sqlite
+    ATOF_ANALYTICS_DB: $(Agent.TempDirectory)/atof-analytics-$(Build.BuildId).sqlite
+    ATOF_ANALYTICS_ENABLED: '1'
+  displayName: Run full regression and universal MCP tests
+- task: PublishTestResults@2
+  condition: succeededOrFailed()
+  inputs:
+    testResultsFormat: JUnit
+    testResultsFiles: '$(Agent.TempDirectory)/atof-universal-tests.xml'
+    testRunTitle: ATOF Universal Regression
+    failTaskOnFailedTests: true
+- script: |
+    ${{ parameters.pythonCommand }} -m atof.review_runtime
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Five-feature controlled verification (no paid model requests)
