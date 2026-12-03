@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DASHBOARD_REVISION = "hybrid-v13"
+DASHBOARD_REVISION = "universal-simple-v14"
 
 
 def require_free_port(port):

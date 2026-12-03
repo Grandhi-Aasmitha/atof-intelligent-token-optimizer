@@ -1,4 +1,4 @@
-"""One-time onboarding for two Copilot clients. No IDE files changed automatically."""
+"""One-time onboarding for supported Copilot clients. No IDE files changed automatically."""
 import argparse
 import hashlib
 import json
@@ -14,15 +14,15 @@ def configuration(ide,client_id,port=8081,*,shared=False):
         return {'mcpServers':{name:{'type':'http','url':url,'headers':{'Authorization':'Bearer ${ATOF_MCP_TOKEN_'+hashlib.sha256(client_id.encode()).hexdigest()[:12].upper()+'}'},'tools':['atof_status','atof_read_context']}}}
     if ide=='vscode':
         return {'servers':{name:{'type':'http','url':url,'headers':{'Authorization':'Bearer ${input:atof-'+client_id+'-token}'}}},'inputs':[{'type':'promptString','id':'atof-'+client_id+'-token','description':'ATOF local client credential','password':True}]}
-    if ide=='intellij':
+    if ide in ('intellij','eclipse'):
         return {'servers':{name:{'url':url,'requestInit':{'headers':{'Authorization':'Bearer REPLACE_WITH_ATOF_LOCAL_TOKEN'}}}}}
     raise ValueError('Unsupported IDE')
 
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
-    a=sub.add_parser('approve');a.add_argument('--ide',choices=['vscode','intellij'],required=True);a.add_argument('--id',required=True);a.add_argument('--workspace',required=True);a.add_argument('--allow',action='append',required=True);a.add_argument('--port',type=int,default=8081);a.add_argument('--shared-copilot',action='store_true');a.add_argument('--confirm',action='store_true')
-    s=sub.add_parser('serve');s.add_argument('--port',type=int,default=8081)
+    a=sub.add_parser('approve');a.add_argument('--ide',choices=['vscode','intellij','eclipse'],required=True);a.add_argument('--id',required=True);a.add_argument('--workspace',required=True);a.add_argument('--allow',action='append',required=True);a.add_argument('--port',type=int,default=8080);a.add_argument('--shared-copilot',action='store_true');a.add_argument('--confirm',action='store_true')
+    s=sub.add_parser('serve');s.add_argument('--port',type=int,default=8080)
     r=sub.add_parser('revoke');r.add_argument('--id',required=True)
     sub.add_parser('status')
     args=p.parse_args(argv);registry=Registry()

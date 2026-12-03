@@ -145,7 +145,7 @@ class Registry:
         return conn
 
     def approve(self, client_id, ide, root, files):
-        if not ID.fullmatch(client_id) or ide not in ('vscode','intellij'):
+        if not ID.fullmatch(client_id) or ide not in ('vscode','intellij','eclipse'):
             raise ValueError('Unsupported client')
         root = Path(root).expanduser().resolve(strict=True)
         if root == root.parent or root == Path.home().resolve():
@@ -186,3 +186,34 @@ class Registry:
             clients = db.execute('SELECT id,ide FROM grants ORDER BY id').fetchall()
             activity = db.execute('SELECT client_id,at,event,request_id,before_tokens,after_tokens,features,reason FROM activity ORDER BY id DESC LIMIT 100').fetchall()
         return {'clients':[{'id':a,'ide':b} for a,b in clients], 'activity':[dict(client_id=a,timestamp=b,event=c,request_id=d,before_estimate=e,after_estimate=f,features=json.loads(g),reason=h) for a,b,c,d,e,f,g,h in activity], 'model_consumption_verified':False,'provider_savings_verified':False}
+
+
+    def usage(self):
+        """Global retained universal MCP evidence only, not billed model usage."""
+        with closing(self.connect()) as db:
+            # One consistent SQLite snapshot, bounded by the retained activity.
+            db.execute("BEGIN")
+            counts = db.execute("""SELECT count(*), min(at) FROM activity""").fetchone()
+            windows = {}
+            for name, period in (("five_hours","-5 hours"),("seven_days","-7 days")):
+                n, before, after = db.execute("""SELECT count(*),sum(before_tokens),sum(after_tokens)
+                    FROM activity WHERE event='candidate_returned'
+                    AND typeof(before_tokens)='integer' AND typeof(after_tokens)='integer'
+                    AND before_tokens>after_tokens AND after_tokens>=0
+                    AND at>=datetime('now',?) AND at<=CURRENT_TIMESTAMP""",(period,)).fetchone()
+                skipped=db.execute("SELECT count(*) FROM activity WHERE event='skipped' AND at>=datetime('now',?) AND at<=CURRENT_TIMESTAMP",(period,)).fetchone()[0]
+                windows[name]={"requests":n,"skipped":skipped,"before":before,"after":after,
+                    "saved":before-after if n else None,
+                    "reduction_pct":round(100*(before-after)/before,2) if n and before else None}
+            latest = db.execute("""SELECT at,before_tokens,after_tokens,features
+                FROM activity WHERE event='candidate_returned'
+                AND typeof(before_tokens)='integer' AND typeof(after_tokens)='integer'
+                AND before_tokens>after_tokens AND after_tokens>=0 ORDER BY id DESC LIMIT 1""").fetchone()
+            return {"measurement":"retained_universal_mcp_context_estimate",
+                    "scope":"all_local_universal_clients","retention_limit":2000,
+                    "retained_events":counts[0],"oldest_retained_at":counts[1],
+                    "windows":windows,
+                    "latest":({"at":latest[0],"before":latest[1],"after":latest[2],
+                               "saved":latest[1]-latest[2],"reduction_pct":round(100*(latest[1]-latest[2])/latest[1],2),
+                               "features":json.loads(latest[3])} if latest else None),
+                    "provider_savings_verified":False,"provider_quota_available":False}

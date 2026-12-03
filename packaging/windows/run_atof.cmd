@@ -6,7 +6,8 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 set "ATOF_ANALYTICS_ENABLED=1"
-echo ATOF dashboard: http://127.0.0.1:8081/dashboard
-echo Stop with Ctrl+C. If port 8081 is occupied, stop your own previous ATOF server first.
-".venv\Scripts\python.exe" -I -m uvicorn atof.api:app --host 127.0.0.1 --port 8081
+echo Starting local ATOF Universal on port 8080.
+echo Dashboard: http://127.0.0.1:8080/dashboard
+echo Stop with Ctrl+C. Do not run another ATOF service on the same port.
+".venv\Scripts\python.exe" -I -m atof.universal_cli serve --port 8080
 exit /b %errorlevel%

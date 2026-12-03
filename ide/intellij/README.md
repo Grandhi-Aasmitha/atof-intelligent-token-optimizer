@@ -16,3 +16,6 @@ See docs/PHASE7_JETBRAINS_INTEGRATION.md.
 ## Prebuilt packages (recommended for installation)
 
 Use [the prebuilt package guide](../../docs/INSTALL_PREBUILT_PACKAGES.md) and the repository's ATOF installable packages workflow. Download the artifact only after its job succeeds. Local Gradle, Maven and VSCE are not necessary for installing the corresponding prebuilt plugin. The local engine still needs Python. The existing developer build commands are optional for contributors.
+
+## Guided plugin onboarding (0.10.0)
+Prefer the [one-time setup guide](../../docs/UNIVERSAL_PLUGIN_SETUP.md) for the shared backend and credential-free local bridge. The manual HTTP setup above remains optional.

@@ -16,6 +16,8 @@ See [new user guide](README_ATOF_CONFIGURATION.md) for cloning, use and troubles
 
 When the latest native hook event is observation-only, the dashboard shows the latest recorded reducing candidate instead, with its timestamp and the latest activity separately. A candidate does not prove host acceptance or provider savings.
 
+When the latest native hook event is observation-only, the dashboard shows the latest recorded reducing candidate instead, with its timestamp and the latest activity separately. Use **View** in request history to inspect any individual event. A candidate does not prove host acceptance or provider savings.
+
 ## Phase 7 — IDE source integrations
 
 - VS Code source extension under ide/vscode: open as extension project, press F5 (Extension Development Host). Select text and use **ATOF: Optimize Selection**, choose evidence type, and explicitly approve sending to local ATOF.

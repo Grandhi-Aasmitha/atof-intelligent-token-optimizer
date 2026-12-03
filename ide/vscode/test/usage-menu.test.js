@@ -33,7 +33,7 @@ test('status bar opens the usage menu and its dashboard action',async()=>{
     await commands.get(bar.command)();
     assert.match(menu.options.title,/Copilot · ON/);
     assert.deepEqual(menu.items.slice(0,4).map(i=>i.description),['—','—','—','—']);
-    assert.ok(menu.items.some(i=>i.action==='atof.configureCopilot'));
+    assert.ok(menu.items.some(i=>i.action==='atof.connectUniversal'));
     assert.ok(menu.items.some(i=>i.action==='atof.toggleOptimization'));
     assert.ok(executed.includes('atof.openDashboard'));
   }finally{

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atof-intelligent-token-optimizer"
-version = "0.8.0"
+version = "0.10.2"
 description = "Capability-aware token optimization platform, phase 8"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -18,6 +18,8 @@ atof-phase1 = "atof.cli:main"
 atof-mcp = "atof.mcp_server:main"
 atof-mcp-setup = "atof.mcp_setup:main"
 atof-benchmark = "atof.benchmark_cli:main"
+atof-universal = "atof.universal_cli:main"
+atof-universal-onboard = "atof.universal_onboard:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

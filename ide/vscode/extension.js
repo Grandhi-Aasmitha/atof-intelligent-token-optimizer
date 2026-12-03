@@ -6,9 +6,11 @@ const {localOrigin,request}=require('./client');
 const {buildRequest,acceptPrepared,sendOne,compareInput}=require('./owned');
 const {readContext,TOOL_NAME}=require('./chat-tool');
 const native=require('./native-setup');
+const universal=require('./universal-setup');
 const {summary:usageSummary}=require('./usage-summary');
 const config=()=>vscode.workspace.getConfiguration('atof');
-const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8081'));
+// The old default was http://127.0.0.1:8081. The new wizard saves the selected port.
+const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8080'));
 const api=(route,method,payload,headers)=>request(origin(),route,method,payload,headers);
 const budget=()=>config().get('tokenBudget',1600);
 function trustedLocal() {
@@ -19,29 +21,23 @@ async function dashboard() {
   try { await vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard')); }
   catch (_) { safeError('Check the configured local service URL.'); }
 }
-async function readUsage() {
-  try { return usageSummary(await api('/v1/dashboard/state')); }
-  catch (_) { return usageSummary(null); }
-}
-function usageTooltip(enabled,s) {
+async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
+function usageTooltip(enabled,s){
   const md=new vscode.MarkdownString();
-  md.isTrusted={enabledCommands:['atof.openDashboard','atof.configureCopilot','atof.toggleOptimization']};
-  md.appendMarkdown('**Usage source: ATOF · Copilot**\n\n');
-  md.appendText(enabled===null?'Service unavailable':enabled?'ON':'OFF');
+  md.isTrusted={enabledCommands:['atof.openDashboard','atof.connectUniversal','atof.toggleOptimization']};
+  md.appendMarkdown('**ATOF · Token Optimization**\n\n');
+  md.appendText('GitHub Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'));
   md.appendMarkdown('\n\n---\n\n');
-  for(const [label,value] of [['5-hour estimated savings',s.five],['7-day estimated savings',s.week],['Latest context',s.latest],['Latest reduction',s.reduction]]){
-    md.appendText(label+': '+value);md.appendMarkdown('\n\n');
-  }
+  md.appendText('5-hour estimated savings: '+s.five+'\n7-day estimated savings: '+s.week+'\nLatest context: '+s.latest+'\nLatest reduction: '+s.reduction);
+  md.appendMarkdown('\n\n---\n\n');
   md.appendText(s.note);
-  md.appendMarkdown('\n\n[Manage usage](command:atof.openDashboard) · [Connect Copilot](command:atof.configureCopilot)');
-  if(enabled!==null)md.appendMarkdown(' · [Turn '+(enabled?'OFF':'ON')+'](command:atof.toggleOptimization)');
+  md.appendMarkdown('\n\n[Manage usage](command:atof.openDashboard)  ·  [Connect Copilot](command:atof.connectUniversal)');
+  if(enabled!==null)md.appendMarkdown('  ·  [Turn '+(enabled?'OFF':'ON')+'](command:atof.toggleOptimization)');
   return md;
 }
-async function showUsage() {
+async function showUsage(status){
   const s=await readUsage();
-  let enabled=null;
-  try { const c=await api('/v1/control');if(c.available)enabled=c.settings.enabled; }
-  catch (_) { /* The menu reports the service as unavailable. */ }
+  let enabled=null;try{const c=await api('/v1/control');if(c.available)enabled=c.settings.enabled}catch(_){}
   const items=[
     {label:'5-hour estimated savings',description:s.five},
     {label:'7-day estimated savings',description:s.week},
@@ -49,7 +45,7 @@ async function showUsage() {
     {label:'Latest reduction',description:s.reduction},
     {label:'Actions',kind:vscode.QuickPickItemKind.Separator},
     {label:'$(graph) Manage usage',action:'atof.openDashboard'},
-    {label:'$(plug) Connect Copilot',action:'atof.configureCopilot'}
+    {label:'$(plug) Connect Copilot',action:'atof.connectUniversal'}
   ];
   if(enabled!==null)items.push({label:'$(shield) Turn '+(enabled?'OFF':'ON'),action:'atof.toggleOptimization'});
   const picked=await vscode.window.showQuickPick(items,{title:'ATOF · Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'),placeHolder:s.note});
@@ -146,6 +142,7 @@ function activate(ctx) {
   status.command='atof.showUsage';status.text='$(shield) ATOF';status.show();
   ctx.subscriptions.push(status);
   const output=vscode.window.createOutputChannel('ATOF Native Integration');ctx.subscriptions.push(output);
+  vscode.commands.executeCommand('setContext','atof.universalConfigured',Boolean(ctx.workspaceState.get(universal.KEY)));
   const roots=()=> (vscode.workspace.workspaceFolders||[]).filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath);
   function notify(before,after,ids){
     if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after>=before)return;
@@ -200,8 +197,9 @@ function activate(ctx) {
       }
       if(installed==='current_script_referenced'||ctx.workspaceState.get(key))return;
       await ctx.workspaceState.update(key,true);
-      const choice=await vscode.window.showInformationMessage('ATOF: configure native Copilot hooks once for this workspace to observe normal chat and optimize eligible tool output.','Configure','Later');
-      if(choice==='Configure')await onboard();
+      if(ctx.workspaceState.get(universal.KEY))return;
+      const choice=await vscode.window.showInformationMessage('ATOF: connect this project to the universal Copilot service once.','Connect','Later');
+      if(choice==='Connect')await connectUniversal();
     }).catch(()=>{});
   }
   if(vscode.lm?.registerTool && vscode.LanguageModelToolResult && vscode.LanguageModelTextPart){
@@ -255,7 +253,12 @@ function activate(ctx) {
     await ctx.globalState.update(KEY,undefined);event.fire();
     vscode.window.showInformationMessage('Extension-provided MCP definition removed. Stop an existing running MCP server through VS Code if needed.');
   }
-  const commands={'atof.showUsage':showUsage,'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
+  async function connectUniversal(){try{const data=await universal.setup(ctx);if(data){output.appendLine('Universal registration: '+data.client_id);await controlStatus(status)}}catch(e){safeError(e.message||'Universal setup failed.')}}
+  async function universalDiagnostics(){try{const s=await api('/v1/universal/status');const id=ctx.workspaceState.get(universal.KEY);const registered=s.clients.some(c=>c.id===id);const recent=s.activity.filter(a=>a.client_id===id);const line='ATOF Universal: '+(registered?'registered':'not registered')+'; '+(recent.some(a=>a.event==='tools_list')?'tools discovered':'discovery not observed')+'; '+(recent[0]?.event||'no activity');output.appendLine(line);output.show(true);vscode.window.showInformationMessage(line)}catch(_){safeError('Start the universal backend and check the configured port.')}}
+  let lastUniversal=undefined,universalSeen=new Set(),universalPolling=false;
+  const universalPoll=async()=>{if(universalPolling||!vscode.workspace.isTrusted||vscode.env.remoteName)return;const id=ctx.workspaceState.get(universal.KEY);if(!id)return;universalPolling=true;try{const s=await api('/v1/universal/status');const recent=s.activity.filter(a=>a.client_id===id&&a.request_id);if(lastUniversal===id)for(const a of recent.slice().reverse())if(!universalSeen.has(a.request_id)){output.appendLine('Universal '+a.event+': '+a.reason+' ('+a.request_id+')');if(a.event==='candidate_returned')notify(a.before_estimate,a.after_estimate,a.features||[])}lastUniversal=id;universalSeen=new Set(recent.map(a=>a.request_id))}catch(_){}finally{universalPolling=false}};
+  const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
+  const commands={'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));

@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NotNull;
 
 public final class OpenDashboardAction extends AnAction {
     @Override public void actionPerformed(@NotNull AnActionEvent event){
-        try { BrowserUtil.browse(new AtofClient().dashboard().toString()); }
+        try { BrowserUtil.browse(UniversalSetup.client().dashboard().toString()); }
         catch(Exception ex){Messages.showErrorDialog(event.getProject(),"Check the local ATOF service URL.","ATOF");}
     }
 }
