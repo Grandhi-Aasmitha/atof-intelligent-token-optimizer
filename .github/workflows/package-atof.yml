@@ -9,6 +9,7 @@ on:
       - 'README.md'
       - 'packaging/**'
       - 'scripts/package_artifacts.py'
+      - 'scripts/smoke_managed_windows.py'
       - '.github/workflows/package-atof.yml'
   workflow_dispatch:
 permissions:
@@ -165,6 +166,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package offline Python bundle
         run: python scripts/package_artifacts.py core
+      - name: Validate installed managed runtime lifecycle on Windows
+        run: python scripts/smoke_managed_windows.py package-out/core/ATOF-Core-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Core-Windows
