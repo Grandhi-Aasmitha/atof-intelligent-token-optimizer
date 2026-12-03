@@ -86,7 +86,7 @@ def test_diagnostics_separate_from_normal_off(local):
 
 def test_dashboard_contains_control_not_manual_form(local):
     html=local.get("/dashboard").text
-    for text in ("ATOF Control Center","preferred-ide","preferred-agent","control-on","control-off","View all 48 features"):
+    for text in ("ATOF Control Center","preferred-ide","preferred-agent","control-on","control-off","ATOF — Optimization Report"):
         assert text in html
     assert 'id="evidence"' not in html
     assert 'Manual optimization test' not in html

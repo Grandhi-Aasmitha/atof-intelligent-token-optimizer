@@ -47,8 +47,12 @@ def test_dashboard_revision_and_cache():
                  'Authorized evidence type', 'id="task"', 'id="evidence"'):
         assert text not in page.text
     assert 'ATOF — Optimization Report' in page.text
-    assert 'View all 48 features' in page.text
-    assert 'Request history and comparison' in page.text
+    for text in ('ATOF Control Center', 'Original estimated tokens', 'Optimized estimated tokens',
+                 'Estimated tokens saved', 'Reduction', 'Integration details'):
+        assert text in page.text
+    for text in ('Feature catalog', 'Hybrid integration paths', 'Five-feature review test',
+                 'Recorded model usage', 'Request history and comparison', 'Developer diagnostics'):
+        assert text not in page.text
 
 
 def test_launcher_detects_wrong_checkout_and_busy_port(tmp_path, monkeypatch):
