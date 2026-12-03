@@ -29,7 +29,7 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
                 busy=true;toggle.setEnabled(false);refresh.setEnabled(false);
                 ApplicationManager.getApplication().executeOnPooledThread(()->{
                     JsonObject result=null;String connection="Copilot: not registered / unavailable";
-                    try{AtofClient client=UniversalSetup.client();result=enabled==null?client.control():client.enabled(enabled);
+                    try{if(com.intellij.ide.impl.TrustedProjects.isTrusted(project))ManagedRuntime.ensure(false);AtofClient client=UniversalSetup.client();result=enabled==null?client.control():client.enabled(enabled);
                         String id=com.intellij.ide.util.PropertiesComponent.getInstance(project).getValue("atof.universal.client","");
                         JsonObject info=UniversalSetup.status();boolean registered=false,discovered=false;String latest=null;
                         for(var item:info.getAsJsonArray("clients"))if(id.equals(item.getAsJsonObject().get("id").getAsString()))registered=true;

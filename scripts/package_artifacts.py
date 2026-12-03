@@ -119,7 +119,7 @@ def stage(kind, root=ROOT):
         require(len(wheels)>1, "Dependency wheels missing")
         target = output / "ATOF-Core-Windows.zip"
         zip_files(target, [(p, "wheelhouse/"+p.name) for p in wheels]+
-                  [(root/"packaging/windows"/n,n) for n in ("install_atof.cmd","run_atof.cmd","README.txt")])
+                  [(root/"packaging/windows"/n,n) for n in ("install_atof.cmd","run_atof.cmd","stop_atof.cmd","uninstall_atof.cmd","README.txt")])
     else:
         raise ValueError("Unknown package")
     digest = hashlib.sha256(target.read_bytes()).hexdigest()

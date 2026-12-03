@@ -6,20 +6,27 @@ const {promisify}=require('node:util');
 const {localOrigin}=require('./client');
 const run=promisify(execFile);
 const KEY='atof.universalClient';
+const managed=require('./managed-runtime');
 
 async function setup(ctx){
   if(!vscode.workspace.isTrusted||vscode.env.remoteName||vscode.workspace.workspaceFolders?.length!==1)
     throw Error('Open one trusted local project.');
   const root=fs.realpathSync(vscode.workspace.workspaceFolders[0].uri.fsPath);
-  const current=vscode.workspace.getConfiguration('atof').get('apiUrl','http://127.0.0.1:8080');
-  const selectedPort=await vscode.window.showInputBox({title:'ATOF universal backend port',value:new URL(localOrigin(current)).port||'8080',
-    validateInput:s=>/^\d{1,5}$/.test(s)&&Number(s)>0&&Number(s)<=65535?undefined:'Enter a port from 1 to 65535'});
-  if(!selectedPort)return;
-  const port=Number(selectedPort);
-  const pythonPick=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:false,canSelectFolders:false,
-    openLabel:'Select installed ATOF .venv Python'});
-  if(!pythonPick?.length||pythonPick[0].scheme!=='file')return;
-  const python=pythonPick[0].fsPath;
+  let port,python;
+  const installed=managed.discover();
+  if(installed){
+    await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'ATOF: Starting shared runtime'},()=>managed.ensure({resume:true}));
+    port=installed.port;python=installed.python;
+  }else{
+    const current=vscode.workspace.getConfiguration('atof').get('apiUrl','http://127.0.0.1:8080');
+    const selectedPort=await vscode.window.showInputBox({title:'ATOF universal backend port',value:new URL(localOrigin(current)).port||'8080',
+      validateInput:s=>/^\d{1,5}$/.test(s)&&Number(s)>0&&Number(s)<=65535?undefined:'Enter a port from 1 to 65535'});
+    if(!selectedPort)return;
+    port=Number(selectedPort);
+    const pythonPick=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:false,canSelectFolders:false,openLabel:'Select installed ATOF .venv Python'});
+    if(!pythonPick?.length||pythonPick[0].scheme!=='file')return;
+    python=pythonPick[0].fsPath;
+  }
   if(!path.isAbsolute(python)||!/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/i.test(path.basename(python))||!fs.statSync(python).isFile())
     throw Error('Select the installed ATOF Python executable.');
   const selected=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:true,canSelectFolders:false,

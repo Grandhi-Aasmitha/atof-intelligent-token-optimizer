@@ -108,6 +108,12 @@ class Bridge:
         try:
             # Credential and backend authorization are checked on each call.
             c=load_credential(self.registry,self.client_id)
+            from .runtime import root,read,interpreter,ensure
+            directory=root()
+            if Path(sys.executable).absolute()==interpreter(directory).absolute():
+                config=read(directory)
+                if not config or config["port"]!=c["port"]:raise ValueError("Managed registration port changed")
+                ensure(directory)
             raw=json.dumps(msg,separators=(",",":"),ensure_ascii=False).encode()
             if len(raw)>MAX_REQUEST:raise ValueError("Message too large")
             request=Request("http://127.0.0.1:"+str(c["port"])+"/mcp",data=raw,headers={

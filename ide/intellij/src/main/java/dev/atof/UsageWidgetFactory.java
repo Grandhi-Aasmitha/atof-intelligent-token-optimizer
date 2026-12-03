@@ -64,6 +64,7 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
             ApplicationManager.getApplication().executeOnPooledThread(()->{
                 Boolean on=null;JsonObject data=null;
                 try{
+                    if(com.intellij.ide.impl.TrustedProjects.isTrusted(project))ManagedRuntime.ensure(false);
                     AtofClient client=UniversalSetup.client();
                     var state=set==null?client.control():client.enabled(set);
                     if(state.get("available").getAsBoolean())on=state.getAsJsonObject("settings").get("enabled").getAsBoolean();

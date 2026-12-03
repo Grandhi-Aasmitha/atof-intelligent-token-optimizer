@@ -1,0 +1,46 @@
+import socket
+import pytest
+from atof import runtime
+
+def test_register_conflict_and_stable_port(tmp_path):
+    directory=tmp_path/"runtime"
+    with socket.socket() as occupied:
+        occupied.bind(("127.0.0.1",0));occupied.listen()
+        port=occupied.getsockname()[1]
+        with pytest.raises(ValueError,match="Port occupied"):runtime.register(directory,port)
+        assert runtime.read(directory) is None
+        m=runtime.register(directory,port,allow_alternate=True)
+        assert m["port"]!=port and m["autostart"]
+    assert runtime.register(directory,m["port"])==m
+    with pytest.raises(ValueError,match="fixed"):runtime.register(directory,port)
+    runtime.stop(directory)
+    assert not runtime.read(directory)["autostart"]
+    with pytest.raises(ValueError,match="suspended"):runtime.ensure(directory)
+    runtime.stop(directory,unregister=True)
+    assert runtime.read(directory) is None
+
+def test_ensure_reuses_matching_service(tmp_path,monkeypatch):
+    d=tmp_path/"runtime"
+    with runtime.bound(0) as s:port=s.getsockname()[1]
+    m=runtime.register(d,port)
+    monkeypatch.setattr(runtime,"probe",lambda config:config==m)
+    monkeypatch.setattr(runtime,"launch",lambda *a:pytest.fail("duplicate process launched"))
+    assert runtime.ensure(d)==m
+
+def test_foreign_listener_never_launched_or_terminated(tmp_path,monkeypatch):
+    d=tmp_path/"runtime"
+    with runtime.bound(0) as s:port=s.getsockname()[1]
+    runtime.register(d,port)
+    monkeypatch.setattr(runtime,"launch",lambda *a:pytest.fail("unexpected process"))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1",port));s.listen()
+        with pytest.raises(ValueError,match="occupied"):runtime.ensure(d)
+        runtime.stop(d)
+        assert s.getsockname()[1]==port
+
+def test_manifest_cannot_supply_executable(tmp_path):
+    d=tmp_path/"runtime"
+    with runtime.bound(0) as s:port=s.getsockname()[1]
+    m=runtime.register(d,port)
+    runtime.write(d,{**m,"python":"unknown.exe"})
+    with pytest.raises(ValueError,match="Invalid runtime manifest"):runtime.read(d)

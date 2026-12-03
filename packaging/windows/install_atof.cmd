@@ -1,18 +1,30 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+set "RUNTIME=%USERPROFILE%\.atof\runtime"
+set "PYTHON=%RUNTIME%\venv\Scripts\python.exe"
 py -3.11 -c "import struct; assert struct.calcsize('P') == 8, 'Python x64 required'"
 if errorlevel 1 goto failed
-if not exist ".venv\Scripts\python.exe" (
-  py -3.11 -m venv ".venv"
+if exist "%RUNTIME%\runtime.json" (
+  "%PYTHON%" -I -m atof.runtime stop
   if errorlevel 1 goto failed
 )
-".venv\Scripts\python.exe" -m pip install --no-index --find-links "%~dp0wheelhouse" --upgrade atof-intelligent-token-optimizer
+if not exist "%PYTHON%" (
+  py -3.11 -m venv "%RUNTIME%\venv"
+  if errorlevel 1 goto failed
+)
+"%PYTHON%" -I -m pip install --no-index --find-links "%~dp0wheelhouse" --upgrade atof-intelligent-token-optimizer
 if errorlevel 1 goto failed
-".venv\Scripts\python.exe" -m pip check
+"%PYTHON%" -I -m pip check
 if errorlevel 1 goto failed
-echo ATOF installed. Run run_atof.cmd.
+"%PYTHON%" -I -m atof.foundation
+if errorlevel 1 goto failed
+"%PYTHON%" -I -m atof.runtime register %*
+if errorlevel 1 goto failed
+"%PYTHON%" -I -m atof.runtime start
+if errorlevel 1 goto failed
+echo ATOF installed and running. Both IDEs discover the shared runtime.
 exit /b 0
 :failed
-echo Installation failed. Verify approved Python 3.11 x64 and the extracted wheelhouse.
+echo Installation failed. Verify approved Python 3.11 x64, the wheelhouse and port. Existing service is not forcibly terminated. Re-run after resolving the issue.
 exit /b 1

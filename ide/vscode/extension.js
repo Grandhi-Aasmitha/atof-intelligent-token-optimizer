@@ -7,18 +7,19 @@ const {buildRequest,acceptPrepared,sendOne,compareInput}=require('./owned');
 const {readContext,TOOL_NAME}=require('./chat-tool');
 const native=require('./native-setup');
 const universal=require('./universal-setup');
+const managed=require('./managed-runtime');
 const {summary:usageSummary}=require('./usage-summary');
 const config=()=>vscode.workspace.getConfiguration('atof');
 // The old default was http://127.0.0.1:8081. The new wizard saves the selected port.
-const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8080'));
-const api=(route,method,payload,headers)=>request(origin(),route,method,payload,headers);
+const origin=()=>managed.discover()?.origin||localOrigin(config().get('apiUrl','http://127.0.0.1:8080'));
+const api=async(route,method,payload,headers)=>{if(managed.discover()){trustedLocal();await managed.ensure()}return request(origin(),route,method,payload,headers)};
 const budget=()=>config().get('tokenBudget',1600);
 function trustedLocal() {
   if (!vscode.workspace.isTrusted || vscode.env.remoteName) throw Error('ATOF requires a trusted local VS Code workspace');
 }
 function safeError(message) { vscode.window.showErrorMessage('ATOF: '+message); }
 async function dashboard() {
-  try { await vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard')); }
+  try { if(managed.discover()){trustedLocal();await managed.ensure()} await vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard')); }
   catch (_) { safeError('Check the configured local service URL.'); }
 }
 async function readUsage(){try{return usageSummary(await api('/v1/universal/usage'))}catch(_){return usageSummary(null)}}
@@ -258,7 +259,7 @@ function activate(ctx) {
   let lastUniversal=undefined,universalSeen=new Set(),universalPolling=false;
   const universalPoll=async()=>{if(universalPolling||!vscode.workspace.isTrusted||vscode.env.remoteName)return;const id=ctx.workspaceState.get(universal.KEY);if(!id)return;universalPolling=true;try{const s=await api('/v1/universal/status');const recent=s.activity.filter(a=>a.client_id===id&&a.request_id);if(lastUniversal===id)for(const a of recent.slice().reverse())if(!universalSeen.has(a.request_id)){output.appendLine('Universal '+a.event+': '+a.reason+' ('+a.request_id+')');if(a.event==='candidate_returned')notify(a.before_estimate,a.after_estimate,a.features||[])}lastUniversal=id;universalSeen=new Set(recent.map(a=>a.request_id))}catch(_){}finally{universalPolling=false}};
   const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
-  const commands={'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
+  const commands={'atof.startRuntime':async()=>{try{trustedLocal();if(!await managed.ensure({resume:true}))throw Error('Install the common runtime first');await controlStatus(status)}catch(_){safeError('Install or repair the managed runtime using the Windows bundle.')}},'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));

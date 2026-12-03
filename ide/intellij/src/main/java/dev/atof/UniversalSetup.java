@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 /** A UI-only adapter. The approved Python installation handles all registration. */
 final class UniversalSetup {
     static String origin(){
+        var managed=ManagedRuntime.discover();if(managed!=null)return managed.origin();
         return PropertiesComponent.getInstance().getValue("atof.universal.origin",
                 System.getProperty("atof.apiUrl","http://127.0.0.1:8080"));
     }
@@ -30,15 +31,21 @@ final class UniversalSetup {
             JOptionPane.showMessageDialog(parent,"Open a trusted local project first.");return;
         }
         Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
-        String port=JOptionPane.showInputDialog(parent,"Universal backend port",String.valueOf(LocalTransport.validateOrigin(origin()).getPort()));
-        if(port==null)return;
-        int number;
-        try{number=Integer.parseInt(port);if(number<1||number>65535)throw new IllegalArgumentException();}
-        catch(Exception e){JOptionPane.showMessageDialog(parent,"Invalid backend port.");return;}
-        JFileChooser chooser=new JFileChooser(root.toFile());
-        chooser.setDialogTitle("Select the installed ATOF virtual-environment Python executable");
-        if(chooser.showOpenDialog(parent)!=JFileChooser.APPROVE_OPTION)return;
-        File python=chooser.getSelectedFile();
+        final int number;
+        final File python;
+        ManagedRuntime.Install installed;
+        try{installed=ManagedRuntime.discover();}catch(Exception e){JOptionPane.showMessageDialog(parent,"Repair the managed runtime.");return;}
+        if(installed!=null){number=installed.port();python=installed.python().toFile();}
+        else{
+            String port=JOptionPane.showInputDialog(parent,"Universal backend port",String.valueOf(LocalTransport.validateOrigin(origin()).getPort()));
+            if(port==null)return;
+            try{number=Integer.parseInt(port);if(number<1||number>65535)throw new IllegalArgumentException();}
+            catch(Exception e){JOptionPane.showMessageDialog(parent,"Invalid backend port.");return;}
+            JFileChooser chooser=new JFileChooser(root.toFile());
+            chooser.setDialogTitle("Select the installed ATOF virtual-environment Python executable");
+            if(chooser.showOpenDialog(parent)!=JFileChooser.APPROVE_OPTION)return;
+            python=chooser.getSelectedFile();
+        }
         if(!python.isFile()||!python.getName().matches("(?i)python(?:3(?:\\.\\d+)?)?(?:\\.exe)?")){
             JOptionPane.showMessageDialog(parent,"Choose the installed ATOF Python executable.");return;
         }
@@ -74,6 +81,7 @@ final class UniversalSetup {
         ApplicationManager.getApplication().executeOnPooledThread(()->{
             boolean ok=false;String clientId=null;Process process=null;
             try{
+                if(installed!=null)ManagedRuntime.ensure(true);
                 process=new ProcessBuilder(cmd).directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
                 if(!process.waitFor(30,TimeUnit.SECONDS)){process.destroyForcibly();throw new IllegalStateException();}
                 byte[] bytes=process.getInputStream().readNBytes(65537);

@@ -1,16 +1,25 @@
-ATOF Windows engine bundle (Python 3.11 x64 required)
+ATOF managed Windows runtime (approved Python 3.11 x64 required)
 
-1. Extract the entire inner ATOF-Core-Windows.zip into a writable folder.
-2. Open a terminal in the extracted folder and run install_atof.cmd.
-3. Run run_atof.cmd to start the universal MCP service, then open http://127.0.0.1:8080/dashboard.
+1. Extract the inner ATOF-Core-Windows.zip and run install_atof.cmd once.
+   Stop any previous manually launched ATOF service before installation.
+2. Install the matching VSIX or IntelliJ ZIP. They discover the fixed per-user
+   runtime and automatically start it on opening a trusted local project.
+3. Connect Copilot once per approved project using the existing setup wizard.
 
-Wheels are installed in a private .venv without fetching dependencies.
-No administrator privileges, Gradle, Maven, Node or policy changes required.
-Approved Python 3.11 x64 must already be available via the py launcher.
-Use the existing source launcher instead if preferred; do not run both on 8080.
-The control and analytics stores remain under the current user's .atof folder
-unless environment variables override them. No provider credentials included.
-Native agent interception and actual provider token savings remain unverified.
-This is a portable Python bundle, not a standalone signed Windows EXE.
-
-Use the same installed .venv\Scripts\python.exe in every IDE's Connect Copilot wizard. No Copilot credentials are requested. Enterprise SSO is not included.
+Offline wheelhouse; no pip network fetch. The runtime is installed into
+%USERPROFILE%\.atof\runtime\venv and runtime.json records only identity, port and
+auto-start permission. Default port 8080. If occupied, installation fails safely.
+For a fresh install only, use install_atof.cmd --allow-alternate to permit a
+nearby free port, or --port NUMBER. The chosen port remains stable on upgrade.
+Existing legacy bridge grants tied to another port must be re-onboarded.
+Run run_atof.cmd to resume a suspended service, stop_atof.cmd to suspend it
+without IDEs restarting it, uninstall_atof.cmd to stop and unregister it.
+The last command does not delete the venv, analytics or grants; see its output.
+Re-run the installer to upgrade in place; close IDEs and stop Copilot sessions
+before upgrading. Failed upgrades need repair by re-running the bundle.
+No administrator privileges or policy bypass. Not a signed standalone EXE:
+approved Python 3.11 x64 and py launcher are prerequisites.
+The old source launcher remains optional for development, not concurrently
+on the managed port. Existing user-specific DB environment overrides are not
+used by the managed service. No provider credentials, separate login or paid
+requests. Copilot host approval and live optimization validation remain required.
