@@ -12,7 +12,9 @@ py -3.11 scripts/start_atof.py
 
 For approved Copilot setup use py -3.11 scripts/start_atof.py --copilot. The launcher creates the virtual environment, installs dependencies and starts the single dashboard. Open http://127.0.0.1:8080/dashboard. Use --verify for local validation or --setup-only to skip launch.
 
-See [new user guide](README_ATOF_CONFIGURATION.md) for cloning, use and troubleshooting. The dashboard includes all catalog features, applied-only reports, request history, local OFF/ON comparison, diagnostics and benchmark import.
+See [new user guide](README_ATOF_CONFIGURATION.md) for cloning, use and troubleshooting. The dashboard shows local controls and the latest optimization report. Diagnostics and feature data remain available through the local API.
+
+When the latest native hook event is observation-only, the dashboard shows the latest recorded reducing candidate instead, with its timestamp and the latest activity separately. A candidate does not prove host acceptance or provider savings.
 
 ## Phase 7 — IDE source integrations
 
@@ -58,7 +60,7 @@ Never commit credentials. Test with synthetic/non-sensitive data. Model provider
 
 The planner now discovers plugin metadata from the engine registry. Generic context and tool output support reversible repeated-line encoding. The existing task prompt is not rewritten. Seven modules are executable; the other feature IDs remain a roadmap, not active optimizers. New plugins require a fidelity validator and authorized evidence.
 
-Run `python -m atof.verify_platform` or use **Run feature verification** in the dashboard. Each synthetic fixture runs OFF and ON, with no model calls. Enable analytics before launch to see both arms in history. See [Generic platform onboarding and verification](docs/GENERIC_PLATFORM.md).
+Run `python -m atof.verify_platform` for local feature verification. Each synthetic fixture runs OFF and ON, with no model calls. See [Generic platform onboarding and verification](docs/GENERIC_PLATFORM.md).
 
 ## New user setup
 
@@ -66,7 +68,7 @@ Start with the [ATOF Configuration and User Guide](README_ATOF_CONFIGURATION.md)
 
 ## Cross-platform roadmap — Phase 1
 
-See [integration foundation and acceptance gates](docs/PHASE1_INTEGRATION_FOUNDATION.md). Start with `py -3.11 scripts/start_atof.py --verify`. The unified dashboard includes an offline controlled pre-model delivery verification. Live IDE integration remains subject to runtime validation.
+See [integration foundation and acceptance gates](docs/PHASE1_INTEGRATION_FOUNDATION.md). Start with `py -3.11 scripts/start_atof.py --verify`. Live IDE integration remains subject to runtime validation.
 
 ## Cross-platform roadmap — Phase 2
 

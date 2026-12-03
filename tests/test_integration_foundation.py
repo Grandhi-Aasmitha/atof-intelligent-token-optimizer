@@ -112,7 +112,7 @@ def test_dashboard_verification_and_single_history_record_per_arm(tmp_path,monke
         assert stored["provider_tokens_saved"] is None
     assert "heartbeat ok" not in json.dumps(history)
     assert client.get("/v1/integrations/capabilities").status_code == 200
-    assert "Run pre-model OFF / ON verification" in client.get("/dashboard").text
+    assert "ATOF — Optimization Report" in client.get("/dashboard").text
 
 
 def test_provider_receiver_uses_exact_prompt_without_original_copy():

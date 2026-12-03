@@ -6,6 +6,7 @@ const {localOrigin,request}=require('./client');
 const {buildRequest,acceptPrepared,sendOne,compareInput}=require('./owned');
 const {readContext,TOOL_NAME}=require('./chat-tool');
 const native=require('./native-setup');
+const {summary:usageSummary}=require('./usage-summary');
 const config=()=>vscode.workspace.getConfiguration('atof');
 const origin=()=>localOrigin(config().get('apiUrl','http://127.0.0.1:8081'));
 const api=(route,method,payload,headers)=>request(origin(),route,method,payload,headers);
@@ -18,16 +19,52 @@ async function dashboard() {
   try { await vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard')); }
   catch (_) { safeError('Check the configured local service URL.'); }
 }
+async function readUsage() {
+  try { return usageSummary(await api('/v1/dashboard/state')); }
+  catch (_) { return usageSummary(null); }
+}
+function usageTooltip(enabled,s) {
+  const md=new vscode.MarkdownString();
+  md.isTrusted={enabledCommands:['atof.openDashboard','atof.configureCopilot','atof.toggleOptimization']};
+  md.appendMarkdown('**Usage source: ATOF · Copilot**\n\n');
+  md.appendText(enabled===null?'Service unavailable':enabled?'ON':'OFF');
+  md.appendMarkdown('\n\n---\n\n');
+  for(const [label,value] of [['5-hour estimated savings',s.five],['7-day estimated savings',s.week],['Latest context',s.latest],['Latest reduction',s.reduction]]){
+    md.appendText(label+': '+value);md.appendMarkdown('\n\n');
+  }
+  md.appendText(s.note);
+  md.appendMarkdown('\n\n[Manage usage](command:atof.openDashboard) · [Connect Copilot](command:atof.configureCopilot)');
+  if(enabled!==null)md.appendMarkdown(' · [Turn '+(enabled?'OFF':'ON')+'](command:atof.toggleOptimization)');
+  return md;
+}
+async function showUsage() {
+  const s=await readUsage();
+  let enabled=null;
+  try { const c=await api('/v1/control');if(c.available)enabled=c.settings.enabled; }
+  catch (_) { /* The menu reports the service as unavailable. */ }
+  const items=[
+    {label:'5-hour estimated savings',description:s.five},
+    {label:'7-day estimated savings',description:s.week},
+    {label:'Latest context',description:s.latest},
+    {label:'Latest reduction',description:s.reduction},
+    {label:'Actions',kind:vscode.QuickPickItemKind.Separator},
+    {label:'$(graph) Manage usage',action:'atof.openDashboard'},
+    {label:'$(plug) Connect Copilot',action:'atof.configureCopilot'}
+  ];
+  if(enabled!==null)items.push({label:'$(shield) Turn '+(enabled?'OFF':'ON'),action:'atof.toggleOptimization'});
+  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'),placeHolder:s.note});
+  if(picked?.action)await vscode.commands.executeCommand(picked.action);
+}
 async function controlStatus(status) {
   try {
     const c=await api('/v1/control');
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',Boolean(c.available&&c.settings.enabled&&vscode.workspace.isTrusted&&!vscode.env.remoteName));
     status.text=c.available?'$(shield) ATOF '+(c.settings.enabled?'ON':'OFF'):'$(warning) ATOF unavailable';
-    status.tooltip='Local policy; Copilot may choose ATOF source tool. Native prompt replacement and provider savings unverified.';
+    status.tooltip=usageTooltip(c.available?c.settings.enabled:null,await readUsage());
   } catch (_) {
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',false);
     status.text='$(debug-disconnect) ATOF offline';
-    status.tooltip='Start the local ATOF service; click to open Control Center.';
+    status.tooltip=usageTooltip(null,usageSummary(null));
   }
 }
 async function toggle(status) {
@@ -106,7 +143,7 @@ async function optimizeSelection(){
 }
 function activate(ctx) {
   const status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,90);
-  status.command='atof.openDashboard';status.text='$(shield) ATOF';status.show();
+  status.command='atof.showUsage';status.text='$(shield) ATOF';status.show();
   ctx.subscriptions.push(status);
   const output=vscode.window.createOutputChannel('ATOF Native Integration');ctx.subscriptions.push(output);
   const roots=()=> (vscode.workspace.workspaceFolders||[]).filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath);
@@ -218,7 +255,7 @@ function activate(ctx) {
     await ctx.globalState.update(KEY,undefined);event.fire();
     vscode.window.showInformationMessage('Extension-provided MCP definition removed. Stop an existing running MCP server through VS Code if needed.');
   }
-  const commands={'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
+  const commands={'atof.showUsage':showUsage,'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));

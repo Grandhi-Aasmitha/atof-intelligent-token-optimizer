@@ -2,6 +2,30 @@ from fastapi.testclient import TestClient
 from atof.api import app
 from atof.control import set_enabled
 
+def test_suggested_short_prompt_requires_exact_host_transformation(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATOF_CONTROL_DB", str(tmp_path / "control.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_DB", str(tmp_path / "history.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_ENABLED", "1")
+    c = TestClient(app, base_url="http://127.0.0.1:8081")
+    url = "/v1/integrations/copilot-native/event"
+    prompt = ("Analyze the following application error log and explain the root cause:\n\n"
+              + "heartbeat ok\n" * 20 + "RuntimeError: database unavailable")
+    base = {"event": "userPromptTransformed", "session_ref": "a" * 64,
+            "workspace_ref": "b" * 64, "task": prompt}
+    def call(transformed):
+        response = c.post(url, headers={"X-ATOF-Adapter": "1"},
+                          json={**base, "transformed_prompt": transformed})
+        assert response.status_code == 200
+        return response.json()
+
+    answer = call(prompt)
+    assert answer["reason"] == "transformed_prompt_replacement_prepared"
+    reduced = answer["hook_output"]["modifiedTransformedPrompt"]
+    assert "RuntimeError: database unavailable" in reduced and len(reduced) < len(prompt)
+    preserved = call(prompt + "\nHost attachment")
+    assert preserved["reason"] == "native_prompt_preserved_no_safe_typed_parts"
+    assert preserved["hook_output"] == {}
+
 def test_native_lifecycle_and_replacement(tmp_path,monkeypatch):
     monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))
     monkeypatch.setenv("ATOF_ANALYTICS_DB",str(tmp_path/"history.db"))

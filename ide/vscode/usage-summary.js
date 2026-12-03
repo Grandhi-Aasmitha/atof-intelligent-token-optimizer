@@ -1,0 +1,23 @@
+'use strict';
+const count=value=>Number.isSafeInteger(value)&&value>=0?value.toLocaleString('en-US'):'—';
+function summary(state,now=Date.now()){
+  if(!state?.service?.analytics_enabled||!Array.isArray(state.history)){
+    return {five:'—',week:'—',latest:'—',reduction:'—',note:'Recorded estimates unavailable.'};
+  }
+  const records=state.history.filter(r=>r.agent==='copilot'&&['agent_tool','owned_adapter','structured_api'].includes(r.source_kind));
+  const candidates=records.filter(r=>r.delivery_status!=='observed_only'&&Number.isSafeInteger(r.reduction_estimate)&&r.reduction_estimate>0&&Number.isSafeInteger(r.before_estimate)&&Number.isSafeInteger(r.after_estimate)&&r.after_estimate>=0&&r.before_estimate>=r.after_estimate);
+  const latest=records[0]?.native_event&&records[0].delivery_status==='observed_only'?candidates[0]:records[0];
+  const validTime=candidates.every(r=>Number.isFinite(Date.parse(r.timestamp_utc)));
+  const complete=state.history.length<200&&validTime;
+  const windowTotal=hours=>{
+    if(!complete)return '—';
+    const values=candidates.filter(r=>{const t=Date.parse(r.timestamp_utc);return t<=now&&t>=now-hours*60*60*1000});
+    return values.length?count(values.reduce((sum,r)=>sum+r.reduction_estimate,0)):'—';
+  };
+  const pct=latest?.reduction_pct;
+  return {five:windowTotal(5),week:windowTotal(24*7),
+    latest:latest&&latest.after_estimate!=null?count(latest.before_estimate)+' → '+count(latest.after_estimate):'—',
+    reduction:typeof pct==='number'&&Number.isFinite(pct)&&pct>=0&&pct<=100?pct.toLocaleString('en-US')+'%':'—',
+    note:complete?'Recorded context estimates; host acceptance and provider savings unverified.':'Time-window totals unavailable: retained history may be incomplete.'};
+}
+module.exports={summary};

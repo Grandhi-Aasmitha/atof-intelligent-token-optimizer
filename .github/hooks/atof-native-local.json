@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "command": "'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'sessionStart'",
+        "powershell": "& 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'sessionStart'",
+        "cwd": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+        "timeoutSec": 15,
+        "env": {
+          "ATOF_NATIVE_WORKSPACE": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+          "ATOF_NATIVE_ORIGIN": "http://127.0.0.1:8080"
+        }
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "command": "'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'userPromptSubmitted'",
+        "powershell": "& 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'userPromptSubmitted'",
+        "cwd": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+        "timeoutSec": 15,
+        "env": {
+          "ATOF_NATIVE_WORKSPACE": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+          "ATOF_NATIVE_ORIGIN": "http://127.0.0.1:8080"
+        }
+      }
+    ],
+    "userPromptTransformed": [
+      {
+        "type": "command",
+        "command": "'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'userPromptTransformed'",
+        "powershell": "& 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'userPromptTransformed'",
+        "cwd": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+        "timeoutSec": 15,
+        "env": {
+          "ATOF_NATIVE_WORKSPACE": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+          "ATOF_NATIVE_ORIGIN": "http://127.0.0.1:8080"
+        }
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "command": "'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'postToolUse'",
+        "powershell": "& 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'postToolUse'",
+        "cwd": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+        "timeoutSec": 15,
+        "env": {
+          "ATOF_NATIVE_WORKSPACE": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+          "ATOF_NATIVE_ORIGIN": "http://127.0.0.1:8080"
+        }
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "type": "command",
+        "command": "'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'postToolUseFailure'",
+        "powershell": "& 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'postToolUseFailure'",
+        "cwd": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+        "timeoutSec": 15,
+        "env": {
+          "ATOF_NATIVE_WORKSPACE": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+          "ATOF_NATIVE_ORIGIN": "http://127.0.0.1:8080"
+        }
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "command": "'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'sessionEnd'",
+        "powershell": "& 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\.venv\\Scripts\\python.exe' '-I' 'C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer\\ide\\vscode\\native-hook.py' 'sessionEnd'",
+        "cwd": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+        "timeoutSec": 15,
+        "env": {
+          "ATOF_NATIVE_WORKSPACE": "C:\\Users\\pekiran\\IdeaProjects\\atof-intelligent-token-optimizer",
+          "ATOF_NATIVE_ORIGIN": "http://127.0.0.1:8080"
+        }
+      }
+    ]
+  }
+}

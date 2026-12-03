@@ -30,9 +30,9 @@ Optional flags: --verify runs regression tests, local feature verification and l
 
 ## 3. Use one dashboard
 
-Open the dashboard to view the latest agent-tool request, token estimates and features used. If no approved integration is verified, the page says so. No need to type prompts or select evidence on the dashboard. The catalog expands to all 48 features. History separates developer tests from agent-tool requests; choose a record and View to inspect it. Follow latest restores the default report.
+Open the dashboard to view the controls and latest optimization report. If no approved integration is verified, the page says so. When the latest native event is observation-only, the most recent reducing candidate is shown with its timestamp and the latest activity separately.
 
-For developer testing only, expand Advanced · Developer diagnostics. Run the automated pre-model OFF / ON check, verify features or import a benchmark there. The manual optimization form has been removed entirely; developers can still use the existing diagnostic API for custom tests. These are not proof of live agent optimization.
+Developer checks and metadata history remain available through the local API and verification commands; they are not shown on the simplified dashboard and are not proof of live agent optimization.
 
 ## 4. Live Copilot test
 
@@ -48,7 +48,7 @@ For a synthetic log, run in PowerShell:
 
 Attach it in chat and ask: Analyze this log using the registered atof_optimize tool with the actual log content as error_output. Do not set feature_override. Preserve the exact error and report request ID and applied features.
 
-Check actual tool output for mcp_tool_result_returned, reduced context and coding.error_context if applied. Match request ID in the dashboard. The tool returns a candidate, not proof of model consumption.
+Check actual tool output for mcp_tool_result_returned, reduced context and coding.error_context if applied. Request metadata is available through the local analytics API. The tool returns a candidate, not proof of model consumption.
 
 ## 5. Other agents
 
@@ -68,7 +68,7 @@ Token counts are local estimates, not actual provider savings. Actual savings ne
 
 ## Phase 1 delivery validation
 
-Expand Phase 1 · integration readiness and delivery validation in the same dashboard and run the controlled OFF / ON test. Whole-prompt estimates include framing; native agent/model consumption is not verified. See [Phase 1 guide](docs/PHASE1_INTEGRATION_FOUNDATION.md) for optional approved provider testing and acceptance gates.
+Run `py -3.11 scripts/start_atof.py --verify` for local verification. Whole-prompt estimates include framing; native agent/model consumption is not verified. See [Phase 1 guide](docs/PHASE1_INTEGRATION_FOUNDATION.md) for optional approved provider testing and acceptance gates.
 
 See [Phase 2 dashboard guide](docs/PHASE2_REPORT_FIRST_UX.md) for provenance, feature state and test instructions.
 
@@ -89,7 +89,7 @@ Open http://127.0.0.1:8081/dashboard. Using a different port avoids the previous
 
 ## Phase 3 automatic feature detection
 
-Use the same dashboard and startup. Under Advanced · Developer diagnostics choose Check automatic feature detection for unforced synthetic OFF/ON checks. No feature selection or evidence entry is required for this check. See [Phase 3 guide](docs/PHASE3_DYNAMIC_DETECTION.md).
+Use the same dashboard and startup. Developer detection checks remain available through the local API. See [Phase 3 guide](docs/PHASE3_DYNAMIC_DETECTION.md).
 
 ## Phase 4 Control Center
 
@@ -101,7 +101,7 @@ The same Control Center and dashboard now report owned API preparation separatel
 
 ## Phase 6 VS Code extension
 
-Start the existing service on 8081. Build/install the VSIX from ide/vscode using the approved VSCE tool. The ATOF status bar opens the same dashboard; ATOF: Toggle Optimization controls the shared switch. ATOF: Ask AI with ATOF uses a separate approved model request, with optional selected editor text. Optional Copilot MCP registration is separate; do not duplicate existing configuration. See [Phase 6 guide](docs/PHASE6_VSCODE_INTEGRATION.md). No normal-chat interception is claimed.
+Start the existing service on 8081. Build/install the VSIX from ide/vscode using the approved VSCE tool. The ATOF status bar opens a compact usage menu with a dashboard link; ATOF: Toggle Optimization controls the shared switch. ATOF: Ask AI with ATOF uses a separate approved model request, with optional selected editor text. Optional Copilot MCP registration is separate; do not duplicate existing configuration. See [Phase 6 guide](docs/PHASE6_VSCODE_INTEGRATION.md). No normal-chat interception is claimed.
 
 ## Phase 7 JetBrains plugin
 
@@ -117,7 +117,7 @@ Load ide/browser as an unpacked extension only where approved, or open the exist
 
 ## Phase 10 feature readiness
 
-The same dashboard separates text engines, structured candidate implementations, controls and runtime-required features. Under Advanced, Verify structured optimizers runs offline checks. See [Phase 10 contract](docs/PHASE10_FEATURE_IMPLEMENTATION.md); normal native clients do not automatically supply the new structured evidence. No verified provider savings claim.
+Structured optimizer checks remain available through the local API. See [Phase 10 contract](docs/PHASE10_FEATURE_IMPLEMENTATION.md); normal native clients do not automatically supply the new structured evidence. No verified provider savings claim.
 
 ## Prebuilt packages (recommended for installation)
 
