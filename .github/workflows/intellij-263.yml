@@ -1,0 +1,54 @@
+name: ATOF IntelliJ 2026.3 compatibility
+on:
+  push:
+    branches: [feature/universal-phase-1-consolidation]
+    paths:
+      - 'ide/intellij/**'
+      - 'scripts/verify_intellij_target.py'
+      - '.github/workflows/intellij-263.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  intellij-263:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: ide/intellij/pom.xml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download exact IntelliJ 2026.3 SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/atof-idea263"
+          curl --fail --location --retry 3 --retry-delay 10 https://download.jetbrains.com/idea/idea-2026.3.tar.gz -o "$RUNNER_TEMP/idea263.tar.gz"
+          tar -xzf "$RUNNER_TEMP/idea263.tar.gz" -C "$RUNNER_TEMP/atof-idea263" --strip-components=1
+          cat "$RUNNER_TEMP/atof-idea263/build.txt"
+          grep -Eq '^(IU-)?263\.7307\.200[[:space:]]*$' "$RUNNER_TEMP/atof-idea263/build.txt"
+      - name: Compile and test against build 263.7307.200
+        working-directory: ide/intellij
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if mvn --batch-mode --no-transfer-progress -Pidea263 -Didea.home="$RUNNER_TEMP/atof-idea263" clean verify 2>&1 | tee "$RUNNER_TEMP/atof-maven263.log"; then exit 0; fi
+            if [ "$attempt" = 3 ] || ! grep -Eq 'HTTP Status: 429|status code 429|status 429' "$RUNNER_TEMP/atof-maven263.log"; then exit 1; fi
+            sleep $((attempt * 30))
+          done
+      - name: Verify generated plugin target
+        run: python scripts/verify_intellij_target.py 263 69
+      - name: Stage package
+        run: python scripts/package_artifacts.py intellij
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-IntelliJ-263
+          path: package-out/intellij/
+          if-no-files-found: error
+          retention-days: 30

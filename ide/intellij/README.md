@@ -19,3 +19,21 @@ Use [the prebuilt package guide](../../docs/INSTALL_PREBUILT_PACKAGES.md) and th
 
 ## Guided plugin onboarding (0.10.0)
 Prefer the [one-time setup guide](../../docs/UNIVERSAL_PLUGIN_SETUP.md) for the shared backend and credential-free local bridge. The manual HTTP setup above remains optional.
+
+
+## IntelliJ IDEA 2026.3 (263.*)
+
+Default target remains 252.* (Java 21). Use JDK 25 and Maven profile idea263
+with the installed 263 SDK. The build checks build.txt and generates the
+matching descriptor. Do not widen the compatibility range of the old binary.
+
+~~~powershell
+cd ide/intellij
+mvn -version
+mvn -Pidea263 "-Didea.home=C:\Program Files\JetBrains\IntelliJ IDEA 2026.3" clean verify
+~~~
+
+Install target/atof-intellij-0.12.1-plugin.zip. Substitute the actual installation
+directory containing build.txt and lib. The existing 0.12.0 common runtime
+is unchanged. No Gradle or new backend installation needed. CI compilation
+and archive checks are not proof of live IDE startup or Copilot acceptance.
