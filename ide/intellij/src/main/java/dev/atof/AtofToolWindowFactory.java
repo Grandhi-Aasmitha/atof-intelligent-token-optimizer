@@ -23,7 +23,7 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         JLabel agent=new JLabel("GitHub Copilot");
         for(JComponent item:new JComponent[]{title,agent,state,note,toggle,connect,dashboard,refresh}){item.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(item);panel.add(Box.createVerticalStrut(8));}
         class Control {
-            boolean busy=false, disposed=false;Boolean active=null;
+            boolean busy=false, disposed=false, restorationChecked=false;Boolean active=null;
             void load(Boolean enabled){
                 if(busy||disposed||project.isDisposed())return;
                 busy=true;toggle.setEnabled(false);refresh.setEnabled(false);
@@ -31,6 +31,7 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
                     JsonObject result=null;String connection="Copilot: not registered / unavailable";
                     try{if(com.intellij.ide.impl.TrustedProjects.isTrusted(project))ManagedRuntime.ensure(false);AtofClient client=UniversalSetup.client();result=enabled==null?client.control():client.enabled(enabled);
                         String id=com.intellij.ide.util.PropertiesComponent.getInstance(project).getValue("atof.universal.client","");
+                        if(!restorationChecked){restorationChecked=true;String restored=UniversalSetup.restore(project);if(restored!=null){id=restored;com.intellij.ide.util.PropertiesComponent.getInstance(project).setValue("atof.universal.client",restored);}}
                         JsonObject info=UniversalSetup.status();boolean registered=false,discovered=false;String latest=null;
                         for(var item:info.getAsJsonArray("clients"))if(id.equals(item.getAsJsonObject().get("id").getAsString()))registered=true;
                         for(var item:info.getAsJsonArray("activity")){var a=item.getAsJsonObject();if(id.equals(a.get("client_id").getAsString())){String event=a.get("event").getAsString();if(latest==null)latest=event;if(event.equals("tools_list"))discovered=true;}}

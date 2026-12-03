@@ -12,7 +12,7 @@ from urllib.request import urlopen
 def main(bundle):
     if os.name!="nt":raise RuntimeError("Windows runner required")
     with tempfile.TemporaryDirectory(prefix="atof-managed-smoke-") as temp:
-        base=Path(temp);home=base/"home";home.mkdir()
+        base=Path(temp).resolve();home=base/"home";home.mkdir()
         extracted=base/"bundle";extracted.mkdir()
         with zipfile.ZipFile(bundle) as archive:archive.extractall(extracted)
         env={**os.environ,"USERPROFILE":str(home),"HOME":str(home)}

@@ -26,7 +26,70 @@ final class UniversalSetup {
         return JsonParser.parseString(new LocalTransport(origin()).request("/v1/universal/status","GET",null,java.util.Map.of())).getAsJsonObject();
     }
     static java.net.URI dashboard(){return new LocalTransport(origin()).dashboard().resolve("/universal");}
+    private static boolean copilotDetected(){
+        return com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("com.github.copilot"))!=null;
+    }
+    private static com.google.gson.JsonObject query(File python,Path root,int port,String mode,File config) throws Exception{
+        ArrayList<String> cmd=new ArrayList<>(java.util.List.of(python.getAbsolutePath(),"-I","-m","atof.universal_onboard","--ide","intellij","--workspace",root.toString(),"--port",Integer.toString(port),mode));
+        if(config!=null){cmd.add("--config");cmd.add(config.getAbsolutePath());}
+        Process p=new ProcessBuilder(cmd).directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
+        try{
+            if(!p.waitFor(20,TimeUnit.SECONDS))throw new IllegalStateException();
+            byte[] bytes=p.getInputStream().readNBytes(16385);
+            if(p.exitValue()!=0||bytes.length>16384)throw new IllegalStateException();
+            return JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
+        }finally{if(p.isAlive())p.destroyForcibly();}
+    }
     static void connect(Project project,JComponent parent,Runnable refresh){
+        if(!copilotDetected()){JOptionPane.showMessageDialog(parent,"GitHub Copilot plugin not detected. Install and sign in normally first.");return;}
+        if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null)return;
+        ManagedRuntime.Install managed;
+        try{managed=ManagedRuntime.discover();}catch(Exception e){JOptionPane.showMessageDialog(parent,"Repair the managed runtime.");return;}
+        if(managed==null){wizard(project,parent,refresh,null);return;}
+        Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
+        ApplicationManager.getApplication().executeOnPooledThread(()->{
+            File config=null;
+            try{
+                ManagedRuntime.ensure(true);
+                var discovery=query(managed.python().toFile(),root,managed.port(),"--discover",null);
+                if("found".equals(discovery.get("state").getAsString())){
+                    config=new File(discovery.get("config").getAsString());
+                    var existing=query(managed.python().toFile(),root,managed.port(),"--inspect",config);
+                    String state=existing.get("state").getAsString();
+                    if("registered".equals(state)){
+                        String id=existing.get("client_id").getAsString();
+                        ApplicationManager.getApplication().invokeLater(()->{
+                            if(project.isDisposed())return;
+                            PropertiesComponent.getInstance(project).setValue("atof.universal.client",id);
+                            refresh.run();
+                            JOptionPane.showMessageDialog(parent,"ATOF already registered. Approve/start its MCP server in Copilot if needed.");
+                        });return;
+                    }
+                    if(!"not_configured".equals(state)){
+                        ApplicationManager.getApplication().invokeLater(()->JOptionPane.showMessageDialog(parent,"Existing ATOF entry is invalid or belongs to another project. Review and revoke/remove it before connecting."));
+                        return;
+                    }
+                }
+                File found=config;
+                ApplicationManager.getApplication().invokeLater(()->{if(!project.isDisposed())wizard(project,parent,refresh,found);});
+            }catch(Exception e){
+                ApplicationManager.getApplication().invokeLater(()->JOptionPane.showMessageDialog(parent,"ATOF discovery unavailable. Check the managed runtime and Copilot configuration."));
+            }
+        });
+    }
+    static String restore(Project project){
+        // Called only on a background thread; no config or permission changes.
+        if(project.isDisposed()||!TrustedProjects.isTrusted(project)||!copilotDetected()||project.getBasePath()==null)return null;
+        try{
+            var m=ManagedRuntime.discover();if(m==null||!m.autostart())return null;
+            Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
+            var d=query(m.python().toFile(),root,m.port(),"--discover",null);
+            if(!"found".equals(d.get("state").getAsString()))return null;
+            var r=query(m.python().toFile(),root,m.port(),"--inspect",new File(d.get("config").getAsString()));
+            return "registered".equals(r.get("state").getAsString())?r.get("client_id").getAsString():null;
+        }catch(Exception e){return null;}
+    }
+    private static void wizard(Project project,JComponent parent,Runnable refresh,File discovered){
         if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null){
             JOptionPane.showMessageDialog(parent,"Open a trusted local project first.");return;
         }
@@ -49,11 +112,15 @@ final class UniversalSetup {
         if(!python.isFile()||!python.getName().matches("(?i)python(?:3(?:\\.\\d+)?)?(?:\\.exe)?")){
             JOptionPane.showMessageDialog(parent,"Choose the installed ATOF Python executable.");return;
         }
-        JOptionPane.showMessageDialog(parent,"Open GitHub Copilot Chat > Agent mode > Configure MCP server > Add MCP Tools to locate its personal mcp.json. Save and close the editor before setup.");
-        JFileChooser configChooser=new JFileChooser(new File(System.getProperty("user.home")));
-        configChooser.setDialogTitle("Select the existing personal Copilot mcp.json");
-        if(configChooser.showOpenDialog(parent)!=JFileChooser.APPROVE_OPTION)return;
-        File config=configChooser.getSelectedFile();
+        final File config;
+        if(discovered!=null)config=discovered;
+        else{
+            JOptionPane.showMessageDialog(parent,"No unique personal Copilot configuration detected. Open Copilot Chat > Agent mode > Configure MCP server > Add MCP Tools, then save and close the editor.");
+            JFileChooser configChooser=new JFileChooser(new File(System.getProperty("user.home")));
+            configChooser.setDialogTitle("Select the existing personal Copilot mcp.json");
+            if(configChooser.showOpenDialog(parent)!=JFileChooser.APPROVE_OPTION)return;
+            config=configChooser.getSelectedFile();
+        }
         if(!config.isFile()||!config.getName().equals("mcp.json")){
             JOptionPane.showMessageDialog(parent,"Select Copilot's existing personal mcp.json.");return;
         }

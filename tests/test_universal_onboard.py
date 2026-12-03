@@ -91,3 +91,47 @@ def test_eclipse_export_then_same_bridge(local):
     assert reg.revoke(id)
     assert "error" in rpc("ping")
     assert not (home/"mcp.json").exists()
+
+
+def test_phase3_discovery_and_exact_recovery(local,monkeypatch):
+    from atof.universal_onboard import discover,inspect_registration
+    home,root,reg,port=local
+    monkeypatch.delenv("LOCALAPPDATA",raising=False);monkeypatch.delenv("XDG_CONFIG_HOME",raising=False)
+    target=home/".copilot"/"mcp-config.json"
+    assert discover("vscode",root,home)["config"]==str(target)
+    assert inspect_registration("vscode",root,port,target,registry=reg,home=home)["state"]=="not_configured"
+    assert not target.parent.exists()
+    result=connect("vscode",root,["app.log"],port,target,registry=reg,home=home)
+    original=target.read_bytes()
+    recovered=inspect_registration("vscode",root,port,target,registry=reg,home=home)
+    assert recovered["state"]=="registered" and recovered["client_id"]==result["client_id"]
+    assert recovered["file_count"]==1 and target.read_bytes()==original
+    assert len(reg.status()["clients"])==1
+    other=home/"other";other.mkdir()
+    assert inspect_registration("vscode",other,port,target,registry=reg,home=home)["state"]=="conflict"
+    reg.revoke(result["client_id"])
+    assert inspect_registration("vscode",root,port,target,registry=reg,home=home)["state"]=="conflict"
+    assert target.read_bytes()==original
+
+def test_phase3_intellij_unique_existing_config(local,monkeypatch):
+    from atof.universal_onboard import discover,inspect_registration
+    home,root,reg,port=local
+    monkeypatch.delenv("LOCALAPPDATA",raising=False);monkeypatch.delenv("XDG_CONFIG_HOME",raising=False)
+    assert discover("intellij",root,home)["state"]=="missing"
+    p=home/".config/github-copilot/intellij/mcp.json"
+    p.parent.mkdir(parents=True);p.write_text('{"servers":{"existing":{"command":"other"}}}')
+    assert discover("intellij",root,home)=={"state":"found","config":str(p)}
+    result=connect("intellij",root,["app.log"],port,p,registry=reg,home=home)
+    assert inspect_registration("intellij",root,port,p,registry=reg,home=home)["client_id"]==result["client_id"]
+    other=home/"AppData/Local/github-copilot/intellij/mcp.json"
+    other.parent.mkdir(parents=True);other.write_text('{"servers":{}}')
+    assert discover("intellij",root,home)=={"state":"ambiguous","config":None}
+    assert "existing" in json.loads(p.read_text())["servers"]
+
+def test_phase3_modified_entry_not_reused(local):
+    from atof.universal_onboard import inspect_registration
+    home,root,reg,port=local
+    p=home/".copilot/mcp-config.json"
+    connect("vscode",root,["app.log"],port,p,registry=reg,home=home)
+    data=json.loads(p.read_text());data["mcpServers"]["atof-universal"]["command"]="unknown.exe";p.write_text(json.dumps(data))
+    assert inspect_registration("vscode",root,port,p,registry=reg,home=home)["state"]=="conflict"

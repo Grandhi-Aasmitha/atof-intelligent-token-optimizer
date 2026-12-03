@@ -7,10 +7,32 @@ const {localOrigin}=require('./client');
 const run=promisify(execFile);
 const KEY='atof.universalClient';
 const managed=require('./managed-runtime');
+function copilotDetected(){return Boolean(vscode.extensions.getExtension('GitHub.copilot-chat')||vscode.extensions.getExtension('GitHub.copilot'));}
+async function inspect(python,root,port,target){
+  const r=await run(python,['-I','-m','atof.universal_onboard','--ide','vscode','--workspace',root,'--port',String(port),'--config',target,'--inspect'],{timeout:15000,maxBuffer:16384,windowsHide:true,cwd:os.homedir()});
+  return JSON.parse(r.stdout);
+}
+async function remember(ctx,data,port){
+  await vscode.workspace.getConfiguration('atof').update('apiUrl','http://127.0.0.1:'+port,vscode.ConfigurationTarget.Global);
+  await ctx.workspaceState.update(KEY,data.client_id);
+  await vscode.commands.executeCommand('setContext','atof.universalConfigured',true);
+}
+async function restore(ctx){
+  if(!copilotDetected()||!vscode.workspace.isTrusted||vscode.env.remoteName||vscode.workspace.workspaceFolders?.length!==1)return null;
+  const m=managed.discover();if(!m||!m.autostart)return null;
+  await managed.ensure();
+  const root=fs.realpathSync(vscode.workspace.workspaceFolders[0].uri.fsPath);
+  const target=path.join(process.env.COPILOT_HOME||path.join(os.homedir(),'.copilot'),'mcp-config.json');
+  const data=await inspect(m.python,root,m.port,target);
+  if(data.state==='registered'){await remember(ctx,data,m.port);return data;}
+  if(['not_configured','conflict'].includes(data.state)){await ctx.workspaceState.update(KEY,undefined);await vscode.commands.executeCommand('setContext','atof.universalConfigured',false);}
+  return data;
+}
 
 async function setup(ctx){
   if(!vscode.workspace.isTrusted||vscode.env.remoteName||vscode.workspace.workspaceFolders?.length!==1)
     throw Error('Open one trusted local project.');
+  if(!copilotDetected())throw Error('GitHub Copilot extension not detected. Install and sign in to Copilot normally first.');
   const root=fs.realpathSync(vscode.workspace.workspaceFolders[0].uri.fsPath);
   let port,python;
   const installed=managed.discover();
@@ -29,6 +51,14 @@ async function setup(ctx){
   }
   if(!path.isAbsolute(python)||!/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/i.test(path.basename(python))||!fs.statSync(python).isFile())
     throw Error('Select the installed ATOF Python executable.');
+  const target=path.join(process.env.COPILOT_HOME||path.join(os.homedir(),'.copilot'),'mcp-config.json');
+  const existing=await inspect(python,root,port,target);
+  if(existing.state==='registered'){
+    await remember(ctx,existing,port);
+    vscode.window.showInformationMessage('ATOF already registered for this project. No repeated setup required. Approve/start the server in Copilot if needed.');
+    return existing;
+  }
+  if(existing.state!=='not_configured')throw Error('Existing ATOF entry belongs to another scope or is invalid. Review and revoke/remove it before connecting.');
   const selected=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:true,canSelectFolders:false,
     defaultUri:vscode.Uri.file(root),openLabel:'Approve files for Copilot ATOF retrieval'});
   if(!selected?.length)return;
@@ -39,7 +69,6 @@ async function setup(ctx){
     return rel.split(path.sep).join('/');
   });
   if(files.length>256)throw Error('Approve at most 256 files.');
-  const target=path.join(process.env.COPILOT_HOME||path.join(os.homedir(),'.copilot'),'mcp-config.json');
   const consent=await vscode.window.showWarningMessage(
     'Register this project for local ATOF retrieval on port '+port+'? The personal Copilot Global file will receive one credential-free stdio entry.\n'+
     target+'\nApproved files:\n'+files.join('\n')+
@@ -56,11 +85,9 @@ async function setup(ctx){
   }catch(_){throw Error('Setup failed. Check the universal backend port, approved files, personal JSON and old ATOF entries.');}
   const data=JSON.parse(result.stdout);
   if(data.configured!==true||data.ide!=='vscode'||!/^vscode-[0-9a-f]{16}$/.test(data.client_id))throw Error('Registration unconfirmed.');
-  await vscode.workspace.getConfiguration('atof').update('apiUrl','http://127.0.0.1:'+port,vscode.ConfigurationTarget.Global);
-  await ctx.workspaceState.update(KEY,data.client_id);
-  await vscode.commands.executeCommand('setContext','atof.universalConfigured',true);
+  await remember(ctx,data,port);
   vscode.window.showInformationMessage('ATOF registered. Start a new Copilot harness session and approve the atof-universal MCP server. Discovery is not yet verified.','Open Universal Center')
     .then(a=>{if(a==='Open Universal Center')vscode.env.openExternal(vscode.Uri.parse('http://127.0.0.1:'+port+'/universal'))});
   return data;
 }
-module.exports={setup,KEY};
+module.exports={setup,restore,copilotDetected,KEY};

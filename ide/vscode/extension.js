@@ -189,19 +189,14 @@ function activate(ctx) {
     }catch(_){}finally{polling=false}
   }
   const pollTimer=setInterval(nativePoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(pollTimer)});nativePoll();
-  if(vscode.workspace.isTrusted&&!vscode.env.remoteName&&roots().length===1){
-    const root=roots()[0],key='atof.nativeOnboardingOffered';
-    native.inspect(root,path.join(ctx.extensionPath,'native-hook.py')).then(async installed=>{
-      if(installed==='stale_or_modified'||installed==='invalid'){
-        output.appendLine('Native hook configuration is stale or modified. Review the existing ATOF file, then rerun onboarding; no automatic overwrite.');
-        return;
-      }
-      if(installed==='current_script_referenced'||ctx.workspaceState.get(key))return;
+  if(vscode.workspace.isTrusted&&!vscode.env.remoteName&&roots().length===1&&universal.copilotDetected()){
+    const key='atof.universalOnboardingV3Offered';
+    universal.restore(ctx).then(async data=>{
+      if(data?.state==='registered'||data?.state==='conflict'||ctx.workspaceState.get(universal.KEY)||ctx.workspaceState.get(key))return;
       await ctx.workspaceState.update(key,true);
-      if(ctx.workspaceState.get(universal.KEY))return;
-      const choice=await vscode.window.showInformationMessage('ATOF: connect this project to the universal Copilot service once.','Connect','Later');
+      const choice=await vscode.window.showInformationMessage('ATOF: enable Copilot optimization for this project. One-time file approval; no ATOF login.','Connect','Later');
       if(choice==='Connect')await connectUniversal();
-    }).catch(()=>{});
+    }).catch(()=>{output.appendLine('ATOF onboarding discovery unavailable; check managed runtime or use Connect Copilot.')});
   }
   if(vscode.lm?.registerTool && vscode.LanguageModelToolResult && vscode.LanguageModelTextPart){
     ctx.subscriptions.push(vscode.lm.registerTool(TOOL_NAME,{

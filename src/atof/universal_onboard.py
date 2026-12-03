@@ -10,8 +10,8 @@ from pathlib import Path
 import secrets
 import sys
 import tempfile
-from .universal_security import Registry, _plain
-from .universal_bridge import save_credential, location, service_status
+from .universal_security import Registry, _plain, _identity, normalize
+from .universal_bridge import save_credential, load_credential, location, service_status
 
 NAME="atof-universal"
 LIMIT=1000000
@@ -87,6 +87,69 @@ def replace_config(target,original,data):
             os.replace(temp,target)
         finally:Path(temp).unlink(missing_ok=True)
 
+def discover(ide,workspace,home=None):
+    """Read only known personal locations; never crawl projects or read login state."""
+    home=Path(home or Path.home()).resolve(strict=True)
+    workspace=Path(workspace).resolve(strict=True)
+    if ide=="vscode":
+        candidates=[Path(os.environ.get("COPILOT_HOME") or home/".copilot").expanduser()/"mcp-config.json"]
+    elif ide=="intellij":
+        candidates=[home/".config"/"github-copilot"/"intellij"/"mcp.json",
+                    home/"Library"/"Application Support"/"github-copilot"/"intellij"/"mcp.json"]
+        for key in ("LOCALAPPDATA","XDG_CONFIG_HOME"):
+            if os.environ.get(key):
+                candidates.append(Path(os.environ[key])/"github-copilot"/"intellij"/"mcp.json")
+        candidates.append(home/"AppData"/"Local"/"github-copilot"/"intellij"/"mcp.json")
+    else:raise ValueError("Unsupported discovery IDE")
+    valid=[]
+    for p in dict.fromkeys(candidates):
+        if not p.is_absolute() or not p.is_relative_to(home) or p.is_relative_to(workspace) or p.resolve()!=p:
+            continue
+        if p.exists():
+            try:
+                _plain(p.parent,directory=True);_plain(p,directory=False)
+                _,data=snapshot(p)
+                key="mcpServers" if ide=="vscode" else "servers"
+                other="servers" if ide=="vscode" else "mcpServers"
+                if other in data or not isinstance(data.get(key,{}),dict):continue
+            except (OSError,ValueError):continue
+            valid.append(str(p))
+        elif ide=="vscode":
+            # Creation is allowed only after explicit setup consent.
+            valid.append(str(p))
+    return {"state":"found" if len(valid)==1 else "ambiguous" if valid else "missing",
+            "config":valid[0] if len(valid)==1 else None}
+
+def inspect_registration(ide,workspace,port,config,*,registry=None,home=None,status=service_status):
+    """Recover an existing exact, authorized registration without changing anything."""
+    registry=registry or Registry()
+    if not Path(config).exists():return {"state":"not_configured"}
+    target=config_target(ide,config,workspace,home)
+    _,data=snapshot(target)
+    key="mcpServers" if ide=="vscode" else "servers"
+    servers=data.get(key,{})
+    if not isinstance(servers,dict):return {"state":"conflict"}
+    value=servers.get(NAME)
+    if value is None:
+        return {"state":"conflict" if any(str(k).lower().startswith("atof") for k in servers) else "not_configured"}
+    try:
+        args=value["args"];client_id=args[-1]
+        if not isinstance(client_id,str) or not __import__("re").fullmatch(ide+"-[0-9a-f]{16}",client_id):
+            return {"state":"conflict"}
+        if value!=entry(ide,sys.executable,client_id):return {"state":"conflict"}
+        credential=load_credential(registry,client_id)
+        grant=registry.authenticate("Bearer "+credential["token"])
+        root=Path(workspace).resolve(strict=True)
+        if (not grant or grant.ide!=ide or grant.client_id!=client_id or grant.root!=root
+            or grant.root_id!=_identity(_plain(root,directory=True)) or credential["port"]!=port):
+            return {"state":"conflict"}
+        if not any(c.get("id")==client_id and c.get("ide")==ide for c in status(port)["clients"]):
+            return {"state":"conflict"}
+        return {"state":"registered","configured":True,"client_id":client_id,"ide":ide,
+                "file_count":len(grant.files),"model_consumption_verified":False}
+    except (OSError,ValueError,KeyError,TypeError,IndexError,AttributeError):
+        return {"state":"conflict"}
+
 def connect(ide,workspace,files,port,config,*,registry=None,home=None,status=service_status):
     registry=registry or Registry()
     target=config_target(ide,config,workspace,home)
@@ -131,11 +194,20 @@ def export_eclipse(workspace,files,port,*,registry=None,status=service_status):
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ide",choices=["vscode","intellij","eclipse"],required=True)
-    p.add_argument("--workspace",required=True);p.add_argument("--allow",action="append",required=True)
+    p.add_argument("--workspace",required=True);p.add_argument("--allow",action="append",default=[])
+    p.add_argument("--discover",action="store_true");p.add_argument("--inspect",action="store_true")
     p.add_argument("--config");p.add_argument("--export-eclipse",action="store_true");p.add_argument("--port",type=int,default=8080)
     p.add_argument("--confirm",action="store_true")
     a=p.parse_args(argv)
-    if not a.confirm:p.error("Explicit approval required")
+    if a.discover or a.inspect:
+        if a.ide=="eclipse" or a.export_eclipse or a.allow or (a.discover and a.inspect):
+            p.error("Invalid read-only discovery options")
+        try:
+            result=discover(a.ide,a.workspace) if a.discover else inspect_registration(a.ide,a.workspace,a.port,a.config) if a.config else {"state":"missing"}
+            print(json.dumps(result));return 0
+        except Exception:
+            print(json.dumps({"state":"unavailable"}));return 1
+    if not a.confirm or not a.allow:p.error("Explicit file approval required")
     if a.ide=="eclipse":
         if not a.export_eclipse or a.config:p.error("Eclipse requires --export-eclipse and no --config")
     elif not a.config or a.export_eclipse:p.error("Select the personal Copilot config")
