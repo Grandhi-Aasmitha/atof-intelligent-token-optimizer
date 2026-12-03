@@ -1,6 +1,6 @@
 import json
 import pytest
-from atof.copilot_usage import import_usage
+from atof.telemetry.copilot_usage import import_usage
 
 def test_import_explicit_journal_dedup(tmp_path):
     event={"type":"session.usage_record","data":{"usage":{"accounting":{"sourceSessionId":"s","usageId":"one"},

@@ -8,8 +8,8 @@ import os
 import subprocess
 import sys
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.control import set_enabled
+from atof.api.api import app
+from atof.authentication.control import set_enabled
 
 def test_native_hook_actual_process(tmp_path,monkeypatch):
     monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))

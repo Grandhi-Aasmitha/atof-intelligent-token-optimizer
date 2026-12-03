@@ -12,9 +12,9 @@ from typing import Callable
 from uuid import uuid4
 import sqlite3
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
-from .models import OptimizeRequest, OptimizeResponse, OptimizationReport, FeatureDecision
-from .orchestrator import compose, source_sections
-from .service import optimize
+from .core.models import OptimizeRequest, OptimizeResponse, OptimizationReport, FeatureDecision
+from .core.orchestrator import compose, source_sections
+from .core.service import optimize
 from .structured import StructuredRequest, Unit, optimize_structured
 from .review_runtime import compact_facts, canonical, digest, OwnedRuntime
 from .delivery import choose, policy_enabled, discard

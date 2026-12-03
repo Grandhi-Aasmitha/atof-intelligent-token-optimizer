@@ -1,15 +1,15 @@
 """Phase 3: selection, composition, conflicts, gate, fallback and API."""
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.engines.base import EngineResult
-from atof.engines.registry import EngineRegistry
-from atof.models import OptimizeRequest
-from atof.orchestrator import run_pipeline, source_sections, compose
-from atof.planner import select
-from atof.analyzer import analyze
-from atof.registry import FeatureRegistry
-from atof.service import optimize
-from atof.models import OptimizationReport
+from atof.api.api import app
+from atof.optimizers.engines.base import EngineResult
+from atof.optimizers.engines.registry import EngineRegistry
+from atof.core.models import OptimizeRequest
+from atof.core.orchestrator import run_pipeline, source_sections, compose
+from atof.core.planner import select
+from atof.core.analyzer import analyze
+from atof.core.registry import FeatureRegistry
+from atof.core.service import optimize
+from atof.core.models import OptimizationReport
 
 client=TestClient(app)
 

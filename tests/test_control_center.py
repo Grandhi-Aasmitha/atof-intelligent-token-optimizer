@@ -4,11 +4,11 @@ import subprocess
 import sys
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.control import read_settings, save_settings, ControlSettings
-from atof.models import OptimizeRequest
-from atof.service import optimize
-from atof.mcp_server import _call_tool
+from atof.api.api import app
+from atof.authentication.control import read_settings, save_settings, ControlSettings
+from atof.core.models import OptimizeRequest
+from atof.core.service import optimize
+from atof.mcp.mcp_server import _call_tool
 
 PAYLOAD = {"task":"Diagnose error", "error_output":"heartbeat ok\n"*150+"RuntimeError: database unavailable"}
 HEADERS = {"X-ATOF-Control":"1", "Origin":"http://127.0.0.1:8080"}
@@ -50,7 +50,7 @@ def test_toggle_real_http_and_mcp(local):
 def test_settings_persist_across_processes(local):
     set_control(local,False,"intellij","codex")
     result=subprocess.run([sys.executable,"-c",
-        "from atof.control import read_settings; print(read_settings().model_dump_json())"],
+        "from atof.authentication.control import read_settings; print(read_settings().model_dump_json())"],
         env=os.environ.copy(),capture_output=True,text=True,check=True)
     assert json.loads(result.stdout)=={"enabled":False,"preferred_ide":"intellij","preferred_agent":"codex"}
 

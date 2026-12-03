@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
-from .models import OptimizeRequest
-from .service import optimize
+from .core.models import OptimizeRequest
+from .core.service import optimize
 from .reporting import applied_response
 
 def main():

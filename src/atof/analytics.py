@@ -57,7 +57,7 @@ def record(response, native=None):
     return True
 
 def _known_features():
-    from .registry import FeatureRegistry
+    from .core.registry import FeatureRegistry
     return {f.id for f in FeatureRegistry().all()}
 
 def client_receipt(request_id, outcome):

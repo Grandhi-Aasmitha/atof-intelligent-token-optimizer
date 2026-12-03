@@ -13,7 +13,7 @@ from time import perf_counter
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from .control import snapshot
 from .legacy.tokens import estimate_text
-from .models import OptimizationReport, OptimizeResponse, FeatureDecision
+from .core.models import OptimizationReport, OptimizeResponse, FeatureDecision
 
 Kind = Literal["prompt_parts","history","memory","retrieval","handoff","state",
                "tool_schema","tool_search","embedding","duplicate_requests"]

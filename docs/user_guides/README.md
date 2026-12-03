@@ -14,7 +14,7 @@ For approved Copilot setup use py -3.11 scripts/start_atof.py --copilot. The lau
 
 See [new user guide](README_ATOF_CONFIGURATION.md) for cloning, use and troubleshooting. The dashboard shows local controls and the latest optimization report. Diagnostics and feature data remain available through the local API.
 
-When the latest native hook event is observation-only, the dashboard shows the latest recorded reducing candidate instead, with its timestamp and the latest activity separately. A candidate does not prove host acceptance or provider savings.
+When the latest native hook event is observation-only, the dashboard shows the latest recorded reducing candidate instead, with its timestamp and the latest activity separately. Expand **Features used in this report** and a category to see its features and their status for that report; category headings show how many were used. The panel also includes category totals and the proposed implementation phases. A candidate does not prove host acceptance or provider savings.
 
 When the latest native hook event is observation-only, the dashboard shows the latest recorded reducing candidate instead, with its timestamp and the latest activity separately. Use **View** in request history to inspect any individual event. A candidate does not prove host acceptance or provider savings.
 

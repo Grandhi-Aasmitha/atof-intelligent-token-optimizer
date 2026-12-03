@@ -16,6 +16,13 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600;font-size:13px}a{
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
 .metric{background:#252526;border:1px solid #383838;border-radius:9px;padding:10px}
 .metric small,.metric strong{display:block}.metric strong{font-size:21px;overflow-wrap:anywhere}
+.features{margin-top:16px;border-top:1px solid #383838;padding-top:12px}
+.feature-list details{border:1px solid #383838;border-radius:8px;padding:10px}
+.feature-list summary{font-size:14px}.feature-list ol{padding-left:24px;margin:8px 0 0}
+.feature-list li{padding:8px 0;border-bottom:1px solid #383838}
+.feature-list strong,.feature-list small{display:block}.feature-list .used strong{color:#9be9a8}
+.feature-table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+.feature-table th,.feature-table td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #383838}
 #delivery-label{font-size:13px}#control-status{min-height:20px}
 </style></head><body>
 <main>
@@ -38,6 +45,22 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600;font-size:13px}a{
 <div class="metric"><small>Estimated tokens saved</small><strong id="removed">—</strong></div>
 <div class="metric"><small>Reduction</small><strong id="percent">—</strong></div>
 </div><p class="muted">Estimated context reduction, not verified provider savings.</p>
+<div class="features">
+<strong>Features used</strong><p id="features-used" class="muted">Loading…</p>
+<details id="features"><summary>Features used in this report · <span id="feature-count">Loading…</span></summary>
+<p class="muted">Used means applied to this report, not a global enablement setting.</p>
+<div id="feature-list" class="feature-list">Loading feature catalog…</div>
+<h3>Final feature count</h3><table class="feature-table"><thead><tr><th>Category</th><th>Features</th></tr></thead><tbody id="category-counts"></tbody></table>
+<h3>Implementation phases</h3><p class="muted">Proposed roadmap; the feature statuses above show current readiness.</p>
+<table class="feature-table"><thead><tr><th>Phase</th><th>What we'll implement</th></tr></thead><tbody>
+<tr><th>1. Foundation</th><td>Microservice, SDK, provider adapters, token measurement, policies, security and baseline benchmarking</td></tr>
+<tr><th>2. Core Optimization</th><td>Prompt, context, token budgets, caching, deduplication and output optimization</td></tr>
+<tr><th>3. Advanced Context</th><td>Compaction, selective clearing, external memory, context growth detection and fidelity validation</td></tr>
+<tr><th>4. Intelligent Optimization</th><td>Dynamic model routing, reasoning effort, LLM call reduction and optional semantic compression</td></tr>
+<tr><th>5. Agent &amp; Code Optimization</th><td>Agent handoffs, loops, repository context, diffs, tools and testing logs</td></tr>
+<tr><th>6. Enterprise Intelligence</th><td>Multimodal support, continuous evaluation, policy learning, advanced cost analytics and controlled rollout</td></tr>
+</tbody></table>
+</details></div>
 </section></main>
 <script>
 'use strict';
@@ -50,11 +73,70 @@ function defaultReport(state){
  if(!latest?.native_event||latest.delivery_status!=='observed_only')return latest;
  return state.history.find(r=>['agent_tool','owned_adapter','structured_api'].includes(r.source_kind)&&r.delivery_status!=='observed_only'&&r.reduction_estimate>0&&r.after_estimate!=null)||latest;
 }
+let featureSignature=null,openFeatureGroups=new Set();
+function renderFeatures(features){
+ const signature=JSON.stringify(features);
+ if(signature===featureSignature)return;
+ featureSignature=signature;
+ const list=$('feature-list'),counts=$('category-counts'),currentGroups=list.querySelectorAll('details[data-category]');
+ if(currentGroups.length)openFeatureGroups=new Set([...currentGroups].filter(group=>group.open).map(group=>group.dataset.category));
+ list.replaceChildren();counts.replaceChildren();
+ if(!Array.isArray(features)||!features.length){$('feature-count').textContent='Unavailable';$('features-used').textContent='Unavailable';list.textContent='Feature catalog unavailable.';return}
+ const labels={used:'Used in this report',available:'Available',unavailable_for_agent:'Unavailable for this path',structured_available:'Structured input required',control_available:'Control or measurement',planned:'Runtime required'};
+ const groups=[
+  ['core','A','Core Token Optimization'],['intelligent','B','Intelligent AI Optimization'],
+  ['agent','C','Agentic AI Optimization'],['coding','D','Coding and Development Optimization'],
+  ['enterprise','E','Advanced Enterprise Optimization'],['governance','F','Measurement and Governance'],
+  ['advanced','G','Advanced Context Engineering']
+ ];
+ const descriptions={
+  'advanced.compaction':'Compresses long conversations when justified by token usage, preserving essential information.',
+  'advanced.tool_clearing':'Removes old, safely retrievable tool results from active context.',
+  'advanced.persistent_memory':'Stores important information externally and retrieves it only when necessary.',
+  'advanced.context_growth':'Identifies which parts of a request are causing unnecessary token growth.',
+  'advanced.fidelity':'Checks whether optimization has preserved required facts, instructions and evidence.',
+  'advanced.cache_aware_clearing':'Balances clearing old context against the cost of invalidating cached prompt prefixes.',
+  'advanced.tool_search':'Finds and exposes only relevant, authorized tool definitions instead of sending every tool schema.',
+  'advanced.programmatic_tool':'Processes large tool results outside the model context when supported, returning only necessary structured evidence.'
+ };
+ const used=features.filter(f=>f.used);
+ $('features-used').textContent=used.length?used.map(f=>f.name).join(', '):'None in this report';
+ $('feature-count').textContent=used.length+' used · '+features.length+' total';
+ const known=new Set(groups.map(g=>g[0]));
+ const remaining=features.filter(f=>!known.has(f.id.split('.')[0]));
+ if(remaining.length)groups.push(['other','','Other features']);
+ for(const [key,letter,title] of groups){
+  const entries=key==='other'?remaining:features.filter(f=>f.id.split('.')[0]===key);
+  const group=document.createElement('details'),heading=document.createElement('summary'),ordered=document.createElement('ol');
+  group.dataset.category=key;group.open=openFeatureGroups.has(key);
+  heading.textContent=(letter?letter+'. ':'')+title+' — '+entries.length+(key==='advanced'?' additional':'')+' features · '+entries.filter(f=>f.used).length+' used in this report';
+  if(key==='advanced')ordered.start=41;
+  for(const f of entries){
+   const item=document.createElement('li'),name=document.createElement('strong'),status=document.createElement('small');
+   if(f.used)item.className='used';
+   name.textContent=f.name;status.textContent=labels[f.state]||'Status unavailable';
+   item.append(name);
+   if(descriptions[f.id]){const description=document.createElement('small');description.textContent=descriptions[f.id];item.append(description)}
+   item.append(status);ordered.append(item);
+  }
+  group.append(heading,ordered);list.append(group);
+  const row=document.createElement('tr'),category=document.createElement('td'),count=document.createElement('td');
+  category.textContent=title;count.textContent=entries.length;row.append(category,count);counts.append(row);
+ }
+ const total=document.createElement('tr'),label=document.createElement('th'),value=document.createElement('td');
+ label.textContent='Total';value.textContent=features.length;total.append(label,value);counts.append(total);
+}
 let refreshing=false;
 async function refresh(){
  if(refreshing)return;refreshing=true;
  try{
   const s=await j('/v1/dashboard/state'),r=defaultReport(s);
+  let features=s.features;
+  if(r&&r.request_id!==s.selected?.request_id){
+   const selected=await j('/v1/dashboard/state?request_id='+encodeURIComponent(r.request_id));
+   if(selected.selected?.request_id!==r.request_id)throw Error('Selected report is no longer available');
+   features=selected.features;
+  }
   $('connection').textContent='ATOF is running';
   $('connection-help').textContent=s.connection.label+(s.connection.latest_agent_tool?' · Latest adapter request: '+agentName(s.connection.latest_agent_tool):'');
   $('selected').textContent=r?agentName(r.agent):'Waiting for an AI assistant request';
@@ -63,7 +145,8 @@ async function refresh(){
   $('source-label').textContent=r?.source_label||'';$('delivery-label').textContent=r?.delivery_label||'';
   $('before').textContent=num(r?.before_estimate);$('after').textContent=num(r?.after_estimate);
   $('removed').textContent=num(r?.reduction_estimate);$('percent').textContent=r?.reduction_pct==null?'—':num(r.reduction_pct)+'%';
- }catch(e){$('connection').textContent='ATOF status unavailable';$('connection-help').textContent='Could not refresh the local service: '+e.message}
+  renderFeatures(features);
+ }catch(e){$('connection').textContent='ATOF status unavailable';$('connection-help').textContent='Could not refresh the local service: '+e.message;renderFeatures(null)}
  finally{refreshing=false}
 }
 let control=null, controlBusy=false, controlReading=false, controlGeneration=0;

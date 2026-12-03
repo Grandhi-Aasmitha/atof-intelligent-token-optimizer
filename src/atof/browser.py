@@ -8,7 +8,7 @@ from urllib.request import Request, HTTPRedirectHandler, build_opener
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .adapters import AgentAdapter
-from .models import OptimizeRequest
+from .core.models import OptimizeRequest
 
 Provider = Literal["openai", "gemini"]
 CONFIG = {

@@ -1,9 +1,9 @@
 from fastapi import FastAPI, HTTPException, Request
 from urllib.parse import urlsplit
 from .control import ControlSettings, snapshot, save_settings
-from .models import OptimizeRequest, OptimizeResponse
-from .registry import FeatureRegistry
-from .service import optimize
+from .core.models import OptimizeRequest, OptimizeResponse
+from .core.registry import FeatureRegistry
+from .core.service import optimize
 from .reporting import applied_response
 
 app=FastAPI(title='ATOF Phase 8',version='0.8.0')
@@ -113,12 +113,12 @@ def dashboard_state(request_id: str | None = None):
 @app.post('/v1/detect')
 def detect_features(payload: OptimizeRequest):
     """Read-only planning diagnostics. No execution, storage or model calls."""
-    from .detection import detect
+    from .core.detection import detect
     return detect(payload)
 
 @app.post('/v1/verification/detection')
 def verify_dynamic_detection():
-    from .detection import verify_detection
+    from .core.detection import verify_detection
     return verify_detection()
 
 def _local_control_access(request: Request, *, write=False):

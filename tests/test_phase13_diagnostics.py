@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from atof.api import app
+from atof.api.api import app
 
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("ATOF_CONTROL_DB", str(tmp_path / "control.db"))

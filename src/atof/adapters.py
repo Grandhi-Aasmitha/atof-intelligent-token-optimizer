@@ -2,10 +2,10 @@
 from dataclasses import dataclass
 from typing import Any, Callable
 from .adapter_policy import get_adapter, MCP_AGENTS
-from .models import OptimizeRequest, OptimizeResponse
-from .service import optimize
+from .core.models import OptimizeRequest, OptimizeResponse
+from .core.service import optimize
 from .reporting import applied_response
-from .orchestrator import compose, source_sections
+from .core.orchestrator import compose, source_sections
 from .legacy.tokens import estimate_text
 from .premodel import assemble
 from .analytics import record

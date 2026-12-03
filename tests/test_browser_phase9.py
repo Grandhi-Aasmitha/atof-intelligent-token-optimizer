@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
+from atof.api.api import app
 from atof import browser
-from atof.control import ControlSettings, save_settings
+from atof.authentication.control import ControlSettings, save_settings
 
 ROOT=Path(__file__).resolve().parents[1]
 ORIGIN="http://127.0.0.1:8081"

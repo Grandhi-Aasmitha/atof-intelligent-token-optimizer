@@ -3,7 +3,7 @@
 Only a feature that contributed to the accepted candidate is an applied
 feature. The internal trace remains available for explicit diagnostics/tests.
 """
-from .models import OptimizeResponse
+from .core.models import OptimizeResponse
 
 
 def applied_response(response: OptimizeResponse) -> OptimizeResponse:

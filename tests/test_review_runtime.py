@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.review_runtime import OwnedRuntime, Receipt, compact_facts, review
+from atof.api.api import app
+from atof.optimizers.review_runtime import OwnedRuntime, Receipt, compact_facts, review
 
 def test_five_review_fixtures():
     result=review()

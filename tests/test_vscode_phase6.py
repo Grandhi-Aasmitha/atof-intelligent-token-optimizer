@@ -1,7 +1,7 @@
 import json
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.control import ControlSettings, save_settings, read_settings
+from atof.api.api import app
+from atof.authentication.control import ControlSettings, save_settings, read_settings
 
 def test_owned_vscode_preparation_and_switch(tmp_path, monkeypatch):
     monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))

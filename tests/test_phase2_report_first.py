@@ -1,8 +1,8 @@
 import json
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.feature_state import feature_states
-from atof.mcp_server import _call_tool
+from atof.api.api import app
+from atof.integrations.feature_state import feature_states
+from atof.mcp.mcp_server import _call_tool
 
 
 def test_catalog_states():
@@ -61,7 +61,7 @@ def test_smoke_records_do_not_become_latest(tmp_path,monkeypatch):
 
 
 def test_legacy_record_is_not_live(tmp_path,monkeypatch):
-    from atof.analytics import connect
+    from atof.telemetry.analytics import connect
     path=tmp_path/"legacy.db"
     monkeypatch.setenv("ATOF_ANALYTICS_ENABLED","1")
     monkeypatch.setenv("ATOF_ANALYTICS_DB",str(path))

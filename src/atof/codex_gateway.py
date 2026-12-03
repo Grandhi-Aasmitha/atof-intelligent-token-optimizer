@@ -16,8 +16,8 @@ import uuid
 import httpx
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import Response, StreamingResponse
-from .models import OptimizeRequest, OptimizationReport, OptimizeResponse
-from .service import optimize
+from .core.models import OptimizeRequest, OptimizationReport, OptimizeResponse
+from .core.service import optimize
 from .legacy.tokens import estimate_text
 from .native_runtime import enabled, _SENSITIVE, _ERROR
 from .analytics import record, record_usage

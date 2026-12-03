@@ -7,10 +7,10 @@ import sqlite3
 
 from .analytics import record
 from .legacy.tokens import estimate_text
-from .models import OptimizeRequest, OptimizeResponse
-from .orchestrator import compose, source_sections
+from .core.models import OptimizeRequest, OptimizeResponse
+from .core.orchestrator import compose, source_sections
 from .reporting import applied_response
-from .service import optimize
+from .core.service import optimize
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ class ProviderReceiver:
 
 def integration_capabilities():
     from .adapter_policy import inventory
-    from .registry import FeatureRegistry
+    from .core.registry import FeatureRegistry
     return {
         "catalog_scope": len(FeatureRegistry().all()),
         "adapters": [

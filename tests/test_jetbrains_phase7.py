@@ -1,8 +1,8 @@
 import json
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.control import ControlSettings, save_settings
+from atof.api.api import app
+from atof.authentication.control import ControlSettings, save_settings
 
 @pytest.mark.parametrize("adapter,agent",[("jetbrains_openai","chatgpt"),("jetbrains_gemini","gemini")])
 def test_jetbrains_owned_preparation(tmp_path,monkeypatch,adapter,agent):

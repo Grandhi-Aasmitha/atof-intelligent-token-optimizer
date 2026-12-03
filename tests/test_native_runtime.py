@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.control import set_enabled
+from atof.api.api import app
+from atof.authentication.control import set_enabled
 
 def test_suggested_short_prompt_requires_exact_host_transformation(tmp_path, monkeypatch):
     monkeypatch.setenv("ATOF_CONTROL_DB", str(tmp_path / "control.db"))

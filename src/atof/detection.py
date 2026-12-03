@@ -1,9 +1,9 @@
 """Read-only dynamic detection and unforced synthetic validation."""
-from .analyzer import analyze
+from .core.analyzer import analyze
 from .engines.registry import EngineRegistry
-from .registry import FeatureRegistry
-from .planner import select
-from .models import OptimizeRequest
+from .core.registry import FeatureRegistry
+from .core.planner import select
+from .core.models import OptimizeRequest
 
 
 def detect(request: OptimizeRequest, *, transport="http_api", registry=None, engines=None, diagnostic=False):
@@ -27,7 +27,7 @@ def detect(request: OptimizeRequest, *, transport="http_api", registry=None, eng
 def verify_detection():
     """Reuse all executable fixture types, without forcing a feature."""
     from .verify_platform import fixtures
-    from .service import optimize
+    from .core.service import optimize
     from .reporting import applied_response
     results = []
     for feature, data, anchors in fixtures():

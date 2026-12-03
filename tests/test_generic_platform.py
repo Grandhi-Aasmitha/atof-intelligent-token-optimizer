@@ -1,14 +1,14 @@
 import json
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.engines.generic import encode, restores
-from atof.engines.registry import EngineRegistry
-from atof.engines.base import PluginSpec
-from atof.models import OptimizeRequest
-from atof.service import optimize
-from atof.mcp_server import handle_rpc, REQUEST_SCHEMA
-from atof.verify_platform import verify
+from atof.api.api import app
+from atof.optimizers.engines.generic import encode, restores
+from atof.optimizers.engines.registry import EngineRegistry
+from atof.optimizers.engines.base import PluginSpec
+from atof.core.models import OptimizeRequest
+from atof.core.service import optimize
+from atof.mcp.mcp_server import handle_rpc, REQUEST_SCHEMA
+from atof.api.verify_platform import verify
 
 
 def test_reversible_runs_and_marker_collision():

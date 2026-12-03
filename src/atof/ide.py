@@ -1,8 +1,8 @@
 """Explicit selected-text optimization, not automatic assistant interception."""
 from typing import Literal
 from pydantic import BaseModel, Field
-from .models import OptimizeRequest, OptimizeResponse
-from .service import optimize
+from .core.models import OptimizeRequest, OptimizeResponse
+from .core.service import optimize
 
 class IDERequest(BaseModel):
     ide: Literal['vscode','intellij','eclipse']

@@ -1,8 +1,8 @@
 import json
 import sys
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.mcp_setup import write_vscode_config
+from atof.api.api import app
+from atof.mcp.mcp_setup import write_vscode_config
 
 
 def test_catalog_and_single_dashboard():

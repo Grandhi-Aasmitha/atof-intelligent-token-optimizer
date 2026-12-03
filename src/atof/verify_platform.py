@@ -1,7 +1,7 @@
 """Deterministic, offline feature verification; never invokes a model."""
 import json
-from .models import OptimizeRequest
-from .service import optimize
+from .core.models import OptimizeRequest
+from .core.service import optimize
 
 
 def fixtures():

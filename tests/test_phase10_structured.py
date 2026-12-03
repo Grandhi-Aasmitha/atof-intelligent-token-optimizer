@@ -1,11 +1,11 @@
 import json
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.structured import StructuredRequest,optimize_structured,STRUCTURED_FEATURES
-from atof.verify_structured import verify,fixtures
-from atof.readiness import readiness,BLOCKERS
-from atof.control import ControlSettings,save_settings
+from atof.api.api import app
+from atof.optimizers.structured import StructuredRequest,optimize_structured,STRUCTURED_FEATURES
+from atof.api.verify_structured import verify,fixtures
+from atof.api.readiness import readiness,BLOCKERS
+from atof.authentication.control import ControlSettings,save_settings
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path,monkeypatch):

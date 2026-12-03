@@ -1,5 +1,5 @@
 """Complete catalog readiness: working boundaries, not fabricated activation."""
-from .registry import FeatureRegistry
+from .core.registry import FeatureRegistry
 from .engines.registry import EngineRegistry
 from .structured import STRUCTURED_FEATURES
 

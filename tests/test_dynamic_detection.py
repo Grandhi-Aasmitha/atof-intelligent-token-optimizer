@@ -1,11 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.models import OptimizeRequest
-from atof.detection import detect, verify_detection
-from atof.engines.base import PluginSpec
-from atof.engines.registry import EngineRegistry
-from atof.service import optimize
+from atof.api.api import app
+from atof.core.models import OptimizeRequest
+from atof.core.detection import detect, verify_detection
+from atof.optimizers.engines.base import PluginSpec
+from atof.optimizers.engines.registry import EngineRegistry
+from atof.core.service import optimize
 from atof.reporting import applied_response
 
 

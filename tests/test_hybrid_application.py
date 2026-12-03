@@ -1,12 +1,12 @@
 import json
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.application import ApplicationRequest, ApplicationRuntime, prepare
-from atof.review_runtime import Receipt
-from atof.control import set_enabled
-from atof.analytics import history
-from atof.delivery import choose
+from atof.api.api import app
+from atof.optimizers.application import ApplicationRequest, ApplicationRuntime, prepare
+from atof.optimizers.review_runtime import Receipt
+from atof.authentication.control import set_enabled
+from atof.telemetry.analytics import history
+from atof.optimizers.delivery import choose
 
 @pytest.fixture(autouse=True)
 def isolate(tmp_path,monkeypatch):

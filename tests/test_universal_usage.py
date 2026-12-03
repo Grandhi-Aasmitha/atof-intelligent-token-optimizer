@@ -1,7 +1,7 @@
 from contextlib import closing
 from fastapi.testclient import TestClient
-from atof.universal import create_app
-from atof.universal_security import Registry, Grant
+from atof.integrations.universal import create_app
+from atof.integrations.universal_security import Registry, Grant
 from pathlib import Path
 
 def test_empty_usage_not_zero(tmp_path):

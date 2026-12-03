@@ -6,9 +6,9 @@ are candidate replacements, never proof of host acceptance or provider usage.
 import re
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
-from .models import OptimizeRequest, FeatureDecision
+from .core.models import OptimizeRequest, FeatureDecision
 from .control import snapshot
-from .service import optimize
+from .core.service import optimize
 from .legacy.tokens import estimate_text
 from .analytics import record
 from .delivery import choose, discard

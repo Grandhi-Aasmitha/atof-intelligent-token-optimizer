@@ -13,7 +13,7 @@ import os
 from typing import Any
 
 from pydantic import ValidationError
-from .models import OptimizeRequest
+from .core.models import OptimizeRequest
 from .adapters import adapter_for_mcp
 from .agent_capabilities import capabilities, AGENTS
 

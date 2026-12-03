@@ -2,13 +2,13 @@
 import importlib.util
 import pytest
 from fastapi.testclient import TestClient
-from atof.universal import create_app
-from atof.universal_security import Registry
+from atof.integrations.universal import create_app
+from atof.integrations.universal_security import Registry
 
 @pytest.mark.skipif(importlib.util.find_spec('atof.service') is None,reason='Base ATOF checkout not present in overlay-only environment')
 def test_existing_engine_through_http(tmp_path,monkeypatch):
-    from atof.analytics import history
-    from atof.control import set_enabled
+    from atof.telemetry.analytics import history
+    from atof.authentication.control import set_enabled
     monkeypatch.setenv('ATOF_CONTROL_DB',str(tmp_path/'control.db'))
     monkeypatch.setenv('ATOF_ANALYTICS_DB',str(tmp_path/'analytics.db'))
     monkeypatch.setenv('ATOF_ANALYTICS_ENABLED','1')

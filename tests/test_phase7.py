@@ -1,7 +1,7 @@
 """Phase 7 explicit IDE endpoint integration."""
 from pathlib import Path
 from fastapi.testclient import TestClient
-from atof.api import app
+from atof.api.api import app
 
 client=TestClient(app)
 ROOT=Path(__file__).resolve().parents[1]

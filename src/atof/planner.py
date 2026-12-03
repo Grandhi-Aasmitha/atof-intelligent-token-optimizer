@@ -4,9 +4,9 @@ The planner never authorizes file access or agent interception; all evidence is
 provided explicitly by the caller. Feature overrides cannot bypass gates.
 """
 import re
-from .registry import FeatureRegistry
-from .analyzer import Analysis
-from .models import FeatureDecision, OptimizeRequest
+from .core.registry import FeatureRegistry
+from .core.analyzer import Analysis
+from .core.models import FeatureDecision, OptimizeRequest
 from .adapter_policy import can_return_candidate
 from .engines.base import PluginSpec
 

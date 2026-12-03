@@ -2,9 +2,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from atof.api import app
-from atof.models import OptimizeRequest
-from atof.premodel import (DeliveryReceipt, LocalReceiptReceiver, compare, deliver,
+from atof.api.api import app
+from atof.core.models import OptimizeRequest
+from atof.api.premodel import (DeliveryReceipt, LocalReceiptReceiver, compare, deliver,
                            digest, fixture, integration_capabilities)
 
 
@@ -116,8 +116,8 @@ def test_dashboard_verification_and_single_history_record_per_arm(tmp_path,monke
 
 
 def test_provider_receiver_uses_exact_prompt_without_original_copy():
-    from atof.benchmark import ProviderObservation
-    from atof.premodel import ProviderReceiver
+    from atof.telemetry.benchmark import ProviderObservation
+    from atof.api.premodel import ProviderReceiver
     class SpyProvider:
         def __init__(self):
             self.prompt = None

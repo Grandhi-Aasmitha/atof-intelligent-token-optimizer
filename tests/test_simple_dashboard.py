@@ -1,8 +1,8 @@
 from html.parser import HTMLParser
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.universal import create_app
-from atof.universal_security import Registry
+from atof.api.api import app
+from atof.integrations.universal import create_app
+from atof.integrations.universal_security import Registry
 
 class Structure(HTMLParser):
     def __init__(self):
@@ -16,7 +16,8 @@ def test_compact_dashboard_keeps_controls_and_report():
     html=TestClient(app).get('/dashboard').text
     structure=Structure();structure.feed(html)
     assert len(structure.ids)==len(set(structure.ids))
-    assert {'connections','before','after','removed','percent','control-on','control-off','preferred-ide','preferred-agent'}.issubset(structure.ids)
+    assert {'connections','before','after','removed','percent','control-on','control-off','preferred-ide','preferred-agent','features','features-used','feature-count','feature-list'}.issubset(structure.ids)
+    assert structure.details['features'] is False
     assert {'catalog','recorded-usage','hybrid-paths','rows'}.isdisjoint(structure.ids)
     assert 'ATOF Control Center' in html
     assert 'ATOF — Optimization Report' in html

@@ -3,8 +3,8 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.control import ControlSettings, save_settings
+from atof.api.api import app
+from atof.authentication.control import ControlSettings, save_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 

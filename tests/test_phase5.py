@@ -9,12 +9,12 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
-from atof.api import app
-from atof.agent_capabilities import capabilities
-from atof.mcp_server import TOOL_DEFS, handle_rpc, serve
-from atof.mcp_setup import vscode_server, write_vscode_config
-from atof.models import OptimizeRequest
-from atof.service import optimize
+from atof.api.api import app
+from atof.integrations.agent_capabilities import capabilities
+from atof.mcp.mcp_server import TOOL_DEFS, handle_rpc, serve
+from atof.mcp.mcp_setup import vscode_server, write_vscode_config
+from atof.core.models import OptimizeRequest
+from atof.core.service import optimize
 
 
 def rpc(method, params=None, req_id=1):

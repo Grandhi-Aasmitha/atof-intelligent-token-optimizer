@@ -4,10 +4,10 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi.testclient import TestClient
-from atof.universal import create_app
-from atof.universal_onboard import connect, insert, snapshot, export_eclipse
-from atof.universal_security import Registry
-from atof.universal_bridge import Bridge, load_credential, protect, unprotect
+from atof.integrations.universal import create_app
+from atof.integrations.universal_onboard import connect, insert, snapshot, export_eclipse
+from atof.integrations.universal_security import Registry
+from atof.optimizers.universal_bridge import Bridge, load_credential, protect, unprotect
 
 class Engine:
     def enabled(self):return True

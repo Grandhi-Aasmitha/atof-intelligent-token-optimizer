@@ -1,11 +1,11 @@
 """End-to-end engine selection, transformation, API and safe-fallback coverage."""
 import pytest
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.engines.registry import EngineRegistry
-from atof.engines.external import ExternalEngineAdapter, ExternalEngineUnavailable
-from atof.models import OptimizeRequest
-from atof.service import optimize
+from atof.api.api import app
+from atof.optimizers.engines.registry import EngineRegistry
+from atof.optimizers.engines.external import ExternalEngineAdapter, ExternalEngineUnavailable
+from atof.core.models import OptimizeRequest
+from atof.core.service import optimize
 
 client = TestClient(app)
 
@@ -20,7 +20,7 @@ def test_registry_is_extensible_and_deduplicated():
     assert registry.supports('coding.code_context')
     assert not registry.supports('core.model_routing')
     with pytest.raises(ValueError, match='duplicate'):
-        from atof.engines.native_code import NativeCodeContextEngine
+        from atof.optimizers.engines.native_code import NativeCodeContextEngine
         EngineRegistry([NativeCodeContextEngine(), NativeCodeContextEngine()])
 
 def test_repository_retrieval_returns_focused_file():

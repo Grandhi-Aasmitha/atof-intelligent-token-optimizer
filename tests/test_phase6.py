@@ -1,10 +1,10 @@
 """Phase 6 dashboard, optional metadata-only storage, reporting boundaries."""
 import json
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.models import OptimizeRequest
-from atof.service import optimize
-from atof.analytics import record,history,summary
+from atof.api.api import app
+from atof.core.models import OptimizeRequest
+from atof.core.service import optimize
+from atof.telemetry.analytics import record,history,summary
 
 client=TestClient(app)
 

@@ -2,15 +2,15 @@
 import json
 import sqlite3
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.models import OptimizeRequest
-from atof.service import optimize
+from atof.api.api import app
+from atof.core.models import OptimizeRequest
+from atof.core.service import optimize
 from atof.reporting import applied_response
-from atof.mcp_server import handle_rpc
-from atof.analytics import history, summary
-from atof.engines.base import EngineResult, PluginSpec
-from atof.engines.registry import EngineRegistry
-from atof.engines.generic import encode, restores
+from atof.mcp.mcp_server import handle_rpc
+from atof.telemetry.analytics import history, summary
+from atof.optimizers.engines.base import EngineResult, PluginSpec
+from atof.optimizers.engines.registry import EngineRegistry
+from atof.optimizers.engines.generic import encode, restores
 from atof.legacy.tokens import estimate_text
 
 

@@ -1,9 +1,9 @@
 import json
 import httpx
 from fastapi.testclient import TestClient
-from atof.codex_gateway import create_app
-from atof.control import set_enabled
-from atof.analytics import recorded_usage
+from atof.integrations.codex_gateway import create_app
+from atof.authentication.control import set_enabled
+from atof.telemetry.analytics import recorded_usage
 
 def test_gateway_provenance_off_and_usage(tmp_path,monkeypatch):
     monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))

@@ -1,12 +1,12 @@
 """Phase 3: analyze, plan, execute compatible optimizers, report honestly."""
 import uuid
-from .analyzer import analyze
+from .core.analyzer import analyze
 from .engines.registry import EngineRegistry
-from .models import OptimizationReport, OptimizeRequest, OptimizeResponse
-from .planner import select
-from .registry import FeatureRegistry
+from .core.models import OptimizationReport, OptimizeRequest, OptimizeResponse
+from .core.planner import select
+from .core.registry import FeatureRegistry
 from .legacy.tokens import estimate_text
-from .orchestrator import run_pipeline, source_sections, compose
+from .core.orchestrator import run_pipeline, source_sections, compose
 
 _registry = FeatureRegistry()
 _engines = EngineRegistry()

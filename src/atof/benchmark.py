@@ -6,9 +6,9 @@ from urllib.error import URLError, HTTPError
 from typing import Protocol
 import json, os, time, re
 
-from .models import OptimizeRequest
-from .orchestrator import compose, source_sections
-from .service import optimize
+from .core.models import OptimizeRequest
+from .core.orchestrator import compose, source_sections
+from .core.service import optimize
 from .reporting import applied_response
 from .legacy.tokens import estimate_text
 

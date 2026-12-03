@@ -36,9 +36,9 @@ class ExistingEngine:
         return policy_enabled()
 
     def optimize(self, task, kind, files):
-        from .models import OptimizeRequest
-        from .service import optimize
-        from .orchestrator import compose,source_sections
+        from .core.models import OptimizeRequest
+        from .core.service import optimize
+        from .core.orchestrator import compose,source_sections
         from .delivery import choose,discard
         from .analytics import record
         kwargs={'files':files} if kind=='source' else {kind:files[0]['content']}

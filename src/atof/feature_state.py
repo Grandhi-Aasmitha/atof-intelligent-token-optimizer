@@ -1,5 +1,5 @@
 """One catalog projection and metadata-only dashboard state, shared by all clients."""
-from .registry import FeatureRegistry
+from .core.registry import FeatureRegistry
 from .engines.registry import EngineRegistry
 from .adapter_policy import can_return_candidate
 from .analytics import history

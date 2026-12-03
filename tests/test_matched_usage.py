@@ -1,5 +1,5 @@
 import pytest
-from atof.matched_usage import compare
+from atof.telemetry.matched_usage import compare
 
 def test_usage_comparison_not_billing_claim():
     a={"usage_ref":"a","source":"copilot_host_journal","models":["m"],"input_tokens":100,"output_tokens":20,"model_calls":2,"cache_read_tokens":10}

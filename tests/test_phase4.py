@@ -1,10 +1,10 @@
 """Phase 4: fidelity, non-fabricated usage, measured estimates and API contracts."""
 from fastapi.testclient import TestClient
-from atof.api import app
-from atof.fidelity import validate_stage
-from atof.measurement import compare_context
-from atof.models import OptimizeRequest
-from atof.service import optimize
+from atof.api.api import app
+from atof.optimizers.fidelity import validate_stage
+from atof.optimizers.measurement import compare_context
+from atof.core.models import OptimizeRequest
+from atof.core.service import optimize
 from atof.legacy.tokens import estimate_text, usage_counts
 import pytest
 

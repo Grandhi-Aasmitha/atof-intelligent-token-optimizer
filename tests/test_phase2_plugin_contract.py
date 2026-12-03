@@ -1,10 +1,10 @@
 import pytest
-from atof.engines.registry import EngineRegistry
-from atof.engines.base import PluginSpec
-from atof.models import OptimizeRequest
-from atof.analyzer import analyze
-from atof.planner import select
-from atof.registry import FeatureRegistry
+from atof.optimizers.engines.registry import EngineRegistry
+from atof.optimizers.engines.base import PluginSpec
+from atof.core.models import OptimizeRequest
+from atof.core.analyzer import analyze
+from atof.core.planner import select
+from atof.core.registry import FeatureRegistry
 
 
 class Plugin:

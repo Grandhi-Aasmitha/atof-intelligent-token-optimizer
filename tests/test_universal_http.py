@@ -4,9 +4,9 @@ from pathlib import Path
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
-from atof.universal import create_app
-from atof.universal_security import Registry, normalize
-from atof.universal_cli import configuration
+from atof.integrations.universal import create_app
+from atof.integrations.universal_security import Registry, normalize
+from atof.integrations.universal_cli import configuration
 
 class ControlledEngine:
     """Only validates transport, scope and delivery mechanics; not ATOF engine."""

@@ -1,7 +1,7 @@
 """Explicit two-arm benchmark CLI. Real provider calls require consent."""
 import argparse, json
 from pathlib import Path
-from .models import OptimizeRequest
+from .core.models import OptimizeRequest
 from .benchmark import (benchmark,SyntheticProvider,OpenAIResponsesProvider,
                         GeminiGenerateContentProvider,ProviderError)
 

@@ -7,7 +7,7 @@ from time import perf_counter
 from .fidelity import validate_stage, FidelityResult
 from .measurement import compare_context
 from .legacy.tokens import estimate_text
-from .models import OptimizeRequest, OptimizationReport, FeatureDecision
+from .core.models import OptimizeRequest, OptimizationReport, FeatureDecision
 from .engines.registry import EngineRegistry
 
 LABEL = {'error_output':'ERROR OUTPUT', 'test_output':'TEST OUTPUT',
@@ -40,7 +40,7 @@ def compose(parts: dict[str,str]) -> str:
 
 def run_pipeline(request: OptimizeRequest, decisions: list[FeatureDecision],
                  report: OptimizationReport, engines: EngineRegistry):
-    from .models import OptimizeResponse
+    from .core.models import OptimizeResponse
     started = perf_counter()
     original = source_sections(request)
     if not original:

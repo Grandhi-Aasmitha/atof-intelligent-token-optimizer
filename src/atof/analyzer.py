@@ -1,7 +1,7 @@
 """Deterministic request analysis. Intent is not authorization or evidence."""
 import re
 from dataclasses import dataclass
-from .models import OptimizeRequest
+from .core.models import OptimizeRequest
 
 @dataclass(frozen=True)
 class Analysis:

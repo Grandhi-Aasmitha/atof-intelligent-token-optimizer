@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="atof-dashboard-revision" content="universal-simple-v14">
+<title>ATOF · Control Center</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,Segoe UI,sans-serif;background:#111;color:#ededed;line-height:1.45}
+*{box-sizing:border-box}body{margin:0}main{max-width:480px;margin:auto;padding:16px}
+section{background:#1e1e1e;border:1px solid #383838;border-radius:14px;padding:18px;margin:12px 0}
+h1,h2{font-size:18px;margin:0 0 12px}p{margin:8px 0}.muted,small{font-size:13px;color:#b5b5b5}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}.toolbar strong{margin-right:auto}
+button,select{font:inherit;color:#ededed;background:#2a2d2e;border:1px solid #505050;border-radius:7px;padding:8px}
+button{cursor:pointer}button[aria-pressed=true]{background:#0e639c;border-color:#0e639c}button:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #75beff;outline-offset:2px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}select{width:100%}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600;font-size:13px}a{color:#75beff}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
+.metric{background:#252526;border:1px solid #383838;border-radius:9px;padding:10px}
+.metric small,.metric strong{display:block}.metric strong{font-size:21px;overflow-wrap:anywhere}
+.features{margin-top:16px;border-top:1px solid #383838;padding-top:12px}
+.feature-list details{border:1px solid #383838;border-radius:8px;padding:10px}
+.feature-list summary{font-size:14px}.feature-list ol{padding-left:24px;margin:8px 0 0}
+.feature-list li{padding:8px 0;border-bottom:1px solid #383838}
+.feature-list strong,.feature-list small{display:block}.feature-list .used strong{color:#9be9a8}
+.feature-table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+.feature-table th,.feature-table td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #383838}
+#delivery-label{font-size:13px}#control-status{min-height:20px}
+</style></head><body>
+<main>
+<section id="connections"><h1>ATOF Control Center</h1>
+<p id="connection" class="muted" role="status">Checking ATOF…</p>
+<p id="connection-help" class="muted"></p>
+<div class="toolbar"><strong>Token optimization</strong><button id="control-on" disabled aria-pressed="false">ON</button><button id="control-off" disabled aria-pressed="false">OFF</button></div>
+<label for="preferred-ide">Preferred environment</label><select id="preferred-ide" disabled><option value="auto">Automatic / any IDE</option><option value="intellij">IntelliJ IDEA</option><option value="vscode">VS Code</option><option value="eclipse">Eclipse</option><option value="web">Web browser</option><option value="other">Other</option></select>
+<label for="preferred-agent">Preferred AI agent</label><select id="preferred-agent" disabled><option value="auto">Automatic / any agent</option><option value="copilot">GitHub Copilot</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="chatgpt">ChatGPT</option><option value="gemini">Gemini</option><option value="other">Other</option></select>
+<p id="control-status" role="status" class="muted">Loading local settings…</p>
+<details><summary>Integration details</summary><p class="muted">Preferences do not connect or switch AI clients. Optimization applies only to supported ATOF requests. Native host acceptance and provider savings are not verified.</p><p><a href="/browser">Open approved browser AI client</a></p></details>
+</section>
+<section><h2>ATOF — Optimization Report</h2>
+<p id="selected" class="muted">Waiting for an AI assistant request</p>
+<p id="report-selection" class="muted"></p><p id="latest-activity" class="muted"></p>
+<p id="source-label" class="muted"></p><strong id="delivery-label" role="status"></strong>
+<div class="metrics">
+<div class="metric"><small>Original estimated tokens</small><strong id="before">—</strong></div>
+<div class="metric"><small>Optimized estimated tokens</small><strong id="after">—</strong></div>
+<div class="metric"><small>Estimated tokens saved</small><strong id="removed">—</strong></div>
+<div class="metric"><small>Reduction</small><strong id="percent">—</strong></div>
+</div><p class="muted">Estimated context reduction, not verified provider savings.</p>
+<div class="features">
+<strong>Features used</strong><p id="features-used" class="muted">Loading…</p>
+<details id="features"><summary>Features used in this report · <span id="feature-count">Loading…</span></summary>
+<p class="muted">Used means applied to this report, not a global enablement setting.</p>
+<div id="feature-list" class="feature-list">Loading feature catalog…</div>
+<h3>Final feature count</h3><table class="feature-table"><thead><tr><th>Category</th><th>Features</th></tr></thead><tbody id="category-counts"></tbody></table>
+<h3>Implementation phases</h3><p class="muted">Proposed roadmap; the feature statuses above show current readiness.</p>
+<table class="feature-table"><thead><tr><th>Phase</th><th>What we'll implement</th></tr></thead><tbody>
+<tr><th>1. Foundation</th><td>Microservice, SDK, provider adapters, token measurement, policies, security and baseline benchmarking</td></tr>
+<tr><th>2. Core Optimization</th><td>Prompt, context, token budgets, caching, deduplication and output optimization</td></tr>
+<tr><th>3. Advanced Context</th><td>Compaction, selective clearing, external memory, context growth detection and fidelity validation</td></tr>
+<tr><th>4. Intelligent Optimization</th><td>Dynamic model routing, reasoning effort, LLM call reduction and optional semantic compression</td></tr>
+<tr><th>5. Agent &amp; Code Optimization</th><td>Agent handoffs, loops, repository context, diffs, tools and testing logs</td></tr>
+<tr><th>6. Enterprise Intelligence</th><td>Multimodal support, continuous evaluation, policy learning, advanced cost analytics and controlled rollout</td></tr>
+</tbody></table>
+</details></div>
+</section></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const num=x=>x==null?'—':Number(x).toLocaleString();
+const agentName=a=>({custom_api:'ATOF local API',copilot:'GitHub Copilot',codex:'Codex',claude:'Claude',chatgpt:'OpenAI API',gemini:'Gemini API'})[a]||a;
+async function j(url,options){const r=await fetch(url,{...options,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+function defaultReport(state){
+ const latest=state.latest;
+ if(!latest?.native_event||latest.delivery_status!=='observed_only')return latest;
+ return state.history.find(r=>['agent_tool','owned_adapter','structured_api'].includes(r.source_kind)&&r.delivery_status!=='observed_only'&&r.reduction_estimate>0&&r.after_estimate!=null)||latest;
+}
+let featureSignature=null,openFeatureGroups=new Set();
+function renderFeatures(features){
+ const signature=JSON.stringify(features);
+ if(signature===featureSignature)return;
+ featureSignature=signature;
+ const list=$('feature-list'),counts=$('category-counts'),currentGroups=list.querySelectorAll('details[data-category]');
+ if(currentGroups.length)openFeatureGroups=new Set([...currentGroups].filter(group=>group.open).map(group=>group.dataset.category));
+ list.replaceChildren();counts.replaceChildren();
+ if(!Array.isArray(features)||!features.length){$('feature-count').textContent='Unavailable';$('features-used').textContent='Unavailable';list.textContent='Feature catalog unavailable.';return}
+ const labels={used:'Used in this report',available:'Available',unavailable_for_agent:'Unavailable for this path',structured_available:'Structured input required',control_available:'Control or measurement',planned:'Runtime required'};
+ const groups=[
+  ['core','A','Core Token Optimization'],['intelligent','B','Intelligent AI Optimization'],
+  ['agent','C','Agentic AI Optimization'],['coding','D','Coding and Development Optimization'],
+  ['enterprise','E','Advanced Enterprise Optimization'],['governance','F','Measurement and Governance'],
+  ['advanced','G','Advanced Context Engineering']
+ ];
+ const descriptions={
+  'advanced.compaction':'Compresses long conversations when justified by token usage, preserving essential information.',
+  'advanced.tool_clearing':'Removes old, safely retrievable tool results from active context.',
+  'advanced.persistent_memory':'Stores important information externally and retrieves it only when necessary.',
+  'advanced.context_growth':'Identifies which parts of a request are causing unnecessary token growth.',
+  'advanced.fidelity':'Checks whether optimization has preserved required facts, instructions and evidence.',
+  'advanced.cache_aware_clearing':'Balances clearing old context against the cost of invalidating cached prompt prefixes.',
+  'advanced.tool_search':'Finds and exposes only relevant, authorized tool definitions instead of sending every tool schema.',
+  'advanced.programmatic_tool':'Processes large tool results outside the model context when supported, returning only necessary structured evidence.'
+ };
+ const used=features.filter(f=>f.used);
+ $('features-used').textContent=used.length?used.map(f=>f.name).join(', '):'None in this report';
+ $('feature-count').textContent=used.length+' used · '+features.length+' total';
+ const known=new Set(groups.map(g=>g[0]));
+ const remaining=features.filter(f=>!known.has(f.id.split('.')[0]));
+ if(remaining.length)groups.push(['other','','Other features']);
+ for(const [key,letter,title] of groups){
+  const entries=key==='other'?remaining:features.filter(f=>f.id.split('.')[0]===key);
+  const group=document.createElement('details'),heading=document.createElement('summary'),ordered=document.createElement('ol');
+  group.dataset.category=key;group.open=openFeatureGroups.has(key);
+  heading.textContent=(letter?letter+'. ':'')+title+' — '+entries.length+(key==='advanced'?' additional':'')+' features · '+entries.filter(f=>f.used).length+' used in this report';
+  if(key==='advanced')ordered.start=41;
+  for(const f of entries){
+   const item=document.createElement('li'),name=document.createElement('strong'),status=document.createElement('small');
+   if(f.used)item.className='used';
+   name.textContent=f.name;status.textContent=labels[f.state]||'Status unavailable';
+   item.append(name);
+   if(descriptions[f.id]){const description=document.createElement('small');description.textContent=descriptions[f.id];item.append(description)}
+   item.append(status);ordered.append(item);
+  }
+  group.append(heading,ordered);list.append(group);
+  const row=document.createElement('tr'),category=document.createElement('td'),count=document.createElement('td');
+  category.textContent=title;count.textContent=entries.length;row.append(category,count);counts.append(row);
+ }
+ const total=document.createElement('tr'),label=document.createElement('th'),value=document.createElement('td');
+ label.textContent='Total';value.textContent=features.length;total.append(label,value);counts.append(total);
+}
+let refreshing=false;
+async function refresh(){
+ if(refreshing)return;refreshing=true;
+ try{
+  const s=await j('/v1/dashboard/state'),r=defaultReport(s);
+  let features=s.features;
+  if(r&&r.request_id!==s.selected?.request_id){
+   const selected=await j('/v1/dashboard/state?request_id='+encodeURIComponent(r.request_id));
+   if(selected.selected?.request_id!==r.request_id)throw Error('Selected report is no longer available');
+   features=selected.features;
+  }
+  $('connection').textContent='ATOF is running';
+  $('connection-help').textContent=s.connection.label+(s.connection.latest_agent_tool?' · Latest adapter request: '+agentName(s.connection.latest_agent_tool):'');
+  $('selected').textContent=r?agentName(r.agent):'Waiting for an AI assistant request';
+  $('report-selection').textContent=r?(r.request_id===s.latest?.request_id?'Latest request':'Latest reducing candidate, not latest activity')+' · '+r.timestamp_utc:'';
+  $('latest-activity').textContent=s.latest&&r?.request_id!==s.latest.request_id?'Latest activity · '+s.latest.timestamp_utc+' · '+s.latest.delivery_label:'';
+  $('source-label').textContent=r?.source_label||'';$('delivery-label').textContent=r?.delivery_label||'';
+  $('before').textContent=num(r?.before_estimate);$('after').textContent=num(r?.after_estimate);
+  $('removed').textContent=num(r?.reduction_estimate);$('percent').textContent=r?.reduction_pct==null?'—':num(r.reduction_pct)+'%';
+  renderFeatures(features);
+ }catch(e){$('connection').textContent='ATOF status unavailable';$('connection-help').textContent='Could not refresh the local service: '+e.message;renderFeatures(null)}
+ finally{refreshing=false}
+}
+let control=null, controlBusy=false, controlReading=false, controlGeneration=0;
+const controls=['control-on','control-off','preferred-ide','preferred-agent'];
+function paintControl(data){
+ control=data.settings;
+ $('control-on').setAttribute('aria-pressed',String(control.enabled));$('control-off').setAttribute('aria-pressed',String(!control.enabled));
+ $('preferred-ide').value=control.preferred_ide;$('preferred-agent').value=control.preferred_agent;
+ for(const id of controls)$(id).disabled=controlBusy||!data.available;
+ $('control-status').textContent=data.available?(control.enabled?'Optimization ON · applies to supported ATOF requests':'Optimization OFF · original context retained'):(data.error||'Settings unavailable');
+}
+async function readControl(){
+ if(controlBusy||controlReading)return;controlReading=true;const generation=controlGeneration;
+ try{const data=await j('/v1/control');if(!controlBusy&&generation===controlGeneration)paintControl(data)}
+ catch(e){if(!controlBusy&&generation===controlGeneration){for(const id of controls)$(id).disabled=true;$('control-status').textContent='Control Center unavailable: '+e.message}}
+ finally{controlReading=false}
+}
+async function changeControl(patch){
+ if(controlBusy||!control)return;
+ controlBusy=true;controlGeneration++;for(const id of controls)$(id).disabled=true;
+ try{const data=await j('/v1/control',{method:'PUT',headers:{'Content-Type':'application/json','X-ATOF-Control':'1'},body:JSON.stringify({...control,...patch})});controlBusy=false;paintControl(data)}
+ catch(e){controlBusy=false;await readControl();$('control-status').textContent='Change not confirmed: '+e.message}
+}
+$('control-on').onclick=()=>changeControl({enabled:true});$('control-off').onclick=()=>changeControl({enabled:false});
+$('preferred-ide').onchange=()=>changeControl({preferred_ide:$('preferred-ide').value});
+$('preferred-agent').onchange=()=>changeControl({preferred_agent:$('preferred-agent').value});
+refresh();readControl();setInterval(()=>{refresh();readControl()},5000);
+</script></body></html>

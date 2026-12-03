@@ -1,8 +1,8 @@
 """Phase 8 provider receipt validation, synthetic A/B and safe paid-call gating."""
 import pytest
-from atof.benchmark import (SyntheticProvider,OpenAIResponsesProvider,
+from atof.telemetry.benchmark import (SyntheticProvider,OpenAIResponsesProvider,
    GeminiGenerateContentProvider,ProviderError,_observe,benchmark)
-from atof.models import OptimizeRequest
+from atof.core.models import OptimizeRequest
 
 PAYLOAD=OptimizeRequest(task='Analyze database error',
   error_output='heartbeat ok\n'*140+'RuntimeError: database unavailable\n')
