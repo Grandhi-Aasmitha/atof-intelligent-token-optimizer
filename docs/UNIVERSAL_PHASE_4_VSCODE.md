@@ -1,4 +1,4 @@
-# Phase 4 — VS Code normal Copilot hook integration (0.13.0)
+# Phase 4 — VS Code normal Copilot hook integration (0.13.1)
 
 Install the matching managed Windows runtime and VSIX. Existing IntelliJ
 packages are not changed by this phase. Use VS Code's Copilot harness in a

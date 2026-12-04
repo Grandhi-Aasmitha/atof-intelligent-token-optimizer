@@ -155,7 +155,7 @@ function activate(ctx) {
     const m=managed.discover();
     if(m&&process.platform==='win32'){
       const script=path.join(path.dirname(m.python),'..','Lib','site-packages','atof','native_hook.py');
-      if(!fs.existsSync(script))throw Error('Install matching ATOF 0.13.0 runtime first.');
+      if(!fs.existsSync(script))throw Error('Install matching ATOF 0.13.1 runtime first.');
       return {python:m.python,script,origin:m.origin,managed:true};
     }
     return null;
