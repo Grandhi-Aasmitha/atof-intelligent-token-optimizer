@@ -37,3 +37,6 @@ Install target/atof-intellij-0.12.1-plugin.zip. Substitute the actual installati
 directory containing build.txt and lib. The existing 0.12.0 common runtime
 is unchanged. No Gradle or new backend installation needed. CI compilation
 and archive checks are not proof of live IDE startup or Copilot acceptance.
+
+## Phase 5 (0.14.0)
+See [Phase 5 IntelliJ setup](../../docs/UNIVERSAL_PHASE_5_INTELLIJ.md). Install the 0.14.0 shared runtime and the plugin ZIP matching your SDK (252 or 263). Port 8080 by default; no separate authentication or Gradle. Enable automatic retrieval guidance with consent after connecting Copilot. The old examples above describe historical releases.

@@ -135,3 +135,58 @@ def test_phase3_modified_entry_not_reused(local):
     connect("vscode",root,["app.log"],port,p,registry=reg,home=home)
     data=json.loads(p.read_text());data["mcpServers"]["atof-universal"]["command"]="unknown.exe";p.write_text(json.dumps(data))
     assert inspect_registration("vscode",root,port,p,registry=reg,home=home)["state"]=="conflict"
+
+
+def test_phase5_guidance_opt_in_restore_and_conflict(local):
+    from atof.intellij_guidance import configure, BLOCK
+    home,root,reg,port=local
+    cfg=home/"jetbrains"/"mcp.json";cfg.parent.mkdir();cfg.write_text('{"servers":{"existing":{"command":"other"}}}')
+    opts=dict(port=port,config=cfg,registry=reg,home=home)
+    assert configure(root,"inspect",**opts)=={"state":"missing"}
+    assert not (root/".github").exists()
+    with pytest.raises(ValueError):configure(root,"enable",**opts)
+    with pytest.raises(ValueError):configure(root,"enable",confirm=True,**opts)
+    assert not (root/".github").exists()
+    result=connect("intellij",root,["app.log"],port,cfg,registry=reg,home=home)
+    folder=root/".github";folder.mkdir()
+    target=folder/"copilot-instructions.md";original=b"\xef\xbb\xbf# Existing rules\r\nKeep project conventions.\r\n"
+    target.write_bytes(original)
+    assert configure(root,"enable",confirm=True,**opts)["client_id"]==result["client_id"]
+    assert target.read_bytes()==original+BLOCK
+    assert configure(root,"enable",confirm=True,**opts)["state"]=="configured"
+    assert target.read_bytes()==original+BLOCK
+    target.write_bytes(original+BLOCK+b"User changed this\n")
+    assert configure(root,"inspect",**opts)["state"]=="conflict"
+    with pytest.raises(ValueError):configure(root,"disable",confirm=True,**opts)
+    target.write_bytes(original+BLOCK)
+    reg.revoke(result["client_id"])
+    assert configure(root,"disable",confirm=True,**opts)["state"]=="missing"
+    assert target.read_bytes()==original
+    with pytest.raises(ValueError):configure(root,"enable",confirm=True,**opts)
+
+def test_phase5_client_activity_is_scoped_and_keeps_last_candidate(local):
+    from urllib.request import urlopen
+    home,root,reg,port=local
+    cfg=home/"jetbrains"/"mcp.json";cfg.parent.mkdir();cfg.write_text('{"servers":{}}')
+    ij=connect("intellij",root,["app.log"],port,cfg,registry=reg,home=home)["client_id"]
+    vs=connect("vscode",root,["app.log"],port,home/".copilot"/"mcp-config.json",registry=reg,home=home)["client_id"]
+    def status(id):
+        with urlopen(f"http://127.0.0.1:{port}/v1/universal/clients/{id}/activity",timeout=5) as r:return json.load(r)
+    assert status(ij)["latest_event"] is None
+    bridge=Bridge(reg,ij)
+    def rpc(method,params=None):return bridge.forward({"jsonrpc":"2.0","id":1,"method":method,"params":params or {}})
+    rpc("initialize",{"protocolVersion":"2025-11-25"});rpc("tools/list")
+    rpc("tools/call",{"name":"atof_read_context","arguments":{"task":"Analyze error","kind":"error_output","paths":["app.log"]}})
+    rpc("tools/call",{"name":"atof_read_context","arguments":{"task":"Analyze error","kind":"error_output","paths":["unknown.log"]}})
+    info=status(ij)
+    assert info["initialize_observed"] and info["tools_list_observed"]
+    assert info["latest_outcome"]["event"]=="skipped"
+    assert info["latest_candidate"]["saved_estimate"]==90
+    assert info["retained_skips"]==1
+    assert not info["provider_savings_verified"] and not info["model_consumption_verified"]
+    assert status(vs)["latest_candidate"] is None
+    assert "heartbeat ok" not in json.dumps(info)
+    reg.revoke(ij)
+    from urllib.error import HTTPError
+    with pytest.raises(HTTPError) as exc:status(ij)
+    assert exc.value.code==404

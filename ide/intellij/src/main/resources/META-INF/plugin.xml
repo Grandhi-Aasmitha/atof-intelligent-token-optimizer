@@ -1,10 +1,10 @@
 <idea-plugin>
   <id>dev.atof.intellij.selection</id>
   <name>ATOF Control Center</name>
-  <version>0.12.1</version>
+  <version>0.14.0</version>
   <idea-version since-build="252" until-build="252.*"/>
   <vendor>ATOF Local</vendor>
-  <description>Shared local ATOF controls and explicitly approved plugin-owned model requests. No automatic native AI interception.</description>
+  <description>Shared local ATOF controls, authorized Copilot MCP retrieval and optional tool-selection guidance. No native prompt interception.</description>
   <depends>com.intellij.modules.platform</depends>
   <extensions defaultExtensionNs="com.intellij">
     <statusBarWidgetFactory id="ATOF.Usage" implementation="dev.atof.UsageWidgetFactory"/>

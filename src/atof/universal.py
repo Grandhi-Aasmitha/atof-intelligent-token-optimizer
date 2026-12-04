@@ -169,6 +169,14 @@ def mount(app, registry=None, engine=None):
         local(request)
         return {'enabled':server.engine.enabled(),**registry.status()}
 
+    @app.get('/v1/universal/clients/{client_id}/activity')
+    def client_activity(client_id:str,request:Request):
+        local(request)
+        try:info=registry.client_activity(client_id)
+        except (OSError,ValueError,sqlite3.Error):raise HTTPException(503,'Local activity unavailable') from None
+        if info is None:raise HTTPException(404,'Client not registered')
+        return {'enabled':server.engine.enabled(),**info}
+
     @app.get('/v1/universal/usage')
     def usage(request:Request):
         local(request)

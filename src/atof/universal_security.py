@@ -188,6 +188,31 @@ class Registry:
         return {'clients':[{'id':a,'ide':b} for a,b in clients], 'activity':[dict(client_id=a,timestamp=b,event=c,request_id=d,before_estimate=e,after_estimate=f,features=json.loads(g),reason=h) for a,b,c,d,e,f,g,h in activity], 'model_consumption_verified':False,'provider_savings_verified':False}
 
 
+    def client_activity(self, client_id):
+        """Bounded metadata for one currently authorized client, not a live session."""
+        if not isinstance(client_id,str) or not ID.fullmatch(client_id):return None
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            client=db.execute("SELECT ide FROM grants WHERE id=?",(client_id,)).fetchone()
+            if client is None:return None
+            rows=db.execute("SELECT at,event,request_id,before_tokens,after_tokens,features,reason FROM activity WHERE client_id=? ORDER BY id DESC LIMIT 2000",(client_id,)).fetchall()
+        def event(row):
+            at,name,request,before,after,features,reason=row
+            return {"timestamp":at,"event":name,"request_id":request,"before_estimate":before,"after_estimate":after,
+                    "features":json.loads(features),"reason":reason}
+        latest_outcome=next((event(r) for r in rows if r[1] in ("candidate_returned","original_returned","skipped")),None)
+        candidate=next((event(r) for r in rows if r[1]=="candidate_returned" and type(r[3]) is int and type(r[4]) is int and r[3]>r[4]>=0),None)
+        if candidate:
+            candidate["saved_estimate"]=candidate["before_estimate"]-candidate["after_estimate"]
+            candidate["reduction_pct"]=round(100*candidate["saved_estimate"]/candidate["before_estimate"],2)
+        return {"client_id":client_id,"ide":client[0],"registered":True,
+                "initialize_observed":any(r[1]=="initialize" for r in rows),
+                "tools_list_observed":any(r[1]=="tools_list" for r in rows),
+                "latest_event":event(rows[0]) if rows else None,
+                "latest_outcome":latest_outcome,"latest_candidate":candidate,
+                "retained_client_events":len(rows),"retained_skips":sum(r[1]=="skipped" for r in rows),
+                "retention_limit":2000,"model_consumption_verified":False,"provider_savings_verified":False}
+
     def usage(self):
         """Global retained universal MCP evidence only, not billed model usage."""
         with closing(self.connect()) as db:

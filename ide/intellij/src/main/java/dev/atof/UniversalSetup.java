@@ -25,8 +25,56 @@ final class UniversalSetup {
     static com.google.gson.JsonObject status() throws Exception {
         return JsonParser.parseString(new LocalTransport(origin()).request("/v1/universal/status","GET",null,java.util.Map.of())).getAsJsonObject();
     }
+    static com.google.gson.JsonObject activity(Project project) throws Exception {
+        if(project.isDisposed()||!TrustedProjects.isTrusted(project)||!copilotDetected())return null;
+        String id=PropertiesComponent.getInstance(project).getValue("atof.universal.client","");
+        if(!id.matches("intellij-[0-9a-f]{16}"))return null;
+        var data=JsonParser.parseString(new LocalTransport(origin()).request("/v1/universal/clients/"+id+"/activity","GET",null,java.util.Map.of())).getAsJsonObject();
+        if(!id.equals(data.get("client_id").getAsString())||!"intellij".equals(data.get("ide").getAsString()))return null;
+        return data;
+    }
+    private static File rememberedConfig(Project project){
+        String saved=PropertiesComponent.getInstance(project).getValue("atof.universal.config","");
+        if(saved.isBlank())return null;
+        File file=new File(saved);
+        return file.isAbsolute()&&file.isFile()&&file.getName().equals("mcp.json")?file:null;
+    }
+    static void guidance(Project project,JComponent parent,Runnable refresh,boolean enable){
+        if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null)return;
+        if(enable&&!copilotDetected()){JOptionPane.showMessageDialog(parent,"Install GitHub Copilot and connect it to ATOF first.");return;}
+        ManagedRuntime.Install m;
+        try{m=ManagedRuntime.discover();}catch(Exception e){JOptionPane.showMessageDialog(parent,"Repair the managed runtime.");return;}
+        if(m==null){JOptionPane.showMessageDialog(parent,"Install the managed ATOF runtime 0.14.0 first.");return;}
+        String message=enable?
+                "Enable automatic retrieval guidance in normal Copilot Agent chats? ATOF will append a small, generic instruction block to this project's .github/copilot-instructions.md. Existing instructions are preserved. This file can affect other Copilot clients and may be committed; review team policy before enabling. Copilot still chooses tools and requests approvals.":
+                "Remove only the exact ATOF retrieval instruction block from .github/copilot-instructions.md? Existing instructions will be preserved. If the block was edited, remove it manually.";
+        if(JOptionPane.showConfirmDialog(parent,message,enable?"Enable automatic retrieval":"Remove retrieval guidance",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+        File saved=rememberedConfig(project);
+        String base=project.getBasePath();
+        ApplicationManager.getApplication().executeOnPooledThread(()->{
+            String outcome="ATOF guidance unavailable. Check project registration, runtime version and existing instructions.";
+            try{
+                if(project.isDisposed()||!TrustedProjects.isTrusted(project))return;
+                if(enable)ManagedRuntime.ensure(false);
+                Path root=Path.of(base).toRealPath();
+                ArrayList<String> cmd=new ArrayList<>(java.util.List.of(m.python().toString(),"-I","-m","atof.intellij_guidance","--workspace",root.toString(),"--mode",enable?"enable":"disable","--port",Integer.toString(m.port()),"--confirm"));
+                if(saved!=null){cmd.add("--config");cmd.add(saved.getAbsolutePath());}
+                Process proc=new ProcessBuilder(cmd).directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
+                try{
+                    if(!proc.waitFor(25,TimeUnit.SECONDS))throw new IllegalStateException();
+                    byte[] bytes=proc.getInputStream().readNBytes(16385);
+                    if(proc.exitValue()!=0||bytes.length>16384)throw new IllegalStateException();
+                    var data=JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
+                    if(enable&&"configured".equals(data.get("state").getAsString()))outcome="ATOF retrieval guidance enabled. Start a new normal Copilot Agent session and approve the MCP tools. Automatic tool choice and model consumption remain unverified.";
+                    else if(!enable&&"missing".equals(data.get("state").getAsString()))outcome="ATOF retrieval guidance removed. Start a new Copilot session. MCP registration and global ON/OFF are unchanged.";
+                }finally{if(proc.isAlive())proc.destroyForcibly();}
+            }catch(Exception ignored){}
+            String result=outcome;
+            ApplicationManager.getApplication().invokeLater(()->{if(!project.isDisposed()){refresh.run();JOptionPane.showMessageDialog(parent,result);}});
+        });
+    }
     static java.net.URI dashboard(){return new LocalTransport(origin()).dashboard().resolve("/universal");}
-    private static boolean copilotDetected(){
+    static boolean copilotDetected(){
         return com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("com.github.copilot"))!=null;
     }
     private static com.google.gson.JsonObject query(File python,Path root,int port,String mode,File config) throws Exception{
@@ -48,12 +96,15 @@ final class UniversalSetup {
         if(managed==null){wizard(project,parent,refresh,null);return;}
         Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
         ApplicationManager.getApplication().executeOnPooledThread(()->{
-            File config=null;
+            File config=rememberedConfig(project);
             try{
                 ManagedRuntime.ensure(true);
-                var discovery=query(managed.python().toFile(),root,managed.port(),"--discover",null);
-                if("found".equals(discovery.get("state").getAsString())){
-                    config=new File(discovery.get("config").getAsString());
+                if(config==null){
+                    var discovery=query(managed.python().toFile(),root,managed.port(),"--discover",null);
+                    if("found".equals(discovery.get("state").getAsString()))config=new File(discovery.get("config").getAsString());
+                }
+                if(config!=null){
+                    final File recoveredConfig=config;
                     var existing=query(managed.python().toFile(),root,managed.port(),"--inspect",config);
                     String state=existing.get("state").getAsString();
                     if("registered".equals(state)){
@@ -61,6 +112,7 @@ final class UniversalSetup {
                         ApplicationManager.getApplication().invokeLater(()->{
                             if(project.isDisposed())return;
                             PropertiesComponent.getInstance(project).setValue("atof.universal.client",id);
+                            PropertiesComponent.getInstance(project).setValue("atof.universal.config",recoveredConfig.getAbsolutePath());
                             refresh.run();
                             JOptionPane.showMessageDialog(parent,"ATOF already registered. Approve/start its MCP server in Copilot if needed.");
                         });return;
@@ -83,10 +135,16 @@ final class UniversalSetup {
         try{
             var m=ManagedRuntime.discover();if(m==null||!m.autostart())return null;
             Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
-            var d=query(m.python().toFile(),root,m.port(),"--discover",null);
-            if(!"found".equals(d.get("state").getAsString()))return null;
-            var r=query(m.python().toFile(),root,m.port(),"--inspect",new File(d.get("config").getAsString()));
-            return "registered".equals(r.get("state").getAsString())?r.get("client_id").getAsString():null;
+            File config=rememberedConfig(project);
+            if(config==null){
+                var d=query(m.python().toFile(),root,m.port(),"--discover",null);
+                if(!"found".equals(d.get("state").getAsString()))return null;
+                config=new File(d.get("config").getAsString());
+            }
+            var r=query(m.python().toFile(),root,m.port(),"--inspect",config);
+            if(!"registered".equals(r.get("state").getAsString()))return null;
+            PropertiesComponent.getInstance(project).setValue("atof.universal.config",config.getAbsolutePath());
+            return r.get("client_id").getAsString();
         }catch(Exception e){return null;}
     }
     private static void wizard(Project project,JComponent parent,Runnable refresh,File discovered){
@@ -163,8 +221,10 @@ final class UniversalSetup {
                 if(success){
                     PropertiesComponent.getInstance().setValue("atof.universal.origin","http://127.0.0.1:"+number);
                     PropertiesComponent.getInstance(project).setValue("atof.universal.client",id);
+                    PropertiesComponent.getInstance(project).setValue("atof.universal.config",config.getAbsolutePath());
                     refresh.run();
                     JOptionPane.showMessageDialog(parent,"ATOF registered. Reload Copilot MCP and approve atof-universal in Agent mode. Live discovery is not yet verified.");
+                    if(installed!=null)guidance(project,parent,refresh,true);
                 }else JOptionPane.showMessageDialog(parent,"ATOF setup failed. Check backend port, personal JSON and existing ATOF entries. No credentials are logged.");
             });
         });

@@ -44,7 +44,7 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
         private final JButton trigger=new JButton("ATOF");
         private final Timer timer;
         private Boolean enabled=null;
-        private JsonObject usage=null;
+        private JsonObject usage=null,activity=null;
         private boolean busy=false,disposed=false;
         private JPopupMenu popup;
         Widget(Project project){
@@ -62,7 +62,7 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
             if(disposed||busy||project.isDisposed())return;
             busy=true;
             ApplicationManager.getApplication().executeOnPooledThread(()->{
-                Boolean on=null;JsonObject data=null;
+                Boolean on=null;JsonObject data=null,clientActivity=null;
                 try{
                     if(com.intellij.ide.impl.TrustedProjects.isTrusted(project))ManagedRuntime.ensure(false);
                     AtofClient client=UniversalSetup.client();
@@ -70,11 +70,12 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
                     if(state.get("available").getAsBoolean())on=state.getAsJsonObject("settings").get("enabled").getAsBoolean();
                     data=JsonParser.parseString(new LocalTransport(UniversalSetup.origin()).request("/v1/universal/usage","GET",null,Map.of())).getAsJsonObject();
                     if(!"retained_universal_mcp_context_estimate".equals(data.get("measurement").getAsString()))data=null;
+                    clientActivity=UniversalSetup.activity(project);
                 }catch(Exception ignored){}
-                Boolean result=on;JsonObject metrics=data;
+                Boolean result=on;JsonObject metrics=data,scoped=clientActivity;
                 ApplicationManager.getApplication().invokeLater(()->{
                     if(disposed||project.isDisposed())return;
-                    busy=false;enabled=result;usage=metrics;
+                    busy=false;enabled=result;usage=metrics;activity=scoped;
                     trigger.setText(enabled==null?"ATOF · offline":enabled?"ATOF · ON":"ATOF · OFF");
                     if(popup!=null&&popup.isVisible())renderPopup();
                 });
@@ -107,14 +108,20 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
             addRow(panel,"7-day estimated savings",count(object(windows,"seven_days"),"saved"));
             addRow(panel,"Latest context",latest.size()==0?"—":count(latest,"before")+" → "+count(latest,"after"));
             addRow(panel,"Latest reduction",pct(latest,"reduction_pct"));
-            panel.add(new JLabel("Local estimates · retained MCP activity"));
+            panel.add(new JLabel("All clients · retained MCP estimates"));
+            panel.add(Box.createVerticalStrut(6));
+            panel.add(new JLabel(CopilotActivity.connection(activity)));
+            panel.add(new JLabel(CopilotActivity.outcome(activity)));
+            panel.add(new JLabel(CopilotActivity.candidate(activity)));
+            panel.add(new JLabel(CopilotActivity.features(activity)));
             panel.add(new JLabel("Provider limits / credits not available"));
             panel.add(Box.createVerticalStrut(8));panel.add(new JSeparator());panel.add(Box.createVerticalStrut(6));
             JButton manage=new JButton("Manage usage");manage.addActionListener(e->{popup.setVisible(false);try{BrowserUtil.browse(UniversalSetup.client().dashboard().toString());}catch(Exception ignored){}});
             JButton connect=new JButton("Connect Copilot");connect.addActionListener(e->{popup.setVisible(false);UniversalSetup.connect(project,trigger,()->refresh(null));});
             JButton toggle=new JButton(enabled==null?"Optimization unavailable":enabled?"Turn OFF":"Turn ON");toggle.setEnabled(enabled!=null&&!busy);
             toggle.addActionListener(e->{popup.setVisible(false);if(enabled!=null)refresh(!enabled);});
-            for(JButton button:new JButton[]{manage,connect,toggle}){button.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(button);}
+            JButton guidance=new JButton("Enable automatic retrieval");guidance.addActionListener(e->{popup.setVisible(false);UniversalSetup.guidance(project,trigger,()->refresh(null),true);});
+            for(JButton button:new JButton[]{manage,connect,guidance,toggle}){button.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(button);}
             popup.add(panel);popup.pack();
         }
     }
