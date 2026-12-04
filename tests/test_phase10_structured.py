@@ -16,13 +16,13 @@ def isolated(tmp_path,monkeypatch):
 def test_all_catalog_contracts():
     info=readiness()
     assert info["total"]==48
-    assert info["counts"]=={"text_engine":7,"structured_candidate":12,"control":7,"runtime_required":22}
+    assert info["counts"]=={"text_engine":7,"structured_candidate":14,"control":7,"runtime_required":20}
     assert set(BLOCKERS)=={x["id"] for x in info["features"] if x["readiness"]=="runtime_required"}
     assert {x[0] for x in fixtures()}==STRUCTURED_FEATURES
 
 def test_all_structured_positive_off():
     result=verify()
-    assert result["total"]==12 and result["passed"]==12,result
+    assert result["total"]==14 and result["passed"]==14,result
 
 def test_authorization_and_required_items():
     req=StructuredRequest(task="keep",kind="retrieval",top_k=1,allow_pruning=True,
@@ -67,5 +67,5 @@ def test_global_off_and_api_history():
     assert off["before"]==off["after"] and off["report"]["control_policy"]=="disabled"
     assert not off["report"]["executed_features"]
     assert c.get("/v1/features/readiness").json()["total"]==48
-    assert c.post("/v1/verification/structured").json()["passed"]==12
+    assert c.post("/v1/verification/structured").json()["passed"]==14
     assert 'id="task"' not in c.get("/dashboard").text

@@ -41,7 +41,8 @@ def feature_states(record=None, *, registry=None, engines=None):
                        "implemented":f.implemented, "executable":executable,
                        "supported_for_agent":(supported if executable else structured and transport == "structured_api"),
                        "used":active, "state":status, "readiness":level, "scope":info.get("scope",""),
-                       "owned_runtime_preview":info.get("owned_runtime_preview")})
+                       "owned_runtime_preview":info.get("owned_runtime_preview"),
+                       "native_copilot_path":info.get("native_copilot_path")})
     return result
 
 

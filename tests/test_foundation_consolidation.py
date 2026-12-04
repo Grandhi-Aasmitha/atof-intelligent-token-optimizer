@@ -23,7 +23,7 @@ def isolate(tmp_path, monkeypatch):
 def test_inventory_preserves_catalog():
     s=status()
     assert s["passed"] and s["feature_total"]==48
-    assert s["feature_counts"]=={"text_engine":7,"structured_candidate":12,"control":7,"runtime_required":22}
+    assert s["feature_counts"]=={"text_engine":7,"structured_candidate":14,"control":7,"runtime_required":20}
     assert not s["live_copilot_verified"] and not s["provider_savings_verified"]
     assert len(s["engine_ids"])==7
 

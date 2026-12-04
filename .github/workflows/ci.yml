@@ -14,5 +14,7 @@ jobs:
       - name: Validate shared foundation inventory
         run: python -m atof.foundation
       - run: python -m pytest -q
+      - name: Verify complete Phase 6 feature matrix
+        run: python -m atof.verify_features
       - name: Print five-feature offline review results
         run: python -m atof.review_runtime

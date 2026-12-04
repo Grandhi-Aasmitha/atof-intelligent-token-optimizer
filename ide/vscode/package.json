@@ -2,7 +2,7 @@
   "name": "atof-selection-optimizer",
   "displayName": "ATOF Control Center",
   "description": "Shared local optimization controls and approved VS Code model and MCP integrations",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "publisher": "atof-local",
   "private": true,
   "engines": {

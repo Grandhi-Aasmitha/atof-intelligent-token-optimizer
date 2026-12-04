@@ -21,6 +21,8 @@ def fixtures():
         ("enterprise.duplicate_request",dict(kind="duplicate_requests",items=pair,allow_deduplication=True,idempotent_batch=True)),
         ("core.token_budget",dict(kind="state",items=common,token_budget=100,allow_pruning=True)),
         ("advanced.compaction",dict(kind="history",items=history,compaction_trigger=64,allow_pruning=True)),
+        ("advanced.tool_clearing",dict(kind="tool_results",items=common,allowed_ids=["keep"],retrievable_ids=["drop"],allow_pruning=True)),
+        ("agent.tool_call",dict(kind="tool_calls",items=pair,allowed_ids=["a"],allow_deduplication=True,idempotent_batch=True)),
     ]
 
 def verify():

@@ -114,7 +114,11 @@ function renderFeatures(features){
    name.textContent=f.name;status.textContent=labels[f.state]||'Status unavailable';
    item.append(name);
    if(descriptions[f.id]){const description=document.createElement('small');description.textContent=descriptions[f.id];item.append(description)}
-   item.append(status);ordered.append(item);
+   item.append(status);
+   if(f.scope){const scope=document.createElement('small');scope.textContent=f.scope;item.append(scope)}
+   if(f.owned_runtime_preview){const preview=document.createElement('small');preview.textContent='Owned runtime preview: '+f.owned_runtime_preview;item.append(preview)}
+   if(f.native_copilot_path){const native=document.createElement('small');native.textContent='Copilot: '+f.native_copilot_path.replaceAll('_',' ');item.append(native)}
+   ordered.append(item);
   }
   group.append(heading,ordered);list.append(group);
   const row=document.createElement('tr'),category=document.createElement('td'),count=document.createElement('td');

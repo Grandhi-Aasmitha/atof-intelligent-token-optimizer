@@ -16,7 +16,7 @@ from .legacy.tokens import estimate_text
 from .models import OptimizationReport, OptimizeResponse, FeatureDecision
 
 Kind = Literal["prompt_parts","history","memory","retrieval","handoff","state",
-               "tool_schema","tool_search","embedding","duplicate_requests"]
+               "tool_schema","tool_search","embedding","duplicate_requests","tool_results","tool_calls"]
 
 FEATURE_BY_KIND = {
     "prompt_parts":"core.prompt",
@@ -29,6 +29,8 @@ FEATURE_BY_KIND = {
     "tool_search":"advanced.tool_search",
     "embedding":"enterprise.embedding",
     "duplicate_requests":"enterprise.duplicate_request",
+    "tool_results":"advanced.tool_clearing",
+    "tool_calls":"agent.tool_call",
 }
 STRUCTURED_FEATURES = frozenset(FEATURE_BY_KIND.values()) | {"core.token_budget","advanced.compaction"}
 
@@ -52,6 +54,8 @@ class StructuredRequest(BaseModel):
     # Batch input is explicitly one scope/model/configuration; no cache.
     idempotent_batch: StrictBool = False
     allowed_ids: list[str] | None = Field(default=None,max_length=128)
+    # Explicit caller assertions: these results can be fetched again if required.
+    retrievable_ids: list[str] | None = Field(default=None,max_length=128)
     min_score: float | None = Field(default=None,ge=0,le=1,allow_inf_nan=False)
     top_k: int | None = Field(default=None,ge=1,le=128)
     token_budget: int | None = Field(default=None,ge=64,le=200000)
@@ -69,6 +73,8 @@ class StructuredRequest(BaseModel):
             raise ValueError("Task required")
         if self.allowed_ids is not None and not set(self.allowed_ids).issubset(ids):
             raise ValueError("Unknown allowed ID")
+        if self.retrievable_ids is not None and (self.kind!="tool_results" or not set(self.retrievable_ids).issubset(ids)):
+            raise ValueError("Invalid retrievable result IDs")
         if any(x.superseded_by is not None and (x.superseded_by not in ids or x.superseded_by==x.id) for x in self.items):
             raise ValueError("Invalid supersession reference")
         return self
@@ -171,6 +177,19 @@ def optimize_structured(request: StructuredRequest, *, persist=True, diagnostic=
                 else:
                     seen.setdefault(x.text,x.id)
             accept(feature,[x for x in items if x.id not in aliases],aliases)
+        elif kind=="tool_calls" and request.allow_deduplication and request.idempotent_batch and request.allowed_ids is not None:
+            # Only a caller-certified read-only/idempotent plan, never tool execution.
+            # Each unit must be a complete call identity and argument representation.
+            seen={};aliases={}
+            for x in items:
+                if x.text in seen and x.optional and x.id not in protected:
+                    aliases[x.id]=seen[x.text]
+                else:seen.setdefault(x.text,x.id)
+            accept(feature,[x for x in items if x.id not in aliases],aliases)
+        elif kind=="tool_results" and request.allowed_ids is not None and request.retrievable_ids is not None:
+            # allowed_ids is the caller-declared complete dependency set. Only
+            # optional, explicitly retrievable and unreferenced results may go.
+            prune(feature,set(request.retrievable_ids)-protected)
         elif kind=="history":
             eligible={x.id for x in items if x.optional and x.superseded_by in {i.id for i in items}}
             if request.compaction_trigger is not None and before>request.compaction_trigger:
@@ -186,8 +205,14 @@ def optimize_structured(request: StructuredRequest, *, persist=True, diagnostic=
             prune(feature,{x.id for x in items if x.id not in keep})
         elif kind in ("handoff","state","tool_schema") and request.allowed_ids is not None:
             prune(feature,{x.id for x in items if x.id not in allowed and x.optional})
-        if request.token_budget is not None and kind not in ("embedding","duplicate_requests","history"):
+        if request.token_budget is not None and kind not in ("embedding","duplicate_requests","history","tool_calls","tool_results"):
             trim_budget("core.token_budget",request.token_budget,{x.id for x in items})
+    # Recheck the common policy before returning a candidate; preserve original on OFF.
+    if stages and not diagnostic:
+        final=snapshot()
+        if not final["available"] or not final["settings"]["enabled"]:
+            items=list(original);mapping={x.id:x.id for x in original};stages=[]
+            policy="disabled" if final["available"] else "settings_unavailable"
     after=tokens(request.task,items)
     used=[s["feature_id"] for s in stages]
     report=OptimizationReport(request_id=str(uuid.uuid4()),intent="structured_"+request.kind,
