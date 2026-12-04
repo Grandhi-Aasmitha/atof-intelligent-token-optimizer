@@ -39,7 +39,7 @@ table{font-size:12px}th{color:var(--muted);font-weight:600;background:#fafbfc;wh
 <div class="report-meta"><p id="selected" class="muted">Waiting for an AI assistant request</p><p id="source-label" class="muted"></p><strong id="delivery-label" role="status"></strong></div>
 <div class="metrics"><div class="metric"><small>Original estimated tokens</small><strong id="before">—</strong><div class="track"><div id="beforebar" class="bar"></div></div></div><div class="metric"><small>Optimized estimated tokens</small><strong id="after">—</strong><div class="track"><div id="afterbar" class="bar after"></div></div></div><div class="metric"><small>Estimated tokens saved</small><strong id="removed">—</strong></div><div class="metric"><small>Reduction</small><strong id="percent">—</strong></div></div>
 <p class="muted">Estimated context reduction, not verified provider savings.</p><details><summary>Technical details</summary><p id="details" class="muted"></p></details>
-<p id="outcome" role="status" class="muted"></p><h3>Features utilized</h3><div id="applied">No features applied</div><details><summary>Feature evaluation and skip reasons</summary><div class="scroll"><table><thead><tr><th>Feature</th><th>State</th><th>Reason</th></tr></thead><tbody id="feature-diagnostics"></tbody></table></div></details>
+<p id="report-selection" class="muted" role="status"></p><p id="outcome" role="status" class="muted"></p><h3>Features utilized</h3><div id="applied">No features applied</div><details><summary>Feature evaluation and skip reasons</summary><div class="scroll"><table><thead><tr><th>Feature</th><th>State</th><th>Reason</th></tr></thead><tbody id="feature-diagnostics"></tbody></table></div></details>
 </section>
 <section id="history"><div class="section-head"><h2>Recent Copilot activity</h2><button class="secondary" id="universal-refresh">Refresh</button></div><p class="muted">Server-observed events, including requests that did not produce a reduction.</p><div class="scroll"><table><thead><tr><th>IDE / client</th><th>Activity</th><th>Estimated tokens</th><th>Feature / reason</th></tr></thead><tbody id="universal-events"><tr><td colspan="4">Waiting for data…</td></tr></tbody></table></div></section>
 <section><details id="request-history"><summary>Request history and comparison</summary>
@@ -49,7 +49,7 @@ table{font-size:12px}th{color:var(--muted);font-weight:600;background:#fafbfc;wh
 </details></section>
 <section class="advanced-group"><details id="advanced-panel"><summary>Advanced · Features, settings and verification</summary><p class="muted">Developer tools and other integration paths. Preferences do not connect IDEs. The global switch only controls supported ATOF requests.</p><section><h2>Preferences</h2><div class="control-grid"><div><label for="preferred-ide">Preferred environment</label><select id="preferred-ide" disabled><option value="auto">Automatic / any IDE</option><option value="intellij">IntelliJ IDEA</option><option value="vscode">VS Code</option><option value="eclipse">Eclipse</option><option value="web">Web browser</option><option value="other">Other</option></select></div>
 <div><label for="preferred-agent">Preferred AI agent</label><select id="preferred-agent" disabled><option value="auto">Automatic / any agent</option><option value="copilot">GitHub Copilot</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="chatgpt">ChatGPT</option><option value="gemini">Gemini</option><option value="other">Other</option></select></div></div>
-<p class="muted"><a href="/browser">Open optional browser AI client</a> (separate from native Copilot).</p></section><section><h2>Feature catalog <small id="catalog-count"></small></h2><details id="feature-panel"><summary>View all 48 features</summary><p class="muted">Used = applied for this report. Text engines, structured candidates and controls have different execution boundaries. Runtime required = not yet executable. Controls are not counted as token-saving transformations.</p><div id="catalog">Loading feature catalog…</div></details></section>
+<p class="muted"><a href="/browser">Open optional browser AI client</a> (separate from native Copilot).</p></section><section><h2>Feature catalog <small id="catalog-count"></small></h2><details id="feature-panel"><summary>View all 48 features</summary><p class="muted">Used = applied for this report. Text engines, structured candidates and controls have different execution boundaries. Runtime required = not yet executable. Controls are not counted as token-saving transformations.</p><div id="catalog"><p id="features-used" class="muted">Loading…</p><p id="feature-count" class="muted"></p><div id="feature-list"></div><table><thead><tr><th>Category</th><th>Features</th></tr></thead><tbody id="category-counts"></tbody></table></div></details></section>
 <section><h2>Hybrid integration paths</h2><p class="muted">Observed activity, not proof of native host acceptance.</p><div class="scroll"><table><thead><tr><th>Path</th><th>Delivery boundary</th><th>Recent records</th><th>Latest activity</th></tr></thead><tbody id="hybrid-paths"></tbody></table></div><h3>Application runtime effects (separate from input reduction)</h3><p id="application-effects" class="muted">No application runtime record selected.</p></section>
 <section><h2>Five-feature review test</h2><p class="muted">Run the fixed offline fixtures for RAG retrieval, typed semantic compression, prompt caching, response cache and output limit. Simulated provider receipts are not live usage and are not added to native request history.</p><button id="review-five">Run five-feature review</button><p id="review-five-status" role="status"></p><div class="scroll"><table><thead><tr><th>Feature</th><th>Result</th><th>Before → after</th><th>Measurement / scope</th></tr></thead><tbody id="review-five-rows"></tbody></table></div></section>
 <section><h2>Recorded model usage (separate from estimates)</h2><p class="muted">Explicit Copilot host-journal imports or approved Codex gateway receipts. Counts are not matched ON/OFF savings; missing cache or usage stays unavailable.</p><div class="scroll"><table><thead><tr><th>Source / reference</th><th>Model calls</th><th>Input</th><th>Output</th><th>Cached input / read</th></tr></thead><tbody id="recorded-usage"></tbody></table></div></section>
@@ -70,14 +70,63 @@ async function j(url,options){const r=await fetch(url,{...options,cache:'no-stor
 const post=(url,body)=>j(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function chips(node,ids){node.replaceChildren();if(!ids.length){node.textContent='None';return}for(const id of ids){const f=catalog.find(x=>x.id===id);node.append(el('span',f?f.name:id,'chip'))}}
 const groups={core:'A. Core token optimization',intelligent:'B. Intelligent AI optimization',agent:'C. Agentic AI optimization',coding:'D. Coding and development',enterprise:'E. Advanced enterprise',governance:'F. Measurement and governance',advanced:'G. Advanced context engineering'};
+let featureSignature=null,openFeatureGroups=new Set();
+function renderFeatures(features){
+ const signature=JSON.stringify(features);
+ if(signature===featureSignature)return;
+ featureSignature=signature;
+ const list=$('feature-list'),counts=$('category-counts'),currentGroups=list.querySelectorAll('details[data-category]');
+ if(currentGroups.length)openFeatureGroups=new Set([...currentGroups].filter(group=>group.open).map(group=>group.dataset.category));
+ list.replaceChildren();counts.replaceChildren();
+ if(!Array.isArray(features)||!features.length){$('feature-count').textContent='Unavailable';$('features-used').textContent='Unavailable';list.textContent='Feature catalog unavailable.';return}
+ const labels={used:'Used in this report',available:'Available',unavailable_for_agent:'Unavailable for this path',structured_available:'Structured input required',control_available:'Control or measurement',planned:'Runtime required · Not executable'};
+ const groups=[
+  ['core','A','Core Token Optimization'],['intelligent','B','Intelligent AI Optimization'],
+  ['agent','C','Agentic AI Optimization'],['coding','D','Coding and Development Optimization'],
+  ['enterprise','E','Advanced Enterprise Optimization'],['governance','F','Measurement and Governance'],
+  ['advanced','G','Advanced Context Engineering']
+ ];
+ const descriptions={
+  'advanced.compaction':'Compresses long conversations when justified by token usage, preserving essential information.',
+  'advanced.tool_clearing':'Removes old, safely retrievable tool results from active context.',
+  'advanced.persistent_memory':'Stores important information externally and retrieves it only when necessary.',
+  'advanced.context_growth':'Identifies which parts of a request are causing unnecessary token growth.',
+  'advanced.fidelity':'Checks whether optimization has preserved required facts, instructions and evidence.',
+  'advanced.cache_aware_clearing':'Balances clearing old context against the cost of invalidating cached prompt prefixes.',
+  'advanced.tool_search':'Finds and exposes only relevant, authorized tool definitions instead of sending every tool schema.',
+  'advanced.programmatic_tool':'Processes large tool results outside the model context when supported, returning only necessary structured evidence.'
+ };
+ const used=features.filter(f=>f.used);
+ $('features-used').textContent=used.length?used.map(f=>f.name).join(', '):'None in this report';
+ $('feature-count').textContent=used.length+' used · '+features.length+' total';
+ const known=new Set(groups.map(g=>g[0]));
+ const remaining=features.filter(f=>!known.has(f.id.split('.')[0]));
+ if(remaining.length)groups.push(['other','','Other features']);
+ for(const [key,letter,title] of groups){
+  const entries=key==='other'?remaining:features.filter(f=>f.id.split('.')[0]===key);
+  const group=document.createElement('details'),heading=document.createElement('summary'),ordered=document.createElement('ol');
+  group.dataset.category=key;group.open=openFeatureGroups.has(key);
+  heading.textContent=(letter?letter+'. ':'')+title+' — '+entries.length+(key==='advanced'?' additional':'')+' features · '+entries.filter(f=>f.used).length+' used in this report';
+  if(key==='advanced')ordered.start=41;
+  for(const f of entries){
+   const item=document.createElement('li'),name=document.createElement('strong'),status=document.createElement('small');
+   if(f.used)item.className='used';
+   name.textContent=f.name;status.textContent=labels[f.state]||'Status unavailable';
+   item.append(name);
+   if(descriptions[f.id]){const description=document.createElement('small');description.textContent=descriptions[f.id];item.append(description)}
+   item.append(status);ordered.append(item);
+  }
+  group.append(heading,ordered);list.append(group);
+  const row=document.createElement('tr'),category=document.createElement('td'),count=document.createElement('td');
+  category.textContent=title;count.textContent=entries.length;row.append(category,count);counts.append(row);
+ }
+ const total=document.createElement('tr'),label=document.createElement('th'),value=document.createElement('td');
+ label.textContent='Total';value.textContent=features.length;total.append(label,value);counts.append(total);
+}
 function renderCatalog(){
- const root=$('catalog');root.replaceChildren();
- if(!catalog.length){root.textContent='Feature catalog unavailable';return}
- $('catalog-count').textContent=catalog.length+' total · '+catalog.filter(f=>f.executable).length+' text engines · '+catalog.filter(f=>f.readiness==='structured_candidate').length+' structured · '+catalog.filter(f=>f.readiness==='control').length+' controls · '+catalog.filter(f=>f.readiness==='runtime_required').length+' runtime required · '+catalog.filter(f=>f.used).length+' used';
- const sections=new Map(), labels={used:'Active · Used',available:'Inactive · Available',unavailable_for_agent:'Inactive · Unavailable for this path',planned:'Runtime required · Not executable',structured_available:'Inactive · Structured caller required',control_available:'Control / measurement'};
- for(const f of catalog){const group=f.id.split('.')[0];if(!sections.has(group)){root.append(el('h3',groups[group]||group));const grid=el('div',null,'catalog');root.append(grid);sections.set(group,grid)}
- const card=el('div',null,'feature '+(f.used?'active':f.readiness==='runtime_required'?'planned':'inactive'));
- card.append(el('strong',f.name),el('small',labels[f.state]));if(f.scope)card.append(el('small',f.scope));if(f.owned_runtime_preview)card.append(el('small','Owned review preview: '+f.owned_runtime_preview));card.title=f.id;sections.get(group).append(card)}
+ const list=Array.isArray(catalog)?catalog:[];
+ $('catalog-count').textContent=list.length+' total · '+list.filter(f=>f.executable).length+' text engines · '+list.filter(f=>f.readiness==='structured_candidate').length+' structured · '+list.filter(f=>f.readiness==='control').length+' controls · '+list.filter(f=>f.readiness==='runtime_required').length+' runtime required · '+list.filter(f=>f.used).length+' used';
+ renderFeatures(list);
 }
 function fromHistory(r){return {id:r.request_id,agent:r.agent,before:r.before_estimate,after:r.after_estimate,removed:r.reduction_estimate,percent:r.reduction_pct,ids:r.features.filter(f=>f.status==='executed').map(f=>f.id),delivery:r.delivery_status,transport:r.transport,fidelity:r.fidelity_status,duration:r.duration_ms,candidate:null,source:r.source_label,deliveryLabel:r.delivery_label,skips:r.skip_reasons||[],trace:r.feature_diagnostics,outcome:r.optimization_outcome,receipt:r.client_reported_outcome,policy:r.control_policy,nativeEvent:r.native_event,nativeSession:r.native_session_ref,nativeReason:r.native_reason,nativeTurn:r.native_turn_ref,applicationEffects:r.application_effects}}
 function selectReport(r){
@@ -113,6 +162,7 @@ async function refresh(){
  $('connection').textContent='ATOF is running';
  $('connection-help').textContent=s.connection.latest_agent_tool?'Latest recorded adapter: '+agentName(s.connection.latest_agent_tool):'No agent request recorded yet.';
  $('storage').textContent=s.service.analytics_enabled?'Latest 200 records. Tests are separate from agent and owned API requests.':'History disabled; enable local analytics to record requests.';
+ $('report-selection').textContent=s.selected&&s.latest&&s.selected.request_id!==s.latest.request_id&&!requested?'Latest reducing candidate, not latest activity · '+s.selected.timestamp_utc+' | Latest activity: '+s.latest.delivery_label:s.selected?'Selected report · '+s.selected.timestamp_utc:'';
  selectReport(s.selected?fromHistory(s.selected):null);
  renderHistory();
  }catch(e){$('connection').textContent='ATOF status unavailable';$('connection-help').textContent='Could not refresh the local service.';$('storage').textContent='History unavailable: '+e.message}finally{refreshing=false;if(requested!==selectedId)refresh()}

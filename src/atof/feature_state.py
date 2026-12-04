@@ -89,7 +89,11 @@ def state(request_id=None):
     # Legacy records may be synthetic; never assume live from agent label.
     agent_records = [r for r in records if r["source_kind"] in ("agent_tool","owned_adapter","structured_api")]
     latest = agent_records[0] if agent_records else None
-    selected = next((r for r in records if r["request_id"] == request_id), None) if request_id else latest
+    default = latest
+    if latest and latest.get("native_event") and latest["delivery_status"] == "observed_only":
+        default = next((r for r in agent_records if r["delivery_status"] != "observed_only"
+                        and (r.get("reduction_estimate") or 0)>0 and r.get("after_estimate") is not None), latest)
+    selected = next((r for r in records if r["request_id"] == request_id), None) if request_id else default
     features = feature_states(selected)
     return {
         "service":{"status":"running", "analytics_enabled":data["enabled"]},

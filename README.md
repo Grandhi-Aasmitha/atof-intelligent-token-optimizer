@@ -1,5 +1,7 @@
 # ATOF Next Generation — Generic Platform Foundation
 
+For the current managed Windows runtime and native Copilot setup, use [Phase 4](docs/UNIVERSAL_PHASE_4_VSCODE.md) and [the consolidation merge notes](docs/FOUNDATION_BRANCH_MERGE.md). The reorganized user guides are available in [docs/user_guides](docs/user_guides); older setup notes below describe developer paths.
+
 ATOF provides **explicit IDE text optimization** and **controlled A/B provider benchmarks** on top of the Phase 1–6 foundation.
 
 Existing features: 48 registered requirements, seven native optimization strategies, a capability-aware planner, fidelity checks, local dashboard, and explicit MCP tools for Codex/Copilot/Claude.

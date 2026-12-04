@@ -22,7 +22,7 @@ async function dashboard() {
   try { if(managed.discover()){trustedLocal();await managed.ensure()} await vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard')); }
   catch (_) { safeError('Check the configured local service URL.'); }
 }
-async function readUsage(){try{return usageSummary(await api('/v1/universal/usage'))}catch(_){return usageSummary(null)}}
+async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
 function usageTooltip(enabled,s){
   const md=new vscode.MarkdownString();
   md.isTrusted={enabledCommands:['atof.openDashboard','atof.connectUniversal','atof.toggleOptimization']};
@@ -31,7 +31,7 @@ function usageTooltip(enabled,s){
   md.appendMarkdown('\n\n---\n\n');
   md.appendText('5-hour estimated savings: '+s.five+'\n7-day estimated savings: '+s.week+'\nLatest context: '+s.latest+'\nLatest reduction: '+s.reduction);
   md.appendMarkdown('\n\n---\n\n');
-  md.appendText(s.available?'Local universal MCP estimates · up to 2,000 retained events. Not provider limits or credits.':'Local usage unavailable. Start the universal backend.');
+  md.appendText(s.note);
   md.appendMarkdown('\n\n[Manage usage](command:atof.openDashboard)  ·  [Connect Copilot](command:atof.connectUniversal)');
   if(enabled!==null)md.appendMarkdown('  ·  [Turn '+(enabled?'OFF':'ON')+'](command:atof.toggleOptimization)');
   return md;
@@ -40,16 +40,17 @@ async function showUsage(status){
   const s=await readUsage();
   let enabled=null;try{const c=await api('/v1/control');if(c.available)enabled=c.settings.enabled}catch(_){}
   const items=[
-    {label:'5-hour estimated savings',description:s.five+' tokens'},
-    {label:'7-day estimated savings',description:s.week+' tokens'},
+    {label:'5-hour estimated savings',description:s.five},
+    {label:'7-day estimated savings',description:s.week},
     {label:'Latest context',description:s.latest},
     {label:'Latest reduction',description:s.reduction},
     {label:'Actions',kind:vscode.QuickPickItemKind.Separator},
     {label:'$(graph) Manage usage',action:'atof.openDashboard'},
-    {label:'$(plug) Connect Copilot',action:'atof.connectUniversal'}
+    {label:'$(plug) Connect Copilot',action:'atof.connectUniversal'},
+    {label:'$(zap) Enable automatic optimization',action:'atof.configureNative'}
   ];
   if(enabled!==null)items.push({label:'$(shield) Turn '+(enabled?'OFF':'ON'),action:'atof.toggleOptimization'});
-  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'),placeHolder:'Local estimates only · not Copilot quota or credits'});
+  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'),placeHolder:s.note});
   if(picked?.action)await vscode.commands.executeCommand(picked.action);
 }
 async function controlStatus(status) {

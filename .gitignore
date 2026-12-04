@@ -13,3 +13,6 @@ dist/
 build/
 .coverage
 demo-results/
+
+# Generated local Copilot hook; machine-specific paths and consent.
+.github/hooks/atof-native-local.json

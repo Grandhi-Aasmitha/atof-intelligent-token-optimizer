@@ -19,3 +19,6 @@ Run **ATOF: Ask AI with ATOF** with authorized selected evidence. Select and app
 
 ## Guided plugin onboarding (0.10.0)
 Prefer the [one-time setup guide](../../docs/UNIVERSAL_PLUGIN_SETUP.md) for the shared backend and credential-free local bridge. The manual HTTP setup above remains optional.
+
+## Current native integration
+See [Phase 4](../../docs/UNIVERSAL_PHASE_4_VSCODE.md). The compact usage popup summarizes retained Copilot candidates (including native hook records) and never implies provider savings. Enable Automatic Copilot Optimization is independent of MCP registration.

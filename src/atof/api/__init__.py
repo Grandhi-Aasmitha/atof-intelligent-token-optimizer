@@ -1,10 +1,10 @@
 from fastapi import FastAPI, HTTPException, Request
 from urllib.parse import urlsplit
-from .control import ControlSettings, snapshot, save_settings
-from .models import OptimizeRequest, OptimizeResponse
-from .registry import FeatureRegistry
-from .service import optimize
-from .reporting import applied_response
+from ..control import ControlSettings, snapshot, save_settings
+from ..models import OptimizeRequest, OptimizeResponse
+from ..registry import FeatureRegistry
+from ..service import optimize
+from ..reporting import applied_response
 
 app=FastAPI(title='ATOF Phase 8',version='0.8.0')
 DASHBOARD_REVISION = 'universal-simple-v14'
@@ -32,7 +32,7 @@ def optimize_request(payload:OptimizeRequest):
 
 @app.get('/v1/engines')
 def engines():
-    from .engines.registry import EngineRegistry
+    from ..engines.registry import EngineRegistry
     supported = EngineRegistry().capabilities()
     return {'count':len(supported),'engines':[vars(item) for item in supported],
             'external_token_optimizer':'not_installed_license_review_required'}
@@ -47,13 +47,13 @@ def reporting_capabilities():
 
 @app.get('/v1/agents/capabilities')
 def agent_capabilities():
-    from .agent_capabilities import capabilities, AGENTS
+    from ..agent_capabilities import capabilities, AGENTS
     return {agent: capabilities(agent) for agent in AGENTS}
 
 # Local unauthenticated developer dashboard: bind server to loopback only.
 from fastapi.responses import HTMLResponse
 from importlib.resources import files as package_files
-from .analytics import history as analytics_history, summary as analytics_summary
+from ..analytics import history as analytics_history, summary as analytics_summary
 
 @app.get('/dashboard',response_class=HTMLResponse,include_in_schema=False)
 def dashboard():
@@ -69,7 +69,7 @@ def dashboard_summary(limit:int=200):
     return analytics_summary(limit)
 
 # Phase 7: explicit user-selected text, not automatic interception.
-from .ide import IDERequest, optimize_selection
+from ..ide import IDERequest, optimize_selection
 
 @app.post('/v1/ide/optimize', response_model=OptimizeResponse)
 def ide_optimize(request: IDERequest):
@@ -78,7 +78,7 @@ def ide_optimize(request: IDERequest):
 @app.post('/v1/verification')
 def verification():
     """Run synthetic fixtures; records local metadata only if enabled."""
-    from .verify_platform import verify
+    from ..verify_platform import verify
     return verify()
 
 @app.post('/v1/compare')
@@ -92,13 +92,13 @@ def compare_request(payload: OptimizeRequest):
 
 @app.get('/v1/integrations/capabilities')
 def integration_inventory():
-    from .premodel import integration_capabilities
+    from ..premodel import integration_capabilities
     return integration_capabilities()
 
 @app.post('/v1/integrations/verify')
 def verify_controlled_delivery():
     """Fixed synthetic evidence only; never invokes an external provider."""
-    from .premodel import verify
+    from ..premodel import verify
     return verify()
 
 @app.post('/v1/diagnostics/optimize', response_model=OptimizeResponse)
@@ -107,18 +107,18 @@ def diagnostic_optimize(payload: OptimizeRequest):
 
 @app.get('/v1/dashboard/state')
 def dashboard_state(request_id: str | None = None):
-    from .feature_state import state
+    from ..feature_state import state
     return state(request_id)
 
 @app.post('/v1/detect')
 def detect_features(payload: OptimizeRequest):
     """Read-only planning diagnostics. No execution, storage or model calls."""
-    from .detection import detect
+    from ..detection import detect
     return detect(payload)
 
 @app.post('/v1/verification/detection')
 def verify_dynamic_detection():
-    from .detection import verify_detection
+    from ..detection import verify_detection
     return verify_detection()
 
 def _local_control_access(request: Request, *, write=False):
@@ -154,14 +154,14 @@ def put_control(settings: ControlSettings, request: Request):
 
 @app.get('/v1/adapters')
 def adapter_inventory():
-    from .adapter_policy import inventory
+    from ..adapter_policy import inventory
     return {"adapters":inventory(), "automatic_interception_verified":False}
 
 
 @app.post('/v1/adapters/{adapter_id}/prepare')
 def prepare_adapter(adapter_id: str, payload: OptimizeRequest, request: Request):
     """Local owned-input preparation only; never forwards requests to providers."""
-    from .adapters import AgentAdapter, UnsupportedAdapter
+    from ..adapters import AgentAdapter, UnsupportedAdapter
     _local_control_access(request)
     if request.headers.get("x-atof-adapter") != "1":
         raise HTTPException(403, "Explicit owned adapter header required")
@@ -180,7 +180,7 @@ class ControlSwitch(BaseModel):
 
 @app.put('/v1/control/enabled')
 def put_control_enabled(settings: ControlSwitch, request: Request):
-    from .control import set_enabled
+    from ..control import set_enabled
     _local_control_access(request, write=True)
     try:
         set_enabled(settings.enabled)
@@ -190,7 +190,7 @@ def put_control_enabled(settings: ControlSwitch, request: Request):
 
 
 # Phase 9: browser-owned requests only. No extension-origin exemption.
-from .browser import BrowserRequest
+from ..browser import BrowserRequest
 from fastapi.responses import Response
 
 BROWSER_HEADERS = {
@@ -215,7 +215,7 @@ def browser_script(request: Request):
 @app.get('/v1/browser/status')
 def browser_status(request: Request):
     _local_control_access(request)
-    from .browser import status
+    from ..browser import status
     return status()
 
 @app.post('/v1/browser/ask')
@@ -228,7 +228,7 @@ def browser_ask(payload: BrowserRequest, request: Request):
         request.headers.get("content-type","").split(";")[0].strip().lower() != "application/json" or
         request.headers.get("sec-fetch-site","same-origin") != "same-origin"):
         raise HTTPException(403,"Explicit same-origin browser request required")
-    from .browser import ask
+    from ..browser import ask
     try:
         return ask(payload)
     except PermissionError:
@@ -237,16 +237,16 @@ def browser_ask(payload: BrowserRequest, request: Request):
         raise HTTPException(400,"Invalid browser request") from None
 
 
-from .structured import StructuredRequest
+from ..structured import StructuredRequest
 
 @app.get('/v1/features/readiness')
 def feature_readiness():
-    from .readiness import readiness
+    from ..readiness import readiness
     return readiness()
 
 @app.post('/v1/structured/optimize')
 def structured_optimize(payload: StructuredRequest, request: Request):
-    from .structured import optimize_structured
+    from ..structured import optimize_structured
     _local_control_access(request)
     if request.headers.get("x-atof-structured") != "1":
         raise HTTPException(403,"Explicit structured caller header required")
@@ -257,7 +257,7 @@ def structured_optimize(payload: StructuredRequest, request: Request):
 
 @app.post('/v1/verification/structured')
 def verify_structured_features():
-    from .verify_structured import verify
+    from ..verify_structured import verify
     return verify()
 
 
@@ -291,7 +291,7 @@ def vscode_owned_receipt(payload: ClientReceipt, request: Request):
     _local_control_access(request)
     if request.headers.get("x-atof-adapter") != "1":
         raise HTTPException(403, "Explicit local adapter header required")
-    from .analytics import client_receipt
+    from ..analytics import client_receipt
     try:
         recorded = client_receipt(str(payload.request_id), payload.outcome)
     except (OSError, ValueError, __import__('sqlite3').Error):
@@ -311,7 +311,7 @@ def vscode_native_observe(payload: OptimizeRequest, request: Request):
         return {"observed":False,"reason":"disabled_or_unavailable"}
     result=optimize(OptimizeRequest(task=payload.task,agent="copilot",execute=False,delivery_mode="observe_only"),transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)
     result.report.delivery_status="observed_only"
-    from .analytics import record
+    from ..analytics import record
     record(result)
     return {"observed":True,"request_id":result.report.request_id,"intent":result.report.intent,"model_consumption_verified":False}
 
@@ -324,32 +324,32 @@ def vscode_native_receipt(payload: NativeReceipt, request: Request):
     _local_control_access(request)
     if request.headers.get("x-atof-adapter") != "1":
         raise HTTPException(403,"Explicit local adapter header required")
-    from .analytics import native_receipt
+    from ..analytics import native_receipt
     return {"recorded":native_receipt(str(payload.request_id)),"model_consumption_verified":False,"provider_savings_verified":False}
 
-from .native_runtime import NativeEvent
+from ..native_runtime import NativeEvent
 
 @app.post('/v1/integrations/copilot-native/event')
 def copilot_native_event(payload: NativeEvent, request: Request):
     _local_control_access(request)
     if request.headers.get("x-atof-adapter") != "1":
         raise HTTPException(403,"Explicit local adapter header required")
-    from .native_runtime import process
+    from ..native_runtime import process
     return process(payload)
 
 @app.get('/v1/analytics/recorded-usage')
 def recorded_usage_history(request: Request, limit:int=50):
     _local_control_access(request)
-    from .analytics import recorded_usage
+    from ..analytics import recorded_usage
     return {"records":recorded_usage(limit),"provider_savings_verified":False}
 
 @app.post('/v1/verification/review-five')
 def verify_review_five():
     """Fixed public synthetic fixtures only; never performs a paid call."""
-    from .review_runtime import review
+    from ..review_runtime import review
     return review()
 
-from .application import ApplicationRequest
+from ..application import ApplicationRequest
 
 @app.post('/v1/applications/prepare')
 def prepare_application(payload: ApplicationRequest, request: Request):
@@ -357,7 +357,7 @@ def prepare_application(payload: ApplicationRequest, request: Request):
     _local_control_access(request)
     if request.headers.get("x-atof-adapter")!="1":
         raise HTTPException(403,"Explicit application adapter header required")
-    from .application import prepare
+    from ..application import prepare
     try:return prepare(payload).public()
     except PermissionError:raise HTTPException(403,"Application evidence authorization required") from None
     except ValueError:raise HTTPException(400,"Invalid application request") from None
@@ -365,5 +365,5 @@ def prepare_application(payload: ApplicationRequest, request: Request):
 @app.get('/v1/hybrid/status')
 def hybrid_status(request: Request):
     _local_control_access(request)
-    from .hybrid import status
+    from ..hybrid import status
     return status()
