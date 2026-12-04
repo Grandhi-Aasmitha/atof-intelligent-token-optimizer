@@ -19,3 +19,20 @@ test('workspace hook setup is idempotent and refuses modified existing file',asy
   assert.equal(await fs.readFile(file,'utf8'),'{"custom":true}');
  }finally{await fs.rm(root,{recursive:true,force:true})}
 });
+
+test('phase4 exact managed hook configuration and safe removal',async()=>{
+ const {exact,remove}=require('../native-setup');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'atof-managed-hooks-'));
+ try{
+  const python=path.join(root,'python'),script=path.join(root,'native_hook.py'),origin='http://127.0.0.1:8080';
+  await fs.writeFile(python,'fixture');await fs.writeFile(script,'fixture');
+  assert.equal(await exact(root,python,script,origin,true),'missing');
+  const file=await install(root,python,script,origin,true);
+  assert.equal(await exact(root,python,script,origin,true),'configured');
+  assert.equal(JSON.parse(await fs.readFile(file,'utf8')).hooks.postToolUse[0].env.ATOF_NATIVE_MANAGED,'1');
+  assert.equal(await exact(root,python,script,origin,false),'conflict');
+  await assert.rejects(remove(root,python,script,origin,false));
+  assert.equal(await remove(root,python,script,origin,true),true);
+  assert.equal(await exact(root,python,script,origin,true),'missing');
+ }finally{await fs.rm(root,{recursive:true,force:true})}
+});

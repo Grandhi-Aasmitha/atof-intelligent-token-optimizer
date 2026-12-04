@@ -43,3 +43,27 @@ def test_native_lifecycle_and_replacement(tmp_path,monkeypatch):
     set_enabled(False)
     assert call("userPromptSubmitted",task="ignored")["reason"]=="disabled_or_unavailable"
     assert len(c.get("/v1/analytics/history").json()["records"])==len(records)
+
+
+def test_phase4_typed_diagnostics_preserve_generated_date_and_reject_attachments(tmp_path,monkeypatch):
+    from atof.native_runtime import process,NativeEvent
+    monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_DB",str(tmp_path/"history.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_ENABLED","1")
+    prompt="Identify the root cause of the following application error log:\n\n"+"heartbeat ok\n"*150+"RuntimeError: database unavailable"
+    wrapper="\n<current_datetime>2026-12-04T12:00:00Z</current_datetime>\n"
+    def call(task,transformed):
+        return process(NativeEvent(event="userPromptTransformed",session_ref="a"*64,workspace_ref="b"*64,task=task,transformed_prompt=transformed))
+    r=call(prompt,wrapper+prompt)
+    text=r["hook_output"]["modifiedTransformedPrompt"]
+    assert text.startswith(wrapper+"Identify the root cause")
+    assert "RuntimeError: database unavailable" in text and len(text)<len(wrapper+prompt)
+    assert not r["model_consumption_verified"]
+    assert call(prompt,prompt+"\n<attachment>unknown</attachment>")["hook_output"]=={}
+    assert call(prompt,prompt+prompt)["hook_output"]=={}
+    mixed=prompt.replace("heartbeat ok\n","health check passed\n",1)
+    assert call(mixed,mixed)["hook_output"]=={}
+    secret=prompt.replace("database unavailable","sk-proj-abcdefghijklmnopqrstuvwxyz12345")
+    assert call(secret,secret)["hook_output"]=={}
+    set_enabled(False)
+    assert call(prompt,wrapper+prompt)["hook_output"]=={}

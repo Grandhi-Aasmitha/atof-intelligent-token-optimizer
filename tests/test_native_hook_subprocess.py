@@ -32,6 +32,8 @@ def test_native_hook_actual_process(tmp_path,monkeypatch):
     worker=Thread(target=server.serve_forever,daemon=True);worker.start()
     env={**os.environ,"ATOF_NATIVE_WORKSPACE":str(tmp_path),"ATOF_NATIVE_ORIGIN":f"http://127.0.0.1:{server.server_port}"}
     script=Path(__file__).resolve().parents[1]/"ide"/"vscode"/"native-hook.py"
+    from atof import native_hook
+    assert Path(native_hook.__file__).read_bytes()==script.read_bytes()
     def run(event,payload):
         result=subprocess.run([sys.executable,"-I",str(script),event],
             input=json.dumps({"sessionId":"fixture-session","cwd":str(tmp_path),**payload}),

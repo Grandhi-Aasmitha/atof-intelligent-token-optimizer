@@ -28,6 +28,15 @@ def main():
     url=urlsplit(base)
     if url.scheme!="http" or url.hostname not in ("127.0.0.1","localhost","::1") or url.username or url.password or url.path not in ("","/") or url.query or url.fragment:return {}
     opener=build_opener(ProxyHandler({}),NoRedirect())
+    if os.environ.get("ATOF_NATIVE_MANAGED")=="1":
+        # Never transmit prompt/tool text to an unrelated listener on the port.
+        manifest=Path.home()/".atof"/"runtime"/"runtime.json"
+        if manifest.is_symlink() or manifest.stat().st_size>4096:return {}
+        config=json.loads(manifest.read_text(encoding="utf-8"))
+        if config.get("schema")!="atof-local-runtime/1" or config.get("autostart") is not True or url.hostname!="127.0.0.1" or url.port!=config.get("port"):return {}
+        with opener.open(base.rstrip("/")+"/v1/runtime/status",timeout=2) as res:
+            identity=json.loads(res.read(4097))
+        if identity.get("schema")!=config["schema"] or identity.get("id")!=config.get("id") or identity.get("port")!=config.get("port"):return {}
     with opener.open(base.rstrip("/")+"/v1/control",timeout=2) as res:
         state=json.load(res)
     if not state.get("available") or not state.get("settings",{}).get("enabled"):return {}
@@ -60,7 +69,17 @@ def main():
     req=Request(base.rstrip("/")+"/v1/integrations/copilot-native/event",data=json.dumps(out).encode("utf-8"),headers={"Content-Type":"application/json","X-ATOF-Adapter":"1"},method="POST")
     with opener.open(req,timeout=8) as res:
         response=json.load(res)
-    return response.get("hook_output",{}) if isinstance(response,dict) else {}
+    output=response.get("hook_output",{}) if isinstance(response,dict) else {}
+    # Only documented mutation shapes for this event; no permission override.
+    if name=="userPromptTransformed" and isinstance(output,dict) and set(output)=={"modifiedTransformedPrompt"}:
+        value=output["modifiedTransformedPrompt"]
+        if isinstance(value,str) and value.strip() and len(value)<len(out.get("transformed_prompt","")):return output
+    if name=="postToolUse" and isinstance(output,dict) and set(output)=={"modifiedResult"}:
+        result=output["modifiedResult"]
+        if isinstance(result,dict) and set(result)=={"resultType","textResultForLlm"} and result["resultType"]=="success":
+            text=result["textResultForLlm"]
+            if isinstance(text,str) and text.strip() and len(text)<len(out.get("result","")):return output
+    return {}
 
 if __name__=="__main__":
     try:result=main()

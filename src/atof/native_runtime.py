@@ -10,6 +10,7 @@ from .models import OptimizeRequest, FeatureDecision
 from .service import optimize
 from .legacy.tokens import estimate_text
 from .analytics import record
+from .universal_security import SENSITIVE
 from .delivery import finalize, policy_enabled
 
 class NativeEvent(BaseModel):
@@ -25,7 +26,7 @@ class NativeEvent(BaseModel):
     result: str = Field(default="",max_length=300000)
     successful: bool = False
 
-_SENSITIVE = re.compile(r"(?i)-----BEGIN .*PRIVATE KEY-----|(?:password|api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*\S+|authorization\s*:\s*bearer|gh[pousr]_[A-Za-z0-9]{20,}")
+_SENSITIVE = SENSITIVE
 _ERROR = re.compile(r"(?m)^(?:\s*[\w.]+(?:Error|Exception):|Traceback \(most recent call last\):|ERROR[: ])")
 _CASE = re.compile(r"^(\S+::[^\r\n]+?)\s+PASSED(?:\s+\[\s*\d+%\])?\s*$")
 _SUMMARY = re.compile(r"^=+\s*(\d+) passed(?:,\s*\d+ warnings?)?\s+in\s+[\d.]+s\s*=+\s*$")
@@ -60,6 +61,28 @@ def passing_pytest(body):
     replacement="ATOF: all listed test cases PASSED:\n"+"\n".join(m[1] for _,m in cases)+"\n"
     return "".join(lines[:indexes[0]])+replacement+"".join(lines[indexes[-1]+1:])
 
+# Recognize only a known generated date wrapper, never arbitrary attachments.
+_DATE = re.compile(r"(?:[ \t\r\n]*<current_datetime>[^<>\r\n]{1,128}</current_datetime>[ \t\r\n]*)")
+_LOG_HEADER = re.compile(r"(?i)((?:Analyze the following (?:application )?error log(?: and (?:explain|identify) the root cause)?|Identify the root cause of the following (?:application )?error log|Diagnose the following (?:application )?error log):\r?\n\r?\n)(.+)",re.S)
+_BENIGN = re.compile(r"(?i)(?:heartbeat ok|health check passed|health check ok|INFO[: ]+heartbeat ok|INFO[: ]+health check passed)")
+
+def typed_prompt(task, transformed):
+    if not task or not transformed or _SENSITIVE.search(transformed):return None
+    prefix=suffix=""
+    if task!=transformed:
+        if transformed.count(task)!=1:return None
+        prefix,suffix=transformed.split(task,1)
+        if not ((not prefix or _DATE.fullmatch(prefix)) and (not suffix or _DATE.fullmatch(suffix))):return None
+        if prefix and suffix:return None
+    match=_LOG_HEADER.fullmatch(task)
+    if not match:return None
+    header,body=match.groups()
+    lines=body.splitlines()
+    if (len(lines)<4 or not all(_BENIGN.fullmatch(x) for x in lines[:-1])
+        or len(set(lines[:-1]))!=1
+        or not re.fullmatch(r"[\w.]+(?:Error|Exception): [^\r\n]{1,500}",lines[-1])):return None
+    return prefix,header,body,suffix
+
 def process(event: NativeEvent):
     if not enabled(): return {"hook_output":{},"reason":"disabled_or_unavailable"}
     meta={"session_ref":event.session_ref,"workspace_ref":event.workspace_ref,"event_name":event.event,"turn_ref":event.turn_ref}
@@ -77,22 +100,16 @@ def process(event: NativeEvent):
     if event.event=="userPromptSubmitted":
         return observe("prompt_observed",event.task if event.task.strip() else None)
     if event.event=="userPromptTransformed":
-        # Only an explicit diagnostic request and strictly recognized plain log.
-        # Never touch host-added attachments, instructions, arbitrary prose or code.
         original=event.transformed_prompt
-        if not original or original!=event.task or _SENSITIVE.search(original):
+        parts=typed_prompt(event.task,original)
+        if parts is None:
             return observe("native_prompt_preserved_no_safe_typed_parts",event.task if event.task.strip() else None)
-        match=re.fullmatch(r"(?i)(Analyze the following (?:application )?error log(?: and (?:explain|identify) the root cause)?:\r?\n\r?\n)(.+)",original,re.S)
-        if not match:return observe("native_prompt_preserved_no_safe_typed_parts",event.task)
-        header,body=match.groups()
-        lines=body.splitlines()
-        if len(lines)<4 or not all(re.fullmatch(r"heartbeat ok",x,re.I) for x in lines[:-1]) or not re.fullmatch(r"[\w.]+(?:Error|Exception): [^\r\n]{1,500}",lines[-1]):
-            return observe("native_prompt_preserved_no_safe_typed_parts",event.task)
+        prefix,header,body,suffix=parts
         result=optimize(OptimizeRequest(task=header.strip(),agent="copilot",error_output=body),
                         transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)
         r=result.report
         candidate=result.optimized_context
-        gate=finalize(result,original,header+candidate if candidate else None,
+        gate=finalize(result,original,prefix+header+candidate+suffix if candidate else None,
                       eligible=True,enabled=enabled(),accepted_status="payload_returned_to_client",
                       rejected_status="observed_only")
         if not gate.accepted:

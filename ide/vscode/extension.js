@@ -150,24 +150,55 @@ function activate(ctx) {
     const saved=before-after;
     vscode.window.showInformationMessage('ATOF: estimated context reduction '+before+' → '+after+' ('+saved+' tokens); '+ids.join(', ')+'. Model use and billed savings unverified.','View Report').then(action=>{if(action==='View Report')dashboard()});
   }
+  function nativeTarget(){
+    const m=managed.discover();
+    if(m&&process.platform==='win32'){
+      const script=path.join(path.dirname(m.python),'..','Lib','site-packages','atof','native_hook.py');
+      if(!fs.existsSync(script))throw Error('Install matching ATOF 0.13.0 runtime first.');
+      return {python:m.python,script,origin:m.origin,managed:true};
+    }
+    return null;
+  }
   async function onboard(){
     try{
-      trustedLocal();const folders=roots();if(folders.length!==1)return safeError('Open one trusted local workspace.');
+      trustedLocal();if(!universal.copilotDetected())return safeError('GitHub Copilot is not installed.');
+      const folders=roots();if(folders.length!==1)return safeError('Open one trusted local workspace.');
       const root=fs.realpathSync(folders[0]);
-      const picked=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:false,canSelectFolders:false,openLabel:'Select approved Python executable (ATOF virtual environment)'});
-      if(!picked?.length||picked[0].scheme!=='file')return;
-      const python=picked[0].fsPath,script=path.join(ctx.extensionPath,'native-hook.py');
-      if(!/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/i.test(path.basename(python)))return safeError('Select an approved Python executable.');
-      const consent=await vscode.window.showWarningMessage('Register six Copilot lifecycle hooks in this workspace? Hooks send supported prompt/tool evidence to the local ATOF service. Existing hook files and security settings are not overwritten. Review organization policy first.',{modal:true},'Register hooks');
-      if(consent!=='Register hooks')return;
-      const target=await native.install(root,python,script,origin());
-      output.appendLine('Workspace hook configuration created or already identical: '+target);
-      vscode.window.showInformationMessage('ATOF native hooks configured. Start a new local Copilot session; execution is not yet verified.');
-    }catch(e){output.appendLine('Native onboarding failed: '+e.message);safeError('Native onboarding incomplete; see ATOF Native Integration output.')}
+      let target=nativeTarget();
+      if(target){await managed.ensure({resume:true});}
+      else{
+        const picked=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:false,canSelectFolders:false,openLabel:'Select approved Python executable (ATOF virtual environment)'});
+        if(!picked?.length||picked[0].scheme!=='file')return;
+        target={python:picked[0].fsPath,script:path.join(ctx.extensionPath,'native-hook.py'),origin:origin(),managed:false};
+      }
+      if(!/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/i.test(path.basename(target.python)))return safeError('Select an approved Python executable.');
+      const args=[root,target.python,target.script,target.origin,target.managed];
+      const state=await native.exact(...args);
+      if(state==='configured'){vscode.window.showInformationMessage('ATOF native hooks already configured. Start a new Copilot harness session.');return true;}
+      if(state==='conflict')throw Error('Existing ATOF hook differs. Review/remove the old ATOF file manually; no overwrite.');
+      const consent=await vscode.window.showWarningMessage('Enable automatic ATOF optimization for normal Copilot Agent sessions in this project? Six workspace lifecycle hooks will send eligible prompt/tool evidence to the local service. Review organization policy. The generated .github/hooks/atof-native-local.json is machine-specific; do not commit it. This does not change Copilot permissions or sign-in.',{modal:true},'Enable automatic optimization');
+      if(consent!=='Enable automatic optimization')return false;
+      trustedLocal();
+      if(roots().length!==1||fs.realpathSync(roots()[0])!==root)return false;
+      const installed=await native.install(...args);
+      output.appendLine('Workspace hook configuration created: '+installed);
+      vscode.window.showInformationMessage('ATOF native hooks configured. Select the Copilot harness and start a new Agent session. Hook execution and model consumption are not yet verified.');
+      return true;
+    }catch(e){output.appendLine('Native onboarding failed: '+e.message);safeError('Native onboarding incomplete; see ATOF Native Integration output.');return false}
+  }
+  async function removeNative(){
+    try{
+      trustedLocal();if(roots().length!==1)return;
+      const t=nativeTarget();if(!t)return safeError('Remove the legacy hook manually after review.');
+      const root=fs.realpathSync(roots()[0]);
+      if(await vscode.window.showWarningMessage('Remove only the exact ATOF workspace hook configuration?',{modal:true},'Remove hooks')!=='Remove hooks')return;
+      trustedLocal();await native.remove(root,t.python,t.script,t.origin,t.managed);
+      vscode.window.showInformationMessage('ATOF workspace hooks removed. Start a new Copilot session.');
+    }catch(_){safeError('Hook differs or cannot be removed safely. Review it manually.')}
   }
   async function diagnostic(){
     const folders=roots();
-    const installed=folders.length===1?await native.inspect(folders[0],path.join(ctx.extensionPath,'native-hook.py')):'single_workspace_required';
+    let installed='single_workspace_required';try{const t=nativeTarget();if(folders.length===1)installed=t?await native.exact(fs.realpathSync(folders[0]),t.python,t.script,t.origin,t.managed):await native.inspect(folders[0],path.join(ctx.extensionPath,'native-hook.py'));}catch(_){installed='runtime_unavailable'}
     let reachable=false,observed=false;
     try{const state=await api('/v1/control');reachable=state.available;const h=await api('/v1/analytics/history?limit=200');if(folders.length===1){const key=native.workspaceRef(fs.realpathSync(folders[0]));observed=h.records.some(r=>r.native_workspace_ref===key)}}catch(_){}
     const line='ATOF native: local service '+(reachable?'reachable':'unavailable')+'; trusted '+vscode.workspace.isTrusted+'; hook file '+installed+'; hook activity '+(observed?'recorded':'not observed')+'; tool API '+Boolean(vscode.lm?.registerTool);
@@ -197,6 +228,16 @@ function activate(ctx) {
       const choice=await vscode.window.showInformationMessage('ATOF: enable Copilot optimization for this project. One-time file approval; no ATOF login.','Connect','Later');
       if(choice==='Connect')await connectUniversal();
     }).catch(()=>{output.appendLine('ATOF onboarding discovery unavailable; check managed runtime or use Connect Copilot.')});
+  }
+  if(vscode.workspace.isTrusted&&!vscode.env.remoteName&&roots().length===1&&universal.copilotDetected()){
+    (async()=>{
+      const t=nativeTarget();if(!t)return;
+      const root=fs.realpathSync(roots()[0]),key='atof.nativePhase4Offered';
+      if(await native.exact(root,t.python,t.script,t.origin,t.managed)!=='missing'||ctx.workspaceState.get(key))return;
+      await ctx.workspaceState.update(key,true);
+      const choice=await vscode.window.showInformationMessage('ATOF: enable automatic Copilot hook optimization for this project?','Enable','Later');
+      if(choice==='Enable')await onboard();
+    })().catch(()=>{output.appendLine('ATOF automatic hook setup unavailable; check managed runtime.')});
   }
   if(vscode.lm?.registerTool && vscode.LanguageModelToolResult && vscode.LanguageModelTextPart){
     ctx.subscriptions.push(vscode.lm.registerTool(TOOL_NAME,{
@@ -254,7 +295,7 @@ function activate(ctx) {
   let lastUniversal=undefined,universalSeen=new Set(),universalPolling=false;
   const universalPoll=async()=>{if(universalPolling||!vscode.workspace.isTrusted||vscode.env.remoteName)return;const id=ctx.workspaceState.get(universal.KEY);if(!id)return;universalPolling=true;try{const s=await api('/v1/universal/status');const recent=s.activity.filter(a=>a.client_id===id&&a.request_id);if(lastUniversal===id)for(const a of recent.slice().reverse())if(!universalSeen.has(a.request_id)){output.appendLine('Universal '+a.event+': '+a.reason+' ('+a.request_id+')');if(a.event==='candidate_returned')notify(a.before_estimate,a.after_estimate,a.features||[])}lastUniversal=id;universalSeen=new Set(recent.map(a=>a.request_id))}catch(_){}finally{universalPolling=false}};
   const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
-  const commands={'atof.startRuntime':async()=>{try{trustedLocal();if(!await managed.ensure({resume:true}))throw Error('Install the common runtime first');await controlStatus(status)}catch(_){safeError('Install or repair the managed runtime using the Windows bundle.')}},'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
+  const commands={'atof.startRuntime':async()=>{try{trustedLocal();if(!await managed.ensure({resume:true}))throw Error('Install the common runtime first');await controlStatus(status)}catch(_){safeError('Install or repair the managed runtime using the Windows bundle.')}},'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));
