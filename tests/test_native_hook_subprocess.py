@@ -52,6 +52,9 @@ def test_native_hook_actual_process(tmp_path,monkeypatch):
         history=client.get("/v1/analytics/history").json()["records"]
         assert {r["native_reason"] for r in history}=={"prompt_observed","transformed_prompt_replacement_prepared","replacement_prepared"}
         assert "heartbeat ok" not in json.dumps(history)
+        assert all(r["delivery_stage"]=="adapter_output_emitted" and r["handoff_emitted_at"] for r in history if r["native_reason"] in ("replacement_prepared","transformed_prompt_replacement_prepared"))
+        assert all(not r["model_consumption_verified"] and not r["provider_savings_verified"] for r in history)
+        assert "challenge" not in json.dumps(history)
         set_enabled(False)
         assert run("userPromptTransformed",{"prompt":prompt,"transformedPrompt":prompt})=={}
         assert len(client.get("/v1/analytics/history").json()["records"])==3

@@ -22,7 +22,8 @@ final class CopilotActivity {
     static String outcome(JsonObject data){
         JsonObject last=object(data,"latest_outcome");
         return switch(string(last,"event")){
-            case "candidate_returned" -> "Latest retrieval: candidate returned";
+            case "candidate_returned" -> "adapter_output_emitted".equals(string(object(data,"latest_candidate"),"delivery_stage"))
+                    ? "Latest retrieval: local output emitted; model use unverified" : "Latest retrieval: candidate returned";
             case "original_returned" -> "Latest retrieval: original retained";
             case "skipped" -> "Latest retrieval: skipped ("+string(last,"reason")+")";
             default -> "No retrieval observed for this client";

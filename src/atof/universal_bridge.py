@@ -100,8 +100,10 @@ class Bridge:
     def __init__(self,registry,client_id):
         self.registry=registry;self.client_id=client_id
         self.version="2025-03-26"
+        self.pending_handoff=None
 
     def forward(self,msg):
+        self.pending_handoff=None
         if not isinstance(msg,dict) or msg.get("jsonrpc")!="2.0" or not isinstance(msg.get("method"),str):
             raise ValueError("Invalid MCP message")
         reqid=msg.get("id")
@@ -122,6 +124,8 @@ class Bridge:
             with opener().open(request,timeout=20) as response:
                 if response.status==202 and "id" not in msg:return None
                 payload=response.read(MAX_REPLY+1)
+                receipt_id=response.headers.get('X-ATOF-Handoff-Request')
+                challenge=response.headers.get('X-ATOF-Handoff-Challenge')
             if len(payload)>MAX_REPLY:raise ValueError("Response too large")
             value=json.loads(payload)
             if "id" not in msg:return None
@@ -131,10 +135,30 @@ class Bridge:
                 version=value["result"].get("protocolVersion")
                 if version not in ("2025-03-26","2025-06-18","2025-11-25"):raise ValueError("Unsupported revision")
                 self.version=version
+            if (msg["method"]=="tools/call" and msg.get("params",{}).get("name")=="atof_read_context"
+                and receipt_id and challenge and isinstance(value.get("result"),dict)
+                and value["result"].get("isError") is False):
+                from .delivery_receipts import HandoffReceipt
+                try:
+                    receipt=HandoffReceipt(request_id=receipt_id,challenge=challenge)
+                    self.pending_handoff=(c,receipt.model_dump(mode="json"))
+                except ValueError:pass
             return value
         except Exception:
             if "id" not in msg:return None
             return {"jsonrpc":"2.0","id":reqid,"error":{"code":-32000,"message":"ATOF unavailable or authorization revoked; use normal approved tools."}}
+
+    def emitted(self):
+        # Acknowledge only after serve() has written and flushed the response.
+        pending=self.pending_handoff;self.pending_handoff=None
+        if pending is None:return
+        try:
+            c,receipt=pending
+            request=Request("http://127.0.0.1:"+str(c["port"])+"/v1/universal/handoff",
+                data=json.dumps(receipt).encode(),headers={"Content-Type":"application/json",
+                "Authorization":"Bearer "+c["token"]},method="POST")
+            with opener().open(request,timeout=1) as response:response.read(4096)
+        except Exception:pass
 
 def serve(bridge,stdin=None,stdout=None):
     stdin=stdin or sys.stdin.buffer;stdout=stdout or sys.stdout.buffer
@@ -145,8 +169,11 @@ def serve(bridge,stdin=None,stdout=None):
         try:reply=bridge.forward(json.loads(line))
         except (ValueError,TypeError):reply={"jsonrpc":"2.0","id":None,"error":{"code":-32700,"message":"Invalid MCP message"}}
         if reply is not None:
-            stdout.write(json.dumps(reply,separators=(",",":"),ensure_ascii=False).encode()+b"\n")
+            wire=json.dumps(reply,separators=(",",":"),ensure_ascii=False).encode()+b"\n"
+            written=stdout.write(wire)
+            if written!=len(wire):raise OSError("Incomplete adapter output")
             stdout.flush()
+            bridge.emitted()
 
 def main(argv=None):
     p=argparse.ArgumentParser();p.add_argument("--id",required=True)

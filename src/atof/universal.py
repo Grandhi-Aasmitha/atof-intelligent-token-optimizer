@@ -66,7 +66,7 @@ class Universal:
         try:self.registry.event(grant,event,**kw)
         except (OSError,ValueError,sqlite3.Error):pass
 
-    def call(self,grant,name,args):
+    def call(self,grant,name,args,receipt=None):
         if name=='atof_status' and not args:
             self.audit(grant,'status')
             return result('ATOF is ON' if self.engine.enabled() else 'ATOF is OFF; use normal authorized tools.')
@@ -100,11 +100,15 @@ class Universal:
             self.audit(grant,'skipped',reason='disabled_before_delivery')
             return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         self.audit(grant,'candidate_returned' if outcome['accepted'] else 'original_returned',request_id=outcome['request_id'],before=outcome['before'],after=outcome['after'],features=outcome['features'],reason=outcome['reason'])
+        if receipt is not None and outcome['accepted']:
+            from .delivery_receipts import issue
+            issued=issue(outcome['request_id'],'mcp_bridge',grant.client_id)
+            if issued:receipt.update(issued)
         # Return evidence once. Detailed report stays in the local dashboard;
         # no extra model-facing duplicate report/structuredContent.
         return result(outcome['text'])
 
-    def rpc(self,grant,msg,version):
+    def rpc(self,grant,msg,version,receipt=None):
         reqid=msg.get('id') if isinstance(msg,dict) else None
         def err(code,message):return {'jsonrpc':'2.0','id':reqid,'error':{'code':code,'message':message}}
         def ok(value):return {'jsonrpc':'2.0','id':reqid,'result':value}
@@ -126,7 +130,7 @@ class Universal:
             return ok({'tools':TOOLS})
         if method=='tools/call':
             if not isinstance(params.get('name'),str) or not isinstance(params.get('arguments',{}),dict):return err(-32602,'Invalid tool arguments')
-            return ok(self.call(grant,params['name'],params.get('arguments',{})))
+            return ok(self.call(grant,params['name'],params.get('arguments',{}),receipt))
         return err(-32601,'Method not found')
 
 
@@ -160,9 +164,27 @@ def mount(app, registry=None, engine=None):
         except (ValueError,UnicodeError):return JSONResponse({'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Parse error'}},status_code=400)
         if not isinstance(msg,dict):raise HTTPException(400,'Single JSON-RPC message required')
         # No sessions or server-initiated SSE. Auth is checked on every request.
-        response=await run_in_threadpool(server.rpc,grant,msg,version)
+        receipt={}
+        response=await run_in_threadpool(server.rpc,grant,msg,version,receipt)
         if response is None:return Response(status_code=202)
-        return JSONResponse(response,headers={'Cache-Control':'no-store'})
+        headers={'Cache-Control':'no-store'}
+        # Local HTTP headers are stripped by the stdio bridge; never add a
+        # tracking token or duplicate report to model-facing MCP content.
+        if receipt:
+            headers['X-ATOF-Handoff-Request']=receipt['request_id']
+            headers['X-ATOF-Handoff-Challenge']=receipt['challenge']
+        return JSONResponse(response,headers=headers)
+
+    from .delivery_receipts import HandoffReceipt
+    @app.post('/v1/universal/handoff')
+    def handoff(payload:HandoffReceipt,request:Request):
+        local(request)
+        try:grant=registry.authenticate(request.headers.get('authorization'))
+        except (OSError,ValueError,sqlite3.Error):raise HTTPException(503,'Authorization registry unavailable') from None
+        if not grant:raise HTTPException(401,'ATOF client credential required')
+        from .delivery_receipts import acknowledge
+        if not acknowledge(payload,'mcp_bridge',grant.client_id):raise HTTPException(404,'Handoff receipt unavailable')
+        return {'recorded':True,'model_consumption_verified':False,'provider_savings_verified':False}
 
     @app.get('/v1/universal/status')
     def status(request:Request):

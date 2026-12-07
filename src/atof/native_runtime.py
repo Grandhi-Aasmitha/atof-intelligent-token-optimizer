@@ -90,9 +90,19 @@ def process(event: NativeEvent):
         if not enabled(): return {"hook_output":{},"reason":"disabled_or_unavailable"}
         meta["reason"]=reason
         if output is None:result.report.delivery_status="observed_only"
-        record(result,native=meta)
-        return {"hook_output":output or {},"reason":reason,"request_id":result.report.request_id,
+        # Analytics are advisory; an unavailable DB must not break the hook.
+        import sqlite3
+        receipt=None
+        try:
+            stored=record(result,native=meta)
+            if stored and output:
+                from .delivery_receipts import issue
+                receipt=issue(result.report.request_id,"native_hook")
+        except (OSError,ValueError,RuntimeError,sqlite3.Error):pass
+        reply={"hook_output":output or {},"reason":reason,"request_id":result.report.request_id,
                 "model_consumption_verified":False,"provider_savings_verified":False}
+        if receipt:reply["handoff_receipt"]=receipt
+        return reply
     def observe(reason,task=None):
         result=optimize(OptimizeRequest(task=task or event.event,agent="copilot",execute=False,delivery_mode="observe_only"),
                         transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)

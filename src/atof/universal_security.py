@@ -205,6 +205,8 @@ class Registry:
         if candidate:
             candidate["saved_estimate"]=candidate["before_estimate"]-candidate["after_estimate"]
             candidate["reduction_pct"]=round(100*candidate["saved_estimate"]/candidate["before_estimate"],2)
+            from .delivery_receipts import handoff_state
+            candidate.update(handoff_state(candidate["request_id"],client_id))
         return {"client_id":client_id,"ide":client[0],"registered":True,
                 "initialize_observed":any(r[1]=="initialize" for r in rows),
                 "tools_list_observed":any(r[1]=="tools_list" for r in rows),

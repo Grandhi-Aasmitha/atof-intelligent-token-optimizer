@@ -13,7 +13,11 @@ class NoRedirect(HTTPRedirectHandler):
 def digest(value):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
+_pending_handoff=None
+
 def main():
+    global _pending_handoff
+    _pending_handoff=None
     name=sys.argv[1]
     raw=sys.stdin.buffer.read(1500001)
     if len(raw)>1500000:return {}
@@ -70,18 +74,36 @@ def main():
     with opener.open(req,timeout=8) as res:
         response=json.load(res)
     output=response.get("hook_output",{}) if isinstance(response,dict) else {}
+    def accepted(value):
+        global _pending_handoff
+        receipt=response.get("handoff_receipt")
+        if isinstance(receipt,dict) and set(receipt)=={"request_id","challenge"}:
+            _pending_handoff=(opener,base,receipt)
+        return value
     # Only documented mutation shapes for this event; no permission override.
     if name=="userPromptTransformed" and isinstance(output,dict) and set(output)=={"modifiedTransformedPrompt"}:
         value=output["modifiedTransformedPrompt"]
-        if isinstance(value,str) and value.strip() and len(value)<len(out.get("transformed_prompt","")):return output
+        if isinstance(value,str) and value.strip() and len(value.encode("utf-8"))<len(out.get("transformed_prompt","").encode("utf-8")):return accepted(output)
     if name=="postToolUse" and isinstance(output,dict) and set(output)=={"modifiedResult"}:
         result=output["modifiedResult"]
         if isinstance(result,dict) and set(result)=={"resultType","textResultForLlm"} and result["resultType"]=="success":
             text=result["textResultForLlm"]
-            if isinstance(text,str) and text.strip() and len(text)<len(out.get("result","")):return output
+            if isinstance(text,str) and text.strip() and len(text.encode("utf-8"))<len(out.get("result","").encode("utf-8")):return accepted(output)
     return {}
+
+def emitted():
+    global _pending_handoff
+    pending=_pending_handoff;_pending_handoff=None
+    if not pending:return
+    try:
+        opener,base,receipt=pending
+        req=Request(base.rstrip("/")+"/v1/integrations/copilot-native/handoff",
+            data=json.dumps(receipt).encode(),headers={"Content-Type":"application/json","X-ATOF-Adapter":"1"},method="POST")
+        with opener.open(req,timeout=1) as res:res.read(4096)
+    except Exception:pass
 
 if __name__=="__main__":
     try:result=main()
     except Exception:result={}
-    print(json.dumps(result))
+    print(json.dumps(result),flush=True)
+    if result:emitted()

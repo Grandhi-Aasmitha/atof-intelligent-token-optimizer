@@ -328,6 +328,15 @@ def vscode_native_receipt(payload: NativeReceipt, request: Request):
     return {"recorded":native_receipt(str(payload.request_id)),"model_consumption_verified":False,"provider_savings_verified":False}
 
 from ..native_runtime import NativeEvent
+from ..delivery_receipts import HandoffReceipt
+
+@app.post('/v1/integrations/copilot-native/handoff')
+def copilot_native_handoff(payload:HandoffReceipt,request:Request):
+    _local_control_access(request)
+    if request.headers.get('x-atof-adapter')!='1':raise HTTPException(403,'Explicit local adapter header required')
+    from ..delivery_receipts import acknowledge
+    if not acknowledge(payload,'native_hook'):raise HTTPException(404,'Handoff receipt unavailable')
+    return {'recorded':True,'model_consumption_verified':False,'provider_savings_verified':False}
 
 @app.post('/v1/integrations/copilot-native/event')
 def copilot_native_event(payload: NativeEvent, request: Request):

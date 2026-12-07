@@ -81,6 +81,10 @@ def present(record):
             item["delivery_label"] = "Hook replacement prepared; host acceptance unverified"
         else:
             item["delivery_label"] = "Observed only: " + item["native_reason"]
+    if item.get("delivery_stage")=="adapter_output_emitted":
+        item["delivery_label"]="Local adapter reports output emitted; host consumption unverified"
+    elif item.get("delivery_stage")=="server_candidate_prepared":
+        item["delivery_label"]="Server candidate prepared; adapter handoff unconfirmed"
     return item
 
 
