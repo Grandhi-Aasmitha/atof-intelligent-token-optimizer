@@ -1,6 +1,7 @@
 """Deterministic request analysis. Intent is not authorization or evidence."""
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from .legacy.tokens import estimate_text
 from .models import OptimizeRequest
 
 @dataclass(frozen=True)
@@ -9,6 +10,9 @@ class Analysis:
     evidence_types: frozenset[str]
     supplied_slots: frozenset[str] = frozenset()
     requested_slots: frozenset[str] = frozenset()
+    estimated_slots: dict[str, int] = field(default_factory=dict)
+    preservation_required: bool = False
+    complexity: str = 'small'
 
 SLOT_KIND = {'files':'source', 'diff':'diff', 'test_output':'test',
              'error_output':'error', 'context':'context', 'tool_output':'tool'}
@@ -24,6 +28,10 @@ _HINTS = {
     'tool_output': re.compile(r'\b(?:tool output|command output|terminal output)\b', re.I),
 }
 
+# Conservative explicit lossless reproduction requests. No inference of
+# permission from task language; normal "do not modify files" is not a match.
+_EXACT = re.compile(r"\b(?:verbatim|byte[- ]for[- ]byte|word[- ]for[- ]word|exact reproduction|without (?:omitting|truncating|summarizing|compressing)|do not (?:omit|truncate|summari[sz]e|compress)|(?:show|print|return|copy|reproduce|provide|display)\s+(?:the\s+)?(?:entire|full|raw|original|exact|unmodified)\s+(?:log|logs|output|file|files|source|code|diff|context|text|content|stack trace))\b",re.I)
+
 def analyze(request: OptimizeRequest) -> Analysis:
     text = request.task
     intent = ('debugging' if _DEBUG.search(text) else 'explanation' if _EXPLAIN.search(text)
@@ -31,4 +39,9 @@ def analyze(request: OptimizeRequest) -> Analysis:
     supplied = frozenset(slot for slot in SLOT_KIND
                          if (request.files if slot == 'files' else getattr(request, slot).strip()))
     hinted = frozenset(slot for slot, pattern in _HINTS.items() if pattern.search(text))
-    return Analysis(intent, frozenset(SLOT_KIND[s] for s in supplied | hinted), supplied, hinted)
+    counts={slot:estimate_text("\n\n".join(f"# {f.path}\n{f.content}" for f in request.files)
+                               if slot=="files" else getattr(request,slot)) for slot in supplied}
+    total=sum(counts.values())
+    complexity="large" if total>16000 or len(request.files)>50 else "medium" if total>2000 or len(request.files)>10 else "small"
+    return Analysis(intent, frozenset(SLOT_KIND[s] for s in supplied | hinted), supplied, hinted,
+                    counts,bool(_EXACT.search(text)),complexity)

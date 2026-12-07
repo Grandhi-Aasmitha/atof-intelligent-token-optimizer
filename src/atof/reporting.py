@@ -21,7 +21,7 @@ def applied_response(response: OptimizeResponse) -> OptimizeResponse:
     projected = report.model_copy(update={
         'decisions': decisions,
         # Unsuccessful attempts are not applied features.
-        'diagnostic_decisions': [] if accepted else [d for d in report.decisions if d.status != 'executed'],
+        'diagnostic_decisions': [d for d in report.decisions if d.status != 'executed'],
         'executed_features': applied,
         'executed_feature': applied[0] if applied else None,
         'engine': report.engine if applied else None,

@@ -77,11 +77,14 @@ def run_pipeline(request: OptimizeRequest, decisions: list[FeatureDecision],
             decision.status, decision.reason = 'unsupported','engine_missing_during_execution'
             continue
         try:
-            result = engine.optimize(request)
-            decision.estimated_before = result.before
-            decision.estimated_after = result.after
+            # A plugin cannot mutate the request seen by later strategies.
+            result = engine.optimize(request.model_copy(deep=True))
+            decision.estimated_before = estimate_text(original[slot])
+            decision.estimated_after = estimate_text(result.content)
             report.warnings.extend(result.warnings)
             safe = (result.content.strip() and result.after < result.before
+                    and decision.estimated_after < decision.estimated_before
+                    and len(result.content.encode('utf-8')) < len(original[slot].encode('utf-8'))
                     and not any(w.startswith('unresolved_dependencies:') for w in result.warnings))
             if not safe:
                 decision.status, decision.reason = 'skipped', 'not_smaller_or_unresolved_dependencies'
@@ -103,7 +106,8 @@ def run_pipeline(request: OptimizeRequest, decisions: list[FeatureDecision],
             # engine-specific token estimates. Preserve original when larger.
             trial = dict(staged)
             trial[slot] = result.content
-            if estimate_text(compose(trial)) >= estimate_text(compose(staged)):
+            if (estimate_text(compose(trial)) >= estimate_text(compose(staged))
+                or len(compose(trial).encode('utf-8')) >= len(compose(staged).encode('utf-8'))):
                 decision.status, decision.reason = 'skipped', 'composed_context_not_smaller'
                 continue
             staged[slot] = result.content

@@ -50,6 +50,7 @@ class OptimizationReport(BaseModel):
     delivery_status: Literal["not_attempted", "payload_returned_to_client", "mcp_tool_result_returned", "observed_only", "controlled_receiver_confirmed", "controlled_provider_response_returned", "controlled_delivery_failed", "owned_payload_prepared", "owned_sender_returned", "owned_sender_failed"] = "not_attempted"
     decisions: list[FeatureDecision] = Field(default_factory=list)
     diagnostic_decisions: list[FeatureDecision] = Field(default_factory=list)
+    selection_policy: dict = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
     engine: str | None = None
     executed_feature: str | None = None

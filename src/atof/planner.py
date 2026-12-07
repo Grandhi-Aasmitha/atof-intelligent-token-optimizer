@@ -14,8 +14,14 @@ def _plan(request: OptimizeRequest, engines, analysis: Analysis, *, transport: s
     decisions: list[FeatureDecision] = []
     selected: set[str] = set()
     available: list[PluginSpec] = []
+    selected_slots: set[str] = set()
     def relevance(spec):
-        return int(bool(spec.task_pattern and re.search(spec.task_pattern, request.task, re.I)))
+        # Explicit task match wins over size; use bounded tiers rather than
+        # guessing actual savings. Engine priority breaks ties deterministically.
+        matched=bool(spec.task_pattern and re.search(spec.task_pattern,request.task,re.I))
+        size=analysis.estimated_slots.get(spec.evidence,0)
+        tier=2 if size>2000 else 1 if size>256 else 0
+        return 3*int(matched)+tier
 
     for spec in engines.strategies(relevance=relevance):
         if request.feature_override and spec.feature_id != request.feature_override:
@@ -39,6 +45,9 @@ def _plan(request: OptimizeRequest, engines, analysis: Analysis, *, transport: s
         if not request.optimization_enabled:
             decisions.append(FeatureDecision(feature_id=spec.feature_id, status='skipped', reason='optimization_disabled'))
             continue
+        if analysis.preservation_required:
+            decisions.append(FeatureDecision(feature_id=spec.feature_id,status='skipped',reason='exact_evidence_requested'))
+            continue
         if spec.applicable is not None:
             try:
                 eligible = spec.applicable(request) is True
@@ -54,7 +63,7 @@ def _plan(request: OptimizeRequest, engines, analysis: Analysis, *, transport: s
 
     if request.feature_override:
         if request.feature_override not in {s.feature_id for s in available}:
-            if any(d.reason == 'optimization_disabled' for d in decisions):
+            if any(d.reason in ('optimization_disabled','exact_evidence_requested') for d in decisions):
                 return decisions
             return [FeatureDecision(feature_id=request.feature_override,
                                     status='unsupported', reason='override_not_eligible')]
@@ -68,11 +77,14 @@ def _plan(request: OptimizeRequest, engines, analysis: Analysis, *, transport: s
         elif not set(spec.depends_on).issubset(selected):
             decisions.append(FeatureDecision(feature_id=spec.feature_id, status='skipped',
                                             reason='missing_strategy_dependency'))
+        elif spec.evidence in selected_slots:
+            decisions.append(FeatureDecision(feature_id=spec.feature_id,status='skipped',reason='evidence_slot_already_selected'))
         elif len(selected) >= request.max_optimizers:
             decisions.append(FeatureDecision(feature_id=spec.feature_id, status='applicable',
                                             reason='optimizer_execution_limit'))
         else:
             selected.add(spec.feature_id)
+            selected_slots.add(spec.evidence)
             decisions.append(FeatureDecision(feature_id=spec.feature_id, status='selected',
                                             reason='authorized_evidence_and_capability_verified'))
     return decisions

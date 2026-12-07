@@ -30,7 +30,18 @@ def optimize(request: OptimizeRequest, *, transport: str = "http_api", record_me
         report.warnings.append('ATOF optimization is disabled by local control settings; retain original evidence.')
     report.context_breakdown = {key: estimate_text(value) for key, value in sections.items()}
     report.token_budget = request.token_budget
+    report.selection_policy = {'version':'atof-selection/2','complexity':analysis.complexity,
+        'preservation_required':analysis.preservation_required,'max_optimizers':request.max_optimizers,
+        'selected_features':[d.feature_id for d in decisions if d.status=='selected']}
     response = run_pipeline(request, decisions, report, _engines)
+    if response.optimized_context is not None and policy != 'diagnostic':
+        from .delivery import policy_enabled, discard
+        if not policy_enabled():
+            discard(response,'policy_disabled_before_delivery')
+            report.control_policy='disabled'
+            report.delivery_status='not_attempted'
+            report.stage_results=[]
+            report.warnings.append('Policy disabled before delivery; original evidence preserved.')
     effective = report.optimized_estimated_tokens if response.optimized_context is not None else report.original_estimated_tokens
     report.budget_status = 'within_budget' if effective <= request.token_budget else 'over_budget'
     if report.budget_status == 'over_budget':

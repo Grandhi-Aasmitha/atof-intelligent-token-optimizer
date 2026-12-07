@@ -19,6 +19,9 @@ def detect(request: OptimizeRequest, *, transport="http_api", registry=None, eng
             "missing_evidence":sorted(analysis.requested_slots-analysis.supplied_slots),
             "catalog_count":len(registry.all()), "registered_count":len(engines.capabilities()),
             "selected_features":[d.feature_id for d in decisions if d.status=="selected"],
+            "selection_policy":{"version":"atof-selection/2","complexity":analysis.complexity,
+                "preservation_required":analysis.preservation_required,"max_optimizers":request.max_optimizers,
+                "estimated_evidence_tokens":analysis.estimated_slots},
             "decisions":[d.model_dump() for d in decisions],
             "optimization_enabled":request.optimization_enabled, "control_policy":policy,
             "executed":False, "provider_savings_verified":False}
