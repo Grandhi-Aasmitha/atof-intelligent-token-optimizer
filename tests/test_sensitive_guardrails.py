@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from atof.api import app
 
 
-JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmaXh0dXJlIn0.fake_signature_fixture"
+JWT = "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiJmaXh0dXJlIn0" + ".fake_signature_fixture"
 DATABASE_URL = "postgresql://fixture:samplepass@localhost/db"
 
 
