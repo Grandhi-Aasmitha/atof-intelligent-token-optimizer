@@ -14,6 +14,10 @@ py -3.11 scripts/start_atof.py
 
 For approved Copilot setup use py -3.11 scripts/start_atof.py --copilot. The launcher creates the virtual environment, installs dependencies and starts the single dashboard. Open http://127.0.0.1:8080/dashboard. Use --verify for local validation or --setup-only to skip launch.
 
+Keep the launcher terminal open while using the dashboard; Ctrl+C stops the server. If startup reports `Wrong ATOF package`, no server has started. The source check expects the API package at `src/atof/api/__init__.py`; update an older launcher that still checks for `src/atof/api.py`, then rerun the command. Starting the server preserves your saved optimization ON/OFF setting.
+
+The dashboard's recent request analytics summarize at most 200 stored records and refresh by polling every five seconds. Counts include test requests; missing IDE attribution is shown as unknown. Candidate estimates are not proof of delivery, model consumption, or provider savings. See the [Phase 9 progress report](docs/UNIVERSAL_PHASE_9_NOTIFICATIONS.md) for what remains unimplemented.
+
 See [new user guide](README_ATOF_CONFIGURATION.md) for cloning, use and troubleshooting. The dashboard includes all catalog features, applied-only reports, request history, local OFF/ON comparison, diagnostics and benchmark import.
 
 ## Phase 7 — IDE source integrations

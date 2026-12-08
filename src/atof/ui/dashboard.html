@@ -42,6 +42,7 @@ table{font-size:12px}th{color:var(--muted);font-weight:600;background:#fafbfc;wh
 <p id="report-selection" class="muted" role="status"></p><p id="outcome" role="status" class="muted"></p><h3>Features utilized</h3><div id="applied">No features applied</div><details><summary>Feature evaluation and skip reasons</summary><div class="scroll"><table><thead><tr><th>Feature</th><th>State</th><th>Reason</th></tr></thead><tbody id="feature-diagnostics"></tbody></table></div></details>
 </section>
 <section id="history"><div class="section-head"><h2>Recent Copilot activity</h2><button class="secondary" id="universal-refresh">Refresh</button></div><p class="muted">Server-observed events, including requests that did not produce a reduction.</p><div class="scroll"><table><thead><tr><th>IDE / client</th><th>Activity</th><th>Estimated tokens</th><th>Feature / reason</th></tr></thead><tbody id="universal-events"><tr><td colspan="4">Waiting for data…</td></tr></tbody></table></div></section>
+<section><h2>Recent request analytics</h2><p class="muted">Latest up to 200 locally recorded requests, including tests. Reducing candidates are not proof of delivery or provider savings; unavailable IDE attribution is shown as unknown.</p><p id="request-analytics" role="status">Loading…</p><p id="request-breakdown" class="muted"></p></section>
 <section><details id="request-history"><summary>Request history and comparison</summary>
 
 <div class="toolbar"><label for="scope">Show</label><select id="scope" style="width:auto"><option value="agent_tool">Agent / owned / structured requests</option><option value="tests">Developer tests</option><option value="all">All records</option></select><label for="filter">Filter agent</label><select id="filter" style="width:auto"><option value="">All agents</option><option value="custom_api">ATOF API</option><option value="copilot">Copilot</option><option value="codex">Codex</option><option value="claude">Claude</option><option value="chatgpt">OpenAI API</option><option value="gemini">Gemini API</option></select><button class="secondary" id="latest">Follow latest</button><button class="secondary" id="refresh">Refresh</button></div>
@@ -219,6 +220,15 @@ $('control-on').onclick=()=>changeControl({enabled:true});$('control-off').oncli
 $('preferred-ide').onchange=()=>changeControl({preferred_ide:$('preferred-ide').value});
 $('preferred-agent').onchange=()=>changeControl({preferred_agent:$('preferred-agent').value});
 async function refreshUsage(){try{const u=await j('/v1/analytics/recorded-usage');const body=$('recorded-usage');body.replaceChildren();for(const r of u.records)row(body,[r.source+' · '+r.usage_ref.slice(0,12),num(r.model_calls),num(r.input_tokens),num(r.output_tokens),num(r.cache_read_tokens)]);if(!u.records.length)row(body,['No recorded usage available','—','—','—','—'])}catch(e){}}
+async function refreshAnalytics(){
+ try{
+  const s=await j('/v1/analytics/summary');
+  if(!s.enabled){$('request-analytics').textContent='Local analytics disabled.';$('request-breakdown').textContent='';return}
+  $('request-analytics').textContent=num(s.total_requests)+' requests · '+num(s.candidate_requests)+' reducing candidates · '+num(s.skipped_requests)+' skipped · '+num(s.failed_requests)+' failed · '+num(s.unknown_requests)+' unknown · candidate estimates '+num(s.estimated_original_tokens)+' → '+num(s.estimated_optimized_tokens)+' tokens ('+pct(s.estimated_reduction_percent)+')';
+  const format=counts=>Object.entries(counts).map(([name,count])=>name+': '+num(count)).join(', ')||'none';
+  $('request-breakdown').textContent='Assistant: '+format(s.requests_by_agent)+' | IDE: '+format(s.requests_by_ide)+' | Candidate features: '+format(s.feature_outcomes);
+ }catch(e){$('request-analytics').textContent='Request analytics unavailable: '+e.message;$('request-breakdown').textContent=''}
+}
 $('review-five').onclick=async()=>{const b=$('review-five');b.disabled=true;$('review-five-status').textContent='Running offline fixtures…';try{const r=await post('/v1/verification/review-five',{});$('review-five-rows').replaceChildren();for(const x of r.results)row($('review-five-rows'),[x.feature,x.passed?'PASS':'FAIL',num(x.before)+' → '+num(x.after),x.metric+' · '+x.scope]);$('review-five-status').textContent=r.passed+'/'+r.total+' passed · offline simulated provider; no live savings claim'}catch(e){$('review-five-status').textContent='Review unavailable: '+e.message}finally{b.disabled=false}};
 async function refreshHybrid(){try{const r=await j('/v1/hybrid/status');const b=$('hybrid-paths');b.replaceChildren();for(const p of r.paths)row(b,[p.name,p.transport+' · '+p.scope,num(p.recent_records),p.latest_native_reason||p.latest_delivery||'Not observed'])}catch(_){$('hybrid-paths').replaceChildren();row($('hybrid-paths'),['Integration status unavailable','—','—','—'])}}
 
@@ -267,5 +277,5 @@ async function refreshUniversal(){
 }
 $('universal-refresh').onclick=()=>{refreshUniversal();refresh();readControl()};
 
-loadAdapters();refresh();readControl();refreshUsage();refreshHybrid();refreshUniversal();setInterval(()=>{refresh();readControl();refreshUsage();refreshHybrid();refreshUniversal()},5000);
+loadAdapters();refresh();readControl();refreshUsage();refreshAnalytics();refreshHybrid();refreshUniversal();setInterval(()=>{refresh();readControl();refreshUsage();refreshAnalytics();refreshHybrid();refreshUniversal()},5000);
 </script></body></html>

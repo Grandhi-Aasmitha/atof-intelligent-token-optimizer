@@ -68,7 +68,7 @@ def main(argv=None):
             "expected = Path(sys.argv[1]).resolve(); actual = Path(a.__file__).resolve(); "
             "assert actual == expected, f'Wrong ATOF package: {actual}'; "
             "assert a.DASHBOARD_REVISION == sys.argv[2], 'Wrong dashboard revision'; "
-            "print('Verified API source:', actual)", ROOT / 'src' / 'atof' / 'api.py', DASHBOARD_REVISION, env=env)
+            "print('Verified API source:', actual)", ROOT / 'src' / 'atof' / 'api' / '__init__.py', DASHBOARD_REVISION, env=env)
         if args.copilot:
             run(python, '-m', 'atof.mcp_setup', '--agent', 'copilot', '--write-vscode',
                 '--analytics', '--workspace', args.workspace.resolve())

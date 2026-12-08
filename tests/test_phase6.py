@@ -90,3 +90,40 @@ def test_history_limit_clamps(monkeypatch,tmp_path):
     monkeypatch.setenv('ATOF_ANALYTICS_ENABLED','1')
     monkeypatch.setenv('ATOF_ANALYTICS_DB',str(tmp_path/'metrics.sqlite3'))
     assert client.get('/v1/analytics/history?limit=9999').status_code==200
+
+def test_summary_counts_candidates_skips_and_failures_without_claiming_delivery(monkeypatch,tmp_path):
+    from atof.models import FeatureDecision
+    monkeypatch.setenv('ATOF_ANALYTICS_ENABLED','1')
+    monkeypatch.setenv('ATOF_ANALYTICS_DB',str(tmp_path/'metrics.sqlite3'))
+    monkeypatch.setenv('ATOF_CONTROL_DB',str(tmp_path/'control.sqlite3'))
+    candidate=optimize(OptimizeRequest(task='Analyze error',error_output='heartbeat ok\n'*140+'RuntimeError: failure'))
+    skipped=optimize(OptimizeRequest(task='Hello',agent='claude'))
+    failed=optimize(OptimizeRequest(task='Hello',agent='codex'),record_metrics=False)
+    failed.report.decisions=[FeatureDecision(feature_id='coding.error_context',status='failed',reason='engine_failed')]
+    record(failed)
+    s=summary()
+    assert candidate.optimized_context and not skipped.optimized_context
+    assert (s['total_requests'],s['candidate_requests'],s['skipped_requests'],s['failed_requests'])==(3,1,1,1)
+    assert s['requests_by_agent']=={'custom_api':1,'claude':1,'codex':1}
+    assert s['requests_by_ide']=={'unknown':3}
+    assert s['feature_outcomes']=={'coding.error_context::executed':1}
+    assert s['verified_provider_tokens_saved'] is None
+    assert s['verified_provider_savings_available'] is False
+    record(candidate,native={'session_ref':'a'*64,'workspace_ref':'b'*64,
+                             'event_name':'postToolUse','reason':'replacement_prepared'})
+    assert summary()['requests_by_ide']=={'vscode':1,'unknown':2}
+
+def test_summary_does_not_count_zero_reduction_as_candidate(monkeypatch,tmp_path):
+    from contextlib import closing
+    from atof.analytics import connect
+    monkeypatch.setenv('ATOF_ANALYTICS_ENABLED','1')
+    path=tmp_path/'metrics.sqlite3'
+    monkeypatch.setenv('ATOF_ANALYTICS_DB',str(path))
+    monkeypatch.setenv('ATOF_CONTROL_DB',str(tmp_path/'control.sqlite3'))
+    optimize(OptimizeRequest(task='Hello'))
+    with closing(connect(path)) as db, db:
+        db.execute('UPDATE request_metrics SET after_estimate=before_estimate, reduction_estimate=0')
+    s=summary()
+    assert s['candidate_requests']==0
+    assert s['skipped_requests']==1
+    assert s['estimated_tokens_removed'] is None

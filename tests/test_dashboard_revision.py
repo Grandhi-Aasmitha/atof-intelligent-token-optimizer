@@ -41,6 +41,66 @@ def test_launcher_detects_wrong_checkout_and_busy_port(tmp_path, monkeypatch):
         with pytest.raises(RuntimeError, match='already in use or unavailable'):
             launcher.require_free_port(listener.getsockname()[1])
 
+def test_launcher_verifies_api_package_before_starting(monkeypatch):
+    import importlib.util
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1] / 'scripts' / 'start_atof.py'
+    spec = importlib.util.spec_from_file_location('atof_launcher_start_test', source)
+    launcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launcher)
+    real_run = subprocess.run
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        if command[1] == '-c':
+            return real_run([sys.executable, *command[1:]], **kwargs)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(launcher.subprocess, 'run', run)
+    monkeypatch.setattr(launcher, 'require_free_port', lambda port: None)
+    assert launcher.main(['--port', '8080']) == 0
+    assert commands[-1][1:5] == ['-m', 'uvicorn', 'atof.api:app', '--host']
+
+
+def test_request_analytics_rendering():
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+    import pytest
+
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node is required to exercise dashboard JavaScript')
+    html = (Path(__file__).resolve().parents[1] / 'src' / 'atof' / 'ui' / 'dashboard.html').read_text(encoding='utf-8')
+    function = re.search(r'async function refreshAnalytics\(\)\{.*?\n\}', html, re.S).group()
+    script = """
+const nodes={'request-analytics':{},'request-breakdown':{}};
+const $=id=>nodes[id], num=x=>x==null?'—':String(x), pct=x=>x==null?'—':num(x)+'%';
+let data={enabled:true,total_requests:3,candidate_requests:1,skipped_requests:1,failed_requests:1,unknown_requests:0,
+ estimated_original_tokens:100,estimated_optimized_tokens:50,estimated_reduction_percent:50,
+ requests_by_agent:{copilot:2},requests_by_ide:{unknown:3},feature_outcomes:{'coding.error_context::executed':1}};
+const j=async()=>data;
+""" + function + """
+(async()=>{
+ await refreshAnalytics();
+ if(!nodes['request-analytics'].textContent.includes('1 reducing candidates') ||
+    !nodes['request-analytics'].textContent.includes('1 failed') ||
+    !nodes['request-analytics'].textContent.includes('100 → 50 tokens (50%)') ||
+    !nodes['request-breakdown'].textContent.includes('unknown: 3')) process.exit(1);
+ data={enabled:false};
+ await refreshAnalytics();
+ if(nodes['request-analytics'].textContent!=='Local analytics disabled.' ||
+    nodes['request-breakdown'].textContent!=='') process.exit(2);
+})().catch(()=>process.exit(3));
+"""
+    subprocess.run([node, '-e', script], check=True)
+
+
 def test_feature_catalog_renders_used_status():
     import json
     import re

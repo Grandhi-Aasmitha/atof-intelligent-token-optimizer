@@ -118,15 +118,33 @@ def history(limit=50):
 
 def summary(limit=200):
     data=history(limit); rows=data["records"]
-    eligible=[r for r in rows if r["reduction_estimate"] is not None and r["after_estimate"] is not None]
+    eligible=[r for r in rows if r["after_estimate"] is not None and (r["reduction_estimate"] or 0)>0]
     before=sum(r["before_estimate"] for r in eligible)
     after=sum(r["after_estimate"] for r in eligible)
     outcomes={}
+    by_agent={}
+    by_ide={}
+    skipped=failed=unknown=0
     for r in rows:
+        by_agent[r["agent"]]=by_agent.get(r["agent"],0)+1
+        # Native hook events identify VS Code; other records do not reliably
+        # identify their IDE, including unacknowledged MCP candidates.
+        ide="vscode" if r["native_event"] else "unknown"
+        by_ide[ide]=by_ide.get(ide,0)+1
+        if r["optimization_outcome"] != "candidate_generated":
+            if r["optimization_outcome"] == "legacy_diagnostics_unavailable":
+                unknown+=1
+            elif any(d.get("status") == "failed" for d in (r["feature_diagnostics"] or [])):
+                failed+=1
+            else:
+                skipped+=1
         for f in r["features"]:
             key=f["id"]+"::"+f["status"];outcomes[key]=outcomes.get(key,0)+1
     return {"enabled":data["enabled"],"total_requests":len(rows),
       "candidate_requests":len(eligible),
+      "skipped_requests":skipped,"failed_requests":failed,"unknown_requests":unknown,
+      "requests_by_agent":by_agent,"requests_by_ide":by_ide,
+      "scope":"latest_at_most_200_records",
       "estimated_original_tokens":before if eligible else None,
       "estimated_optimized_tokens":after if eligible else None,
       "estimated_tokens_removed":max(0,before-after) if eligible else None,
