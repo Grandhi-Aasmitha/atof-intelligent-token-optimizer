@@ -16,14 +16,14 @@ For approved Copilot setup use py -3.11 scripts/start_atof.py --copilot. The lau
 
 Keep the launcher terminal open while using the dashboard; Ctrl+C stops the server. If startup reports `Wrong ATOF package`, no server has started. The source check expects the API package at `src/atof/api/__init__.py`; update an older launcher that still checks for `src/atof/api.py`, then rerun the command. Starting the server preserves your saved optimization ON/OFF setting.
 
-The dashboard's recent request analytics summarize at most 200 stored records and refresh by polling every five seconds. Counts include test requests; missing IDE attribution is shown as unknown. Candidate estimates are not proof of delivery, model consumption, or provider savings. See the [Phase 9 progress report](docs/UNIVERSAL_PHASE_9_NOTIFICATIONS.md) for what remains unimplemented.
+The dashboard's recent request analytics summarize at most 200 stored records and refresh by polling every five seconds. An optional separately authorized live MCP activity stream also triggers dashboard refresh; see [the universal Phase 1–10 audit](docs/UNIVERSAL_PHASE_1_10_AUDIT.md). Counts include test requests; missing IDE attribution is shown as unknown. Candidate estimates are not proof of delivery, model consumption, or provider savings. See the [Phase 9 progress report](docs/UNIVERSAL_PHASE_9_NOTIFICATIONS.md) for what remains unimplemented.
 
 See [new user guide](README_ATOF_CONFIGURATION.md) for cloning, use and troubleshooting. The dashboard includes all catalog features, applied-only reports, request history, local OFF/ON comparison, diagnostics and benchmark import.
 
 ## Phase 7 — IDE source integrations
 
 - VS Code source extension under ide/vscode: open as extension project, press F5 (Extension Development Host). Select text and use **ATOF: Optimize Selection**, choose evidence type, and explicitly approve sending to local ATOF.
-- IntelliJ IDEA source plugin under ide/intellij: open as Gradle project with JDK 21 and compatible IntelliJ Platform, run Gradle runIde, select synthetic text, right-click **ATOF: Optimize Selection**. Gradle plugin build has not been verified here.
+- IntelliJ IDEA source plugin under ide/intellij uses Maven, not Gradle. For 252.* use JDK 21 and `mvn -f ide/intellij/pom.xml -Didea.home=<SDK> test package`; for 263.* use JDK 25 and add `-Pidea263`. Prefer matching prebuilt packages. See [Universal Phase 5](docs/UNIVERSAL_PHASE_5_INTELLIJ.md).
 - Neither extension intercepts internal LLM requests or automatically changes editor files. It returns an explicit optimization candidate.
 
 ## Phase 8 — Provider-measured ON/OFF benchmarking

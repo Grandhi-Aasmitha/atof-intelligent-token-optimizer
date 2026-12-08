@@ -41,6 +41,7 @@ table{font-size:12px}th{color:var(--muted);font-weight:600;background:#fafbfc;wh
 <p class="muted">Estimated context reduction, not verified provider savings.</p><details><summary>Technical details</summary><p id="details" class="muted"></p></details>
 <p id="report-selection" class="muted" role="status"></p><p id="outcome" role="status" class="muted"></p><h3>Features utilized</h3><div id="applied">No features applied</div><details><summary>Feature evaluation and skip reasons</summary><div class="scroll"><table><thead><tr><th>Feature</th><th>State</th><th>Reason</th></tr></thead><tbody id="feature-diagnostics"></tbody></table></div></details>
 </section>
+<section id="monitoring"><h2>Live MCP activity (optional)</h2><p class="muted">Separate cross-workspace monitoring consent required. Generate a private credential with <code>python -m atof.universal_cli approve-monitoring --confirm</code>. This stream reports server activity, not model consumption.</p><label for="monitor-token">Monitoring credential</label><input id="monitor-token" type="password" autocomplete="off" maxlength="43"><button id="monitor-connect">Connect live activity</button> <button class="secondary" id="monitor-disconnect">Disconnect</button><p id="monitor-status" role="status">Disconnected; existing polling remains available.</p></section>
 <section id="history"><div class="section-head"><h2>Recent Copilot activity</h2><button class="secondary" id="universal-refresh">Refresh</button></div><p class="muted">Server-observed events, including requests that did not produce a reduction.</p><div class="scroll"><table><thead><tr><th>IDE / client</th><th>Activity</th><th>Estimated tokens</th><th>Feature / reason</th></tr></thead><tbody id="universal-events"><tr><td colspan="4">Waiting for data…</td></tr></tbody></table></div></section>
 <section><h2>Recent request analytics</h2><p class="muted">Latest up to 200 locally recorded requests, including tests. Reducing candidates are not proof of delivery or provider savings; unavailable IDE attribution is shown as unknown.</p><p id="request-analytics" role="status">Loading…</p><p id="request-breakdown" class="muted"></p></section>
 <section><details id="request-history"><summary>Request history and comparison</summary>
@@ -276,6 +277,46 @@ async function refreshUniversal(){
  finally{universalBusy=false}
 }
 $('universal-refresh').onclick=()=>{refreshUniversal();refresh();readControl()};
+let monitorSession=null;
+$('monitor-disconnect').onclick=()=>{
+ if(monitorSession)monitorSession.abort();
+ monitorSession=null;$('monitor-token').value='';$('monitor-status').textContent='Disconnected';
+};
+$('monitor-connect').onclick=async()=>{
+ const token=$('monitor-token').value.trim();$('monitor-token').value='';
+ if(!/^[A-Za-z0-9_-]{43}$/.test(token)){$('monitor-status').textContent='Enter a valid monitoring credential.';return}
+ if(monitorSession)monitorSession.abort();
+ const session=new AbortController();monitorSession=session;
+ let cursor=0,delay=500;
+ const active=()=>monitorSession===session&&!session.signal.aborted;
+ while(active()){
+  try{
+   const response=await fetch('/v1/universal/events?after='+cursor,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:session.signal});
+   if(response.status===401||response.status===403){$('monitor-status').textContent='Monitoring consent expired, revoked or invalid.';break}
+   if(!response.ok||!response.body)throw Error('Stream unavailable');
+   $('monitor-status').textContent='Connected · live MCP activity (local estimates only)';delay=500;
+   const reader=response.body.getReader(),decoder=new TextDecoder();
+   let pending='';
+   while(active()){
+    const {done,value}=await reader.read();if(done)break;
+    pending+=decoder.decode(value,{stream:true});
+    if(pending.length>200000)throw Error('Invalid stream');
+    let end;
+    while((end=pending.indexOf('\n\n'))>=0){
+     const frame=pending.slice(0,end);pending=pending.slice(end+2);
+     const line=frame.split('\n').find(x=>x.startsWith('data: '));if(!line)continue;
+     const event=JSON.parse(line.slice(6));
+     if(!Number.isSafeInteger(event.sequence)||event.sequence<=cursor)continue;
+     cursor=event.sequence;
+     $('monitor-status').textContent='Live MCP · '+String(event.event)+' · '+String(event.ide)+' · provider savings unverified';
+     refreshUniversal();refreshAnalytics();refresh();
+    }
+   }
+  }catch(e){if(!active())break;$('monitor-status').textContent='Live stream disconnected; reconnecting.';delay=Math.min(10000,delay*2)}
+  if(active())await new Promise(resolve=>setTimeout(resolve,delay));
+ }
+ if(monitorSession===session)monitorSession=null;
+};
 
 loadAdapters();refresh();readControl();refreshUsage();refreshAnalytics();refreshHybrid();refreshUniversal();setInterval(()=>{refresh();readControl();refreshUsage();refreshAnalytics();refreshHybrid();refreshUniversal()},5000);
 </script></body></html>

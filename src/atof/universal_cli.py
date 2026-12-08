@@ -25,6 +25,8 @@ def main(argv=None):
     s=sub.add_parser('serve');s.add_argument('--port',type=int,default=8080)
     r=sub.add_parser('revoke');r.add_argument('--id',required=True)
     sub.add_parser('status')
+    m=sub.add_parser('approve-monitoring');m.add_argument('--confirm',action='store_true')
+    sub.add_parser('revoke-monitoring')
     args=p.parse_args(argv);registry=Registry()
     if hasattr(args,'port') and not 1<=args.port<=65535:p.error('Invalid port')
     try:
@@ -35,6 +37,13 @@ def main(argv=None):
             print('Merge this credential-free template into the correct personal MCP configuration:\n'+json.dumps(configuration(args.ide,args.id,args.port,shared=args.shared_copilot),indent=2))
         elif args.command=='revoke':print('Revoked' if registry.revoke(args.id) else 'Not found')
         elif args.command=='status':print(json.dumps(registry.status(),indent=2))
+        elif args.command=='approve-monitoring':
+            if not args.confirm:p.error('Review cross-workspace activity consent, then specify --confirm')
+            from .monitoring import approve
+            print('Private monitoring credential (expires in 8 hours; never log or share):\n'+approve(registry))
+        elif args.command=='revoke-monitoring':
+            from .monitoring import revoke
+            revoke(registry);print('Monitoring consent revoked')
         else:
             os.environ.setdefault('ATOF_ANALYTICS_ENABLED','1')
             import uvicorn

@@ -1,6 +1,6 @@
 # Universal Phase 10 – partial security hardening
 
-Status: **partial implementation; not a release or enterprise security certification.**
+Status: **partial implementation; not a release or enterprise security certification.** Follow-up extends sensitive-data checks to native hooks and owned cache admission, and adds explicit authorization for the new monitoring stream. See [Phase 1–10 audit](UNIVERSAL_PHASE_1_10_AUDIT.md).
 
 Baseline: 04afed4029635941dc5cfb2a865c0d501c4be5c2. Phase 9 documentation reports an incomplete event stream,
 explicit global-monitoring consent still pending, and one pre-existing regression failure.

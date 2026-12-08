@@ -10,7 +10,8 @@ from .models import OptimizeRequest, FeatureDecision
 from .service import optimize
 from .legacy.tokens import estimate_text
 from .analytics import record
-from .universal_security import SENSITIVE
+from .universal_security import contains_sensitive
+from .security_guard import INDIRECT
 from .delivery import finalize, policy_enabled
 
 class NativeEvent(BaseModel):
@@ -26,7 +27,6 @@ class NativeEvent(BaseModel):
     result: str = Field(default="",max_length=300000)
     successful: bool = False
 
-_SENSITIVE = SENSITIVE
 _ERROR = re.compile(r"(?m)^(?:\s*[\w.]+(?:Error|Exception):|Traceback \(most recent call last\):|ERROR[: ])")
 _CASE = re.compile(r"^(\S+::[^\r\n]+?)\s+PASSED(?:\s+\[\s*\d+%\])?\s*$")
 _SUMMARY = re.compile(r"^=+\s*(\d+) passed(?:,\s*\d+ warnings?)?\s+in\s+[\d.]+s\s*=+\s*$")
@@ -67,7 +67,7 @@ _LOG_HEADER = re.compile(r"(?i)((?:Analyze the following (?:application )?error 
 _BENIGN = re.compile(r"(?i)(?:heartbeat ok|health check passed|health check ok|INFO[: ]+heartbeat ok|INFO[: ]+health check passed)")
 
 def typed_prompt(task, transformed):
-    if not task or not transformed or _SENSITIVE.search(transformed):return None
+    if not task or not transformed or contains_sensitive(transformed) or INDIRECT.search(transformed):return None
     prefix=suffix=""
     if task!=transformed:
         if transformed.count(task)!=1:return None
@@ -124,12 +124,17 @@ def process(event: NativeEvent):
                       rejected_status="observed_only")
         if not gate.accepted:
             return finish(result,"no_safe_reducing_transformed_prompt")
+        if contains_sensitive(gate.payload) or INDIRECT.search(gate.payload):
+            from .delivery import discard
+            discard(result,"unsafe_output")
+            return finish(result,"unsafe_output_preserved")
         return finish(result,"transformed_prompt_replacement_prepared",{"modifiedTransformedPrompt":gate.payload})
     if event.event!="postToolUse":
         return observe("tool_failure_preserved" if event.event=="postToolUseFailure" else "lifecycle_observed")
     if event.tool.lower() not in _TERMINALS or not event.successful or not event.result:
         return observe("unsupported_or_non_successful_tool_result")
-    if _SENSITIVE.search(event.result):return observe("sensitive_evidence_preserved")
+    if contains_sensitive(event.result):return observe("sensitive_evidence_preserved")
+    if INDIRECT.search(event.result):return observe("untrusted_instruction_pattern_preserved")
     parts=terminal_body(event.result)
     if parts is None:return observe("unknown_result_envelope_preserved")
     body,footer=parts
@@ -156,6 +161,10 @@ def process(event: NativeEvent):
     gate=finalize(result,event.result,candidate+footer if candidate else None,
                   eligible=True,enabled=enabled(),accepted_status="payload_returned_to_client",
                   rejected_status="observed_only",rejection_reason="native_replacement_guard")
+    if gate.accepted and (contains_sensitive(gate.payload) or INDIRECT.search(gate.payload)):
+        from .delivery import discard
+        discard(result,"unsafe_output")
+        return finish(result,"unsafe_output_preserved")
     if gate.accepted:
         return finish(result,"replacement_prepared",{"modifiedResult":{"resultType":"success","textResultForLlm":gate.payload}})
     return finish(result,"no_safe_reducing_replacement")

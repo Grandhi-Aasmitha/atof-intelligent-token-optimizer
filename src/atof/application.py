@@ -154,10 +154,20 @@ class ApplicationRuntime:
         self.supports_output_cap=supports_output_cap is True
         self.lock=RLock()
 
+    def invalidate_cache(self):
+        """Call when application authorization or evidence scope changes."""
+        with self.lock:
+            self.runtime.invalidate_cache()
+
     def dispatch(self,request:ApplicationRequest,*,authorized=False,persist=True):
         if authorized is not True or request.authorized is not True:raise PermissionError("Explicit dispatch consent required")
         with self.lock:
             return self._dispatch(request,persist)
+
+    @staticmethod
+    def _sensitive_original(request,prepared):
+        from .universal_security import contains_sensitive
+        return any(contains_sensitive(x) for x in (request.task,request.prefix,prepared.original))
 
     def _dispatch(self,request,persist):
         started=perf_counter()
@@ -173,8 +183,8 @@ class ApplicationRuntime:
             evidence=prepared.original
         try:
             outcome=self.runtime.ask(request.task,evidence,prefix=request.prefix,required=tuple(request.required_terms),
-                enabled=active,cacheable=request.cacheable,revision=request.revision,
-                prompt_cache=request.prompt_cache and self.supports_prompt_cache,
+                enabled=active,cacheable=request.cacheable and not self._sensitive_original(request,prepared),revision=request.revision,
+                prompt_cache=request.prompt_cache and self.supports_prompt_cache and not self._sensitive_original(request,prepared),
                 output_cap=request.output_cap if self.supports_output_cap else None,
                 baseline_cap=request.baseline_output_cap,
                 original_identity=digest([request.task,prepared.original,request.prefix]))

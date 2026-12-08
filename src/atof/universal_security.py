@@ -189,6 +189,10 @@ class Registry:
     def event(self, grant, event, *, request_id=None, before=None, after=None, features=(), reason=''):
         # Store only fixed server-produced metadata. No task, token, source or root.
         with closing(self.connect()) as db, db:
+            # Serialize receipt deduplication with other registry writes.
+            db.execute('BEGIN IMMEDIATE')
+            if event == 'adapter_output_emitted' and db.execute('SELECT 1 FROM activity WHERE client_id=? AND event=? AND request_id=?',(grant.client_id,event,request_id)).fetchone():
+                return
             db.execute('INSERT INTO activity(client_id,event,request_id,before_tokens,after_tokens,features,reason) VALUES (?,?,?,?,?,?,?)', (grant.client_id,event,request_id,before,after,json.dumps(list(features)),reason))
             db.execute('DELETE FROM activity WHERE id <= (SELECT coalesce(max(id),0)-2000 FROM activity)')
 

@@ -1,6 +1,6 @@
 # Phase 9 progress and verification
 
-**Status: incomplete.** This is not a Phase 9 release.
+**Status: incomplete.** This is not a Phase 9 release. Follow-up: a separate-consent MCP activity stream and opt-in dashboard refresh have been added; see [the Phase 1–10 audit](UNIVERSAL_PHASE_1_10_AUDIT.md). The historical findings below describe the prior implementation.
 
 ## Implemented
 

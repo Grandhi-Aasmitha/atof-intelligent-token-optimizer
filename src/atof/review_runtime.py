@@ -16,6 +16,7 @@ from typing import Callable
 from .legacy.tokens import estimate_text
 from .structured import StructuredRequest, optimize_structured
 from .control import snapshot
+from .universal_security import contains_sensitive
 
 PREVIEWS={
     "core.semantic_compression":"Lossless fact-record compaction; no free-text paraphrase guarantee",
@@ -88,6 +89,10 @@ class OwnedRuntime:
         self.cache=OrderedDict()
         self.policy=policy or (lambda: (lambda s:s["available"] and s["settings"]["enabled"])(snapshot()))
 
+    def invalidate_cache(self):
+        """Owner must call when identity/scope permissions or source revisions change."""
+        self.cache.clear()
+
     def ask(self,task,evidence,*,prefix="",required=(),enabled=True,cacheable=False,
             revision=None,prompt_cache=False,output_cap=None,baseline_cap=256,original_identity=None):
         if not isinstance(task,str) or not task.strip() or not isinstance(evidence,str) or not isinstance(prefix,str):
@@ -103,14 +108,15 @@ class OwnedRuntime:
         body={"model":self.model,"input":prompt,"max_output_tokens":cap,"store":False}
         # On models supporting explicit prefix routing, use an opaque stable
         # key. A cache key is NOT proof of a cache hit. Prefix itself unchanged.
-        if active and prompt_cache and prefix:
+        sensitive=any(contains_sensitive(value) for value in (task,evidence,prefix,*required))
+        if active and not sensitive and prompt_cache and prefix:
             body["prompt_cache_key"]=digest([self.scope,self.model,prefix])
-        allowed_cache=bool(active and cacheable and isinstance(revision,str) and revision and required)
+        allowed_cache=bool(active and not sensitive and cacheable and isinstance(revision,str) and revision and required)
         key=digest([self.scope,revision,original_identity,body,list(required)])
         now=self.clock()
         for k in list(self.cache):
             if self.cache[k][0]<=now:del self.cache[k]
-        if allowed_cache and key in self.cache:
+        if allowed_cache and self.policy() and key in self.cache:
             _,answer=self.cache[key]
             self.cache.move_to_end(key)
             return {"answer":answer,"cache_hit":True,"model_calls":0,"input_tokens":0,"output_tokens":0,
@@ -120,7 +126,7 @@ class OwnedRuntime:
         r=self.sender(body)
         if not valid_receipt(r):raise RuntimeError("Missing or invalid usage receipt")
         quality=bool(r.completed and all(t.casefold() in r.answer.casefold() for t in required))
-        if allowed_cache and quality and self.policy():
+        if allowed_cache and quality and self.policy() and not contains_sensitive(r.answer):
             self.cache[key]=(self.clock()+self.ttl,r.answer)
             self.cache.move_to_end(key)
             while len(self.cache)>self.capacity:self.cache.popitem(last=False)

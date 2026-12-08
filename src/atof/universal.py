@@ -82,7 +82,7 @@ class Universal:
             return result('ATOF is ON' if self.engine.enabled() else 'ATOF is OFF; use normal authorized tools.')
         if name!='atof_read_context':return blocked('tool_not_authorized')
         if not self.engine.enabled():
-            self.audit(grant,'skipped',reason='disabled_or_unavailable')
+            self.audit(grant,'skipped',request_id=security_id,reason='disabled_or_unavailable')
             return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         try:
             data=ReadRequest.model_validate(args)
@@ -109,10 +109,10 @@ class Universal:
         try:
             outcome=self.engine.optimize(data.task,data.kind,files)
         except Exception:
-            self.audit(grant,'skipped',reason='optimizer_failed')
+            self.audit(grant,'skipped',request_id=security_id,reason='optimizer_failed')
             return result('ATOF optimization failed. Use normal authorized IDE tools.',True)
         if outcome is None or not self.engine.enabled():
-            self.audit(grant,'skipped',reason='disabled_before_delivery')
+            self.audit(grant,'skipped',request_id=security_id,reason='disabled_before_delivery')
             return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         if not authorized():return blocked('authorization_changed')
         if not isinstance(outcome.get('text'),str) or contains_sensitive(outcome['text']) or INDIRECT.search(outcome['text']):
@@ -207,6 +207,9 @@ def mount(app, registry=None, engine=None):
         finally:
             budget.release()
 
+    from .monitoring import mount_monitoring
+    mount_monitoring(app,registry,local)
+
     from .delivery_receipts import HandoffReceipt
     @app.post('/v1/universal/handoff')
     def handoff(payload:HandoffReceipt,request:Request):
@@ -216,6 +219,7 @@ def mount(app, registry=None, engine=None):
         if not grant:raise HTTPException(401,'ATOF client credential required')
         from .delivery_receipts import acknowledge
         if not acknowledge(payload,'mcp_bridge',grant.client_id):raise HTTPException(404,'Handoff receipt unavailable')
+        server.audit(grant,'adapter_output_emitted',request_id=str(payload.request_id))
         return {'recorded':True,'model_consumption_verified':False,'provider_savings_verified':False}
 
     @app.get('/v1/universal/status')
