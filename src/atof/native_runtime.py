@@ -10,7 +10,7 @@ from .models import OptimizeRequest, FeatureDecision
 from .service import optimize
 from .legacy.tokens import estimate_text
 from .analytics import record
-from .universal_security import contains_sensitive
+from .universal_security import SENSITIVE as _SENSITIVE, contains_sensitive
 from .security_guard import INDIRECT
 from .delivery import finalize, policy_enabled
 

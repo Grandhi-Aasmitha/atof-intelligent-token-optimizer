@@ -19,7 +19,9 @@ from fastapi.responses import Response, StreamingResponse
 from .models import OptimizeRequest, OptimizationReport, OptimizeResponse
 from .service import optimize
 from .legacy.tokens import estimate_text
-from .native_runtime import enabled, _SENSITIVE, _ERROR
+from .native_runtime import enabled, _ERROR
+from .universal_security import contains_sensitive
+from .security_guard import INDIRECT
 from .analytics import record, record_usage
 from .delivery import choose
 
@@ -88,7 +90,7 @@ def create_app(*,gateway_token,upstream_key,approved_models,transport=None):
         if not isinstance(item,dict) or item.get("type")!="function_call_output":return raw,None
         call=item.get("call_id");value=item.get("output")
         if not isinstance(call,str) or not isinstance(value,str) or not 0<len(value)<=300000:return raw,None
-        if _SENSITIVE.search(value) or not _ERROR.search(value) or value.lstrip().startswith(("{","[")) or "<shellId:" in value or "Process exited with code" in value:return raw,None
+        if contains_sensitive(value) or INDIRECT.search(value) or not _ERROR.search(value) or value.lstrip().startswith(("{","[")) or "<shellId:" in value or "Process exited with code" in value:return raw,None
         # Never rewrite historic or replayed items. Reserve known fresh call once.
         async with lock:
             found=prior.get(previous)
