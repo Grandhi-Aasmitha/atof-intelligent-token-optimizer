@@ -73,7 +73,13 @@ def set_enabled(enabled):
 def snapshot():
     try:
         settings = read_settings()
-        return {"settings":settings.model_dump(), "available":True, "error":None,
+        from .enterprise_policy import effective
+        enterprise = effective()
+        # Central OFF is an additional gate; central ON never overrides local OFF.
+        effective_settings = settings.model_dump()
+        effective_settings["enabled"] = settings.enabled and enterprise["enabled"]
+        return {"settings":effective_settings, "available":True, "error":None,
+                "enterprise_policy":enterprise,
                 "connection_verified":False, "scope":"updated local HTTP and MCP request paths"}
     except (OSError, sqlite3.Error, ValueError):
         return {"settings":ControlSettings(enabled=False).model_dump(), "available":False,

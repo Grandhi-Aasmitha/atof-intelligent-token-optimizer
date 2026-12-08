@@ -1,0 +1,9 @@
+.git
+.venv
+**/__pycache__
+**/*.sqlite*
+**/*.db
+**/*.pem
+**/*.key
+**/.env
+phase11-out

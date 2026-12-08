@@ -22,6 +22,7 @@ atof-universal = "atof.universal_cli:main"
 atof-universal-onboard = "atof.universal_onboard:main"
 atof-runtime = "atof.runtime:main"
 atof-phase11-acceptance = "atof.phase11_acceptance:main"
+atof-enterprise = "atof.enterprise:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

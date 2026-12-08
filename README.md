@@ -6,6 +6,10 @@ ATOF provides **explicit IDE text optimization** and **controlled A/B provider b
 
 Existing features: 48 registered requirements, seven native optimization strategies, a capability-aware planner, fidelity checks, local dashboard, and explicit MCP tools for Codex/Copilot/Claude.
 
+## Enterprise pilot (Universal Phase 12)
+
+See [enterprise deployment and administration](docs/UNIVERSAL_PHASE_12_ENTERPRISE.md) for the opt-in separate HTTPS control plane, device policy and metadata-only reporting. The local runtime remains standalone by default. This is a single-tenant pilot, not enterprise production certification.
+
 ## Quick start (Windows)
 
 ~~~powershell
