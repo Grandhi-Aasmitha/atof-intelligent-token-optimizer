@@ -12,12 +12,18 @@ import re
 import secrets
 import sqlite3
 import stat
+import time
+from .security_guard import EXTRA_SENSITIVE
 from contextlib import closing
 
 LIMIT = 300_000
 EXTENSIONS = {".py", ".java", ".kt", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs", ".cs", ".sql", ".md", ".txt", ".log", ".diff", ".patch", ".html", ".css", ".xml", ".rb", ".php", ".c", ".cpp", ".h"}
 DENIED = re.compile(r"(?i)secret|credential|password|token|private[_-]?key|^config[._-]|^settings[._-]|^(?:node_modules|vendor|dist|build|target|private|__pycache__|venv|proc|sys|dev)$")
 SENSITIVE = re.compile(r"(?i)-----BEGIN [^\n]*PRIVATE KEY-----|(?:password|api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*['\"]?\S+|authorization\s*:\s*bearer|gh[pousr]_[A-Za-z0-9]{20,}|sk-(?:proj-)?[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}")
+def contains_sensitive(value):
+    return bool(SENSITIVE.search(value) or EXTRA_SENSITIVE.search(value))
+
+
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
 
@@ -104,7 +110,7 @@ def read_approved(root, relative, root_id):
         if len(raw) > LIMIT or final.st_size != opened.st_size or final.st_mtime_ns != opened.st_mtime_ns:
             raise ValueError("File changed or exceeds limit")
         text = raw.decode('utf-8', errors='strict')
-        if not text.strip() or '\x00' in text or SENSITIVE.search(text):
+        if not text.strip() or '\x00' in text or contains_sensitive(text):
             raise ValueError("Empty, binary or potentially sensitive evidence")
         return text
     finally:
@@ -141,10 +147,13 @@ class Registry:
             raise PermissionError('Registry must be private (chmod 600)')
         conn = sqlite3.connect(self.path, timeout=5)
         conn.execute('CREATE TABLE IF NOT EXISTS grants (id TEXT PRIMARY KEY, ide TEXT NOT NULL, digest TEXT NOT NULL UNIQUE, root TEXT NOT NULL, root_id TEXT NOT NULL, files TEXT NOT NULL)')
+        conn.execute('CREATE TABLE IF NOT EXISTS grant_expiry (id TEXT PRIMARY KEY, expires_at REAL NOT NULL)')
         conn.execute('CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, client_id TEXT NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, event TEXT NOT NULL, request_id TEXT, before_tokens INTEGER, after_tokens INTEGER, features TEXT NOT NULL, reason TEXT NOT NULL)')
         return conn
 
-    def approve(self, client_id, ide, root, files):
+    def approve(self, client_id, ide, root, files, *, ttl_seconds=30*24*60*60):
+        if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 30*24*60*60:
+            raise ValueError('Invalid credential lifetime')
         if not ID.fullmatch(client_id) or ide not in ('vscode','intellij','eclipse'):
             raise ValueError('Unsupported client')
         root = Path(root).expanduser().resolve(strict=True)
@@ -159,6 +168,7 @@ class Registry:
         token = secrets.token_urlsafe(32)
         with closing(self.connect()) as db, db:
             db.execute('INSERT INTO grants VALUES (?,?,?,?,?,?)', (client_id, ide, hashlib.sha256(token.encode()).hexdigest(), str(root), json.dumps(identity), json.dumps(names)))
+            db.execute('INSERT INTO grant_expiry VALUES (?,?)', (client_id, time.time()+ttl_seconds))
         return token
 
     def authenticate(self, header):
@@ -166,13 +176,14 @@ class Registry:
             return None
         digest = hashlib.sha256(header[7:].encode()).hexdigest()
         with closing(self.connect()) as db:
-            row = db.execute('SELECT id,ide,digest,root,root_id,files FROM grants WHERE digest=?', (digest,)).fetchone()
-        if row and hmac.compare_digest(digest, row[2]):
+            row = db.execute('SELECT g.id,g.ide,g.digest,g.root,g.root_id,g.files,e.expires_at FROM grants g LEFT JOIN grant_expiry e ON g.id=e.id WHERE g.digest=?', (digest,)).fetchone()
+        if row and hmac.compare_digest(digest, row[2]) and (row[6] is None or row[6] > time.time()):
             return Grant(row[0],row[1],Path(row[3]),tuple(json.loads(row[4])),tuple(json.loads(row[5])))
         return None
 
     def revoke(self, client_id):
         with closing(self.connect()) as db, db:
+            db.execute('DELETE FROM grant_expiry WHERE id=?',(client_id,))
             return db.execute('DELETE FROM grants WHERE id=?',(client_id,)).rowcount == 1
 
     def event(self, grant, event, *, request_id=None, before=None, after=None, features=(), reason=''):

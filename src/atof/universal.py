@@ -5,12 +5,15 @@ Legacy Streamable HTTP JSON-only subset, 2025 protocol revisions.
 from pathlib import Path
 from typing import Literal
 import json
+import asyncio
+from uuid import uuid4
+from .security_guard import INDIRECT, RequestBudget, unique_json_pairs
 import sqlite3
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse, Response, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
-from .universal_security import Registry, normalize, read_approved, LIMIT
+from .universal_security import Registry, normalize, read_approved, LIMIT, contains_sensitive
 
 VERSIONS = ('2025-03-26', '2025-06-18', '2025-11-25')
 MAX_BODY = 64_000
@@ -66,16 +69,24 @@ class Universal:
         try:self.registry.event(grant,event,**kw)
         except (OSError,ValueError,sqlite3.Error):pass
 
-    def call(self,grant,name,args,receipt=None):
+    def call(self,grant,name,args,receipt=None,still_authorized=None):
+        security_id=str(uuid4())
+        def authorized():
+            return still_authorized is None or still_authorized()
+        def blocked(reason):
+            self.audit(grant,'security_blocked',request_id=security_id,reason=reason)
+            return result('ATOF security policy rejected this operation.',True)
+        if not authorized():return blocked('authorization_changed')
         if name=='atof_status' and not args:
             self.audit(grant,'status')
             return result('ATOF is ON' if self.engine.enabled() else 'ATOF is OFF; use normal authorized tools.')
-        if name!='atof_read_context':return result('Unsupported tool or arguments.',True)
+        if name!='atof_read_context':return blocked('tool_not_authorized')
         if not self.engine.enabled():
             self.audit(grant,'skipped',reason='disabled_or_unavailable')
             return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         try:
             data=ReadRequest.model_validate(args)
+            if contains_sensitive(data.task):return blocked('sensitive_task')
             paths=[normalize(p) for p in data.paths]
             if (not data.task.strip() or len(set(paths))!=len(paths) or not set(paths).issubset(grant.files)
                 or (data.kind!='source' and len(paths)!=1)
@@ -83,14 +94,18 @@ class Universal:
                 raise ValueError('Evidence not approved')
             files=[];total=0
             for p in paths:
+                if not authorized():return blocked('authorization_changed')
                 if not self.engine.enabled():raise PermissionError('Disabled')
                 content=read_approved(grant.root,p,grant.root_id)
+                if INDIRECT.search(content):return blocked('untrusted_instruction_pattern')
                 total+=len(content.encode('utf-8'))
                 if total>LIMIT:raise ValueError('Evidence limit')
                 files.append({'path':p,'content':content})
         except (OSError,ValueError,ValidationError,PermissionError,UnicodeError):
-            self.audit(grant,'skipped',reason='evidence_rejected')
+            self.audit(grant,'skipped',request_id=security_id,reason='evidence_rejected')
             return result('ATOF cannot read the requested evidence within the approved scope. Use authorized IDE tools if appropriate.',True)
+        if not authorized():return blocked('authorization_changed')
+        if not self.engine.enabled():return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         try:
             outcome=self.engine.optimize(data.task,data.kind,files)
         except Exception:
@@ -99,6 +114,9 @@ class Universal:
         if outcome is None or not self.engine.enabled():
             self.audit(grant,'skipped',reason='disabled_before_delivery')
             return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
+        if not authorized():return blocked('authorization_changed')
+        if not isinstance(outcome.get('text'),str) or contains_sensitive(outcome['text']) or INDIRECT.search(outcome['text']):
+            return blocked('unsafe_output')
         self.audit(grant,'candidate_returned' if outcome['accepted'] else 'original_returned',request_id=outcome['request_id'],before=outcome['before'],after=outcome['after'],features=outcome['features'],reason=outcome['reason'])
         if receipt is not None and outcome['accepted']:
             from .delivery_receipts import issue
@@ -108,7 +126,7 @@ class Universal:
         # no extra model-facing duplicate report/structuredContent.
         return result(outcome['text'])
 
-    def rpc(self,grant,msg,version,receipt=None):
+    def rpc(self,grant,msg,version,receipt=None,still_authorized=None):
         reqid=msg.get('id') if isinstance(msg,dict) else None
         def err(code,message):return {'jsonrpc':'2.0','id':reqid,'error':{'code':code,'message':message}}
         def ok(value):return {'jsonrpc':'2.0','id':reqid,'result':value}
@@ -130,7 +148,7 @@ class Universal:
             return ok({'tools':TOOLS})
         if method=='tools/call':
             if not isinstance(params.get('name'),str) or not isinstance(params.get('arguments',{}),dict):return err(-32602,'Invalid tool arguments')
-            return ok(self.call(grant,params['name'],params.get('arguments',{}),receipt))
+            return ok(self.call(grant,params['name'],params.get('arguments',{}),receipt,still_authorized))
         return err(-32601,'Method not found')
 
 
@@ -143,6 +161,7 @@ def local(request):
 
 def mount(app, registry=None, engine=None):
     registry=registry or Registry();server=Universal(registry,engine or ExistingEngine())
+    budget=RequestBudget()
     @app.api_route('/mcp',methods=['POST','GET','DELETE'])
     async def mcp(request:Request):
         local(request)
@@ -156,24 +175,37 @@ def mount(app, registry=None, engine=None):
         if not {'application/json','text/event-stream'}.issubset(accept):raise HTTPException(406,'Accept JSON and event-stream')
         version=request.headers.get('mcp-protocol-version','2025-03-26')
         if version not in VERSIONS:raise HTTPException(400,'Unsupported protocol revision')
-        raw=bytearray()
-        async for chunk in request.stream():
-            raw.extend(chunk)
-            if len(raw)>MAX_BODY:raise HTTPException(413,'Request too large')
-        try:msg=json.loads(raw)
-        except (ValueError,UnicodeError):return JSONResponse({'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Parse error'}},status_code=400)
-        if not isinstance(msg,dict):raise HTTPException(400,'Single JSON-RPC message required')
-        # No sessions or server-initiated SSE. Auth is checked on every request.
-        receipt={}
-        response=await run_in_threadpool(server.rpc,grant,msg,version,receipt)
-        if response is None:return Response(status_code=202)
-        headers={'Cache-Control':'no-store'}
-        # Local HTTP headers are stripped by the stdio bridge; never add a
-        # tracking token or duplicate report to model-facing MCP content.
-        if receipt:
-            headers['X-ATOF-Handoff-Request']=receipt['request_id']
-            headers['X-ATOF-Handoff-Challenge']=receipt['challenge']
-        return JSONResponse(response,headers=headers)
+        denial=budget.acquire(grant.client_id)
+        if denial:
+            server.audit(grant,'security_blocked',request_id=str(uuid4()),reason=denial)
+            raise HTTPException(429 if denial=='rate_limited' else 503,'ATOF request limit reached')
+        try:
+            async def read_body():
+                raw=bytearray()
+                async for chunk in request.stream():
+                    raw.extend(chunk)
+                    if len(raw)>MAX_BODY:raise HTTPException(413,'Request too large')
+                return raw
+            try:raw=await asyncio.wait_for(read_body(),timeout=10)
+            except asyncio.TimeoutError:raise HTTPException(408,'Request body timed out') from None
+            try:msg=json.loads(raw,object_pairs_hook=unique_json_pairs)
+            except (ValueError,UnicodeError,RecursionError):return JSONResponse({'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Parse error'}},status_code=400)
+            if not isinstance(msg,dict):raise HTTPException(400,'Single JSON-RPC message required')
+            header=request.headers.get('authorization')
+            def still_authorized():
+                try:return registry.authenticate(header)==grant
+                except (OSError,ValueError,sqlite3.Error):return False
+            receipt={}
+            response=await run_in_threadpool(server.rpc,grant,msg,version,receipt,still_authorized)
+            if not await run_in_threadpool(still_authorized):raise HTTPException(401,'ATOF client authorization changed')
+            if response is None:return Response(status_code=202)
+            headers={'Cache-Control':'no-store'}
+            if receipt:
+                headers['X-ATOF-Handoff-Request']=receipt['request_id']
+                headers['X-ATOF-Handoff-Challenge']=receipt['challenge']
+            return JSONResponse(response,headers=headers)
+        finally:
+            budget.release()
 
     from .delivery_receipts import HandoffReceipt
     @app.post('/v1/universal/handoff')
