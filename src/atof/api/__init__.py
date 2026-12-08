@@ -137,6 +137,48 @@ def _local_control_access(request: Request, *, write=False):
         raise HTTPException(403, "Explicit local control header required")
 
 
+@app.post('/v1/verification/quick')
+def quick_verification(request: Request):
+    _local_control_access(request, write=True)
+    from ..quick_verify import automated
+    import subprocess
+    try:
+        return automated()
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+        raise HTTPException(503, "Verification unavailable or already running") from None
+
+@app.get('/v1/verification/live-status')
+def quick_live_status(request: Request):
+    _local_control_access(request)
+    from ..quick_verify import live_status
+    return live_status()
+
+@app.post('/v1/verification/compare-journals')
+async def quick_compare_journals(request: Request):
+    _local_control_access(request, write=True)
+    from ..quick_verify import journal_comparison, MAX_JOURNAL_BYTES
+    from starlette.concurrency import run_in_threadpool
+    import json, asyncio
+    async def read():
+        raw = bytearray()
+        async for chunk in request.stream():
+            raw.extend(chunk)
+            if len(raw) > MAX_JOURNAL_BYTES * 4:
+                raise OverflowError()
+        return bytes(raw)
+    try:
+        payload = json.loads(await asyncio.wait_for(read(), timeout=15))
+        if (not isinstance(payload, dict) or set(payload) != {"off", "on", "matched", "quality"}
+                or payload["matched"] is not True or payload["quality"] is not True):
+            raise ValueError()
+        return await run_in_threadpool(journal_comparison, payload["off"], payload["on"], matched=True, quality=True)
+    except OverflowError:
+        raise HTTPException(413, "Journal upload exceeds limit") from None
+    except asyncio.TimeoutError:
+        raise HTTPException(408, "Journal upload timed out") from None
+    except (ValueError, TypeError, RecursionError):
+        raise HTTPException(422, "Use two distinct single-session Copilot JSONL journals with matching model and valid usage") from None
+
 @app.get('/v1/control')
 def get_control(request: Request):
     _local_control_access(request)

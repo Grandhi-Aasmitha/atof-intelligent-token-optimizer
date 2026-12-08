@@ -15,30 +15,35 @@ def digest(value):return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 def import_usage(paths,session_id,workspace=None):
     if not paths or not session_id:raise ValueError("Explicit journals and source session ID required")
+    def events():
+        for source in paths:
+            with Path(source).open(encoding="utf-8") as stream:
+                for line in stream:
+                    if line.strip():yield json.loads(line)
+    return summarize_usage(events(),session_id,workspace)
+
+
+def summarize_usage(events,session_id,workspace=None):
     calls={};unidentified=0
-    for source in paths:
-        with Path(source).open(encoding="utf-8") as stream:
-            for number,line in enumerate(stream,1):
-                if not line.strip():continue
-                event=json.loads(line)
-                if not isinstance(event,dict) or event.get("type")!="session.usage_record":continue
-                data=event.get("data")
-                usage=data.get("usage") if isinstance(data,dict) else None
-                account=usage.get("accounting") if isinstance(usage,dict) else None
-                if not isinstance(account,dict) or account.get("sourceSessionId")!=session_id:continue
-                identity=account.get("usageId") or usage.get("apiCallId")
-                if not isinstance(identity,str) or not identity:
-                    unidentified+=1;continue
-                counts={}
-                for key in _COUNTS:
-                    value=usage.get(key)
-                    if key.startswith("cache") and (value is None or usage.get("cacheDetailsReported") is not True):counts[key]=None
-                    elif type(value) is not int or not 0<=value<=50_000_000:raise ValueError("Invalid host token count: "+key)
-                    else:counts[key]=value
-                model=usage.get("model")
-                row={**counts,"model":model if isinstance(model,str) and len(model)<=128 else "unavailable"}
-                if identity in calls and calls[identity]!=row:raise ValueError("Conflicting duplicate host accounting ID")
-                calls[identity]=row
+    for event in events:
+        if not isinstance(event,dict) or event.get("type")!="session.usage_record":continue
+        data=event.get("data")
+        usage=data.get("usage") if isinstance(data,dict) else None
+        account=usage.get("accounting") if isinstance(usage,dict) else None
+        if not isinstance(account,dict) or account.get("sourceSessionId")!=session_id:continue
+        identity=account.get("usageId") or usage.get("apiCallId")
+        if not isinstance(identity,str) or not identity:
+            unidentified+=1;continue
+        counts={}
+        for key in _COUNTS:
+            value=usage.get(key)
+            if key.startswith("cache") and (value is None or usage.get("cacheDetailsReported") is not True):counts[key]=None
+            elif type(value) is not int or not 0<=value<=50_000_000:raise ValueError("Invalid host token count: "+key)
+            else:counts[key]=value
+        model=usage.get("model")
+        row={**counts,"model":model if isinstance(model,str) and len(model)<=128 else "unavailable"}
+        if identity in calls and calls[identity]!=row:raise ValueError("Conflicting duplicate host accounting ID")
+        calls[identity]=row
     if not calls:raise ValueError("No identified usage records for this source session")
     missing_cache=sum(any(r[k] is None for k in _COUNTS[2:]) for r in calls.values())
     ref=digest(session_id)

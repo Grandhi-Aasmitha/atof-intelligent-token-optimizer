@@ -25,6 +25,13 @@ jobs:
       - name: Print five-feature offline review results
         run: python -m atof.review_runtime
 
+      - name: Run Phase 13 quick verification
+        run: python -m atof.phase13_verify --output phase13-verification.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Phase13-Verification
+          path: phase13-verification.json
+          if-no-files-found: error
       - name: Generate Phase 11 acceptance reports
         run: python -m atof.phase11_acceptance --output-dir phase11-out
       - uses: actions/upload-artifact@v4

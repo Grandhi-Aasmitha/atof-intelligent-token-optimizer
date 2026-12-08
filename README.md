@@ -14,6 +14,10 @@ See [cloud candidate and verification guide](docs/UNIVERSAL_CLOUD_CANDIDATE.md).
 
 See [enterprise deployment and administration](docs/UNIVERSAL_PHASE_12_ENTERPRISE.md) for the opt-in separate HTTPS control plane, device policy and metadata-only reporting. The local runtime remains standalone by default. This is a single-tenant pilot, not enterprise production certification.
 
+## Phase 13 – Simple verification
+
+Start the standard launcher and click **Verify ATOF** in the dashboard. Or run `python -m atof.phase13_verify` (no paid calls). See [Phase 13 guide](docs/UNIVERSAL_PHASE_13_VERIFICATION.md).
+
 ## Quick start (Windows)
 
 ~~~powershell
