@@ -6,6 +6,7 @@ runtime. A port occupied by an unrelated process is never adopted or killed.
 """
 import argparse
 from contextlib import contextmanager
+from http.client import HTTPException
 from importlib.metadata import version
 import json
 import os
@@ -112,7 +113,7 @@ def probe(config):
         value=json.loads(raw)
         return (value.get("schema")==SCHEMA and value.get("id")==config["id"]
                 and value.get("port")==config["port"] and value.get("version")==version(PACKAGE))
-    except (OSError,ValueError,AttributeError):return False
+    except (OSError,ValueError,AttributeError,HTTPException):return False
 
 def register(directory,port=DEFAULT_PORT,*,allow_alternate=False):
     if type(port) is not int or not 1<=port<=65535:raise ValueError("Invalid port")

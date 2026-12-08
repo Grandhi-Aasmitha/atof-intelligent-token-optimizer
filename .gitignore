@@ -16,3 +16,5 @@ demo-results/
 
 # Generated local Copilot hook; machine-specific paths and consent.
 .github/hooks/atof-native-local.json
+.idea/
+phase11-out/

@@ -115,7 +115,7 @@ def stage(kind, root=ROOT):
         own = only(p for p in wheels if p.name.startswith("atof_intelligent_token_optimizer-"))
         with zipfile.ZipFile(own) as z:
             names = inspect_archive(z)
-            require({"atof/api/__init__.py","atof/api/api.py","atof/ui/dashboard.html","atof/ui/browser.js","atof/catalog/features.json","atof/runtime.py","atof/native_hook.py","atof/delivery_receipts.py","atof/intellij_guidance.py","atof/verify_features.py","atof/core/service.py"}.issubset(names), "Engine wheel missing runtime files")
+            require({"atof/api/__init__.py","atof/api/api.py","atof/ui/dashboard.html","atof/ui/browser.js","atof/catalog/features.json","atof/runtime.py","atof/native_hook.py","atof/delivery_receipts.py","atof/intellij_guidance.py","atof/verify_features.py","atof/phase11_acceptance.py","atof/core/service.py"}.issubset(names), "Engine wheel missing runtime files")
         require(len(wheels)>1, "Dependency wheels missing")
         target = output / "ATOF-Core-Windows.zip"
         zip_files(target, [(p, "wheelhouse/"+p.name) for p in wheels]+

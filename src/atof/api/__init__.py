@@ -274,6 +274,9 @@ def vscode_chat_optimize(payload: OptimizeRequest, request: Request):
         any((payload.context, payload.tool_output)) or
         payload.feature_override is not None or not payload.execute or payload.delivery_mode != "return_payload"):
         raise HTTPException(400, "Expected bounded authorized source files or one saved diagnostic artifact")
+    from ..universal_security import contains_sensitive
+    if any(contains_sensitive(value) for value in [payload.task, *artifacts, *(f.content for f in payload.files)]):
+        raise HTTPException(403, "Sensitive evidence or task rejected")
     return optimize(payload.model_copy(update={"agent":"copilot"}), transport="vscode_chat_tool", source_kind="agent_tool")
 
 

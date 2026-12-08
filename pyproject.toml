@@ -21,6 +21,7 @@ atof-benchmark = "atof.benchmark_cli:main"
 atof-universal = "atof.universal_cli:main"
 atof-universal-onboard = "atof.universal_onboard:main"
 atof-runtime = "atof.runtime:main"
+atof-phase11-acceptance = "atof.phase11_acceptance:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -162,7 +162,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $python -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $python -I -c "from atof.api import health; from importlib.resources import files; from atof.registry import FeatureRegistry; assert health()['status']=='ok'; assert len(FeatureRegistry().all())==48; assert files('atof').joinpath('ui/dashboard.html').is_file(); assert files('atof').joinpath('ui/browser.js').is_file(); print(health())"
+          & $python -I -c "from atof.api import health; from importlib.resources import files; from atof.registry import FeatureRegistry; from atof.phase11_acceptance import build_report; assert health()['status']=='ok'; assert len(FeatureRegistry().all())==48; assert build_report()['total_features']==48; assert files('atof').joinpath('ui/dashboard.html').is_file(); assert files('atof').joinpath('ui/browser.js').is_file(); print(health())"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package offline Python bundle
         run: python scripts/package_artifacts.py core

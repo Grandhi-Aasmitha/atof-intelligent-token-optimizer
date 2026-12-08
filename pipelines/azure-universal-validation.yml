@@ -31,3 +31,14 @@ steps:
     ${{ parameters.pythonCommand }} -m atof.review_runtime
   workingDirectory: ${{ parameters.sourceDirectory }}
   displayName: Five-feature controlled verification (no paid model requests)
+
+- script: |
+    ${{ parameters.pythonCommand }} -m atof.phase11_acceptance --output-dir "$(Agent.TempDirectory)/atof-phase11"
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Generate Phase 11 machine and human reports
+- task: PublishBuildArtifacts@1
+  condition: succeededOrFailed()
+  inputs:
+    PathtoPublish: '$(Agent.TempDirectory)/atof-phase11'
+    ArtifactName: 'atof-phase11-acceptance'
+    publishLocation: Container

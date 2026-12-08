@@ -104,6 +104,7 @@ class OwnedRuntime:
         active=bool(enabled and self.policy())
         if not active:self.cache.clear()
         prompt=prefix+"\n\nTask:\n"+task+"\n\nEvidence:\n"+evidence
+        sensitive=any(contains_sensitive(value) for value in (task,evidence,prefix,*required))
         cap=output_cap if active and output_cap is not None else baseline_cap
         body={"model":self.model,"input":prompt,"max_output_tokens":cap,"store":False}
         # On models supporting explicit prefix routing, use an opaque stable

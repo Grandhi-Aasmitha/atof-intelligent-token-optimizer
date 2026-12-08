@@ -75,3 +75,41 @@ def test_vscode_archive_structure(tmp_path):
                   "extension.vsixmanifest":"fixture","[Content_Types].xml":"fixture",
                   "extension/extension.js":"fixture","extension/client.js":"fixture","extension/owned.js":"fixture"})
     assert pack.stage("vscode",tmp_path).read_bytes()==path.read_bytes()
+
+
+def test_core_bundle_requires_phase11_acceptance_module(tmp_path):
+    import shutil
+
+    required = {
+        "atof/api/__init__.py", "atof/api/api.py", "atof/ui/dashboard.html",
+        "atof/ui/browser.js", "atof/catalog/features.json", "atof/runtime.py",
+        "atof/native_hook.py", "atof/delivery_receipts.py", "atof/intellij_guidance.py",
+        "atof/verify_features.py", "atof/core/service.py",
+    }
+    wheelhouse = tmp_path / "package-staging/wheelhouse"
+    wheelhouse.mkdir(parents=True)
+    archive(wheelhouse / "atof_intelligent_token_optimizer-0.17.0-py3-none-any.whl",
+            {**{name: "fixture" for name in required},
+             "atof/phase11_acceptance.py": "fixture"})
+    (wheelhouse / "dependency-1.0-py3-none-any.whl").write_text("fixture")
+    windows = tmp_path / "packaging/windows"
+    windows.mkdir(parents=True)
+    for name in ("install_atof.cmd", "run_atof.cmd", "stop_atof.cmd",
+                 "uninstall_atof.cmd", "README.txt"):
+        shutil.copy(ROOT / "packaging/windows" / name, windows / name)
+    result = pack.stage("core", tmp_path)
+    assert result.name == "ATOF-Core-Windows.zip"
+
+    broken = tmp_path / "broken"
+    bad_wheelhouse = broken / "package-staging/wheelhouse"
+    bad_wheelhouse.mkdir(parents=True)
+    archive(bad_wheelhouse / "atof_intelligent_token_optimizer-0.17.0-py3-none-any.whl",
+            {name: "fixture" for name in required})
+    (bad_wheelhouse / "dependency-1.0-py3-none-any.whl").write_text("fixture")
+    bad_windows = broken / "packaging/windows"
+    bad_windows.mkdir(parents=True)
+    for name in ("install_atof.cmd", "run_atof.cmd", "stop_atof.cmd",
+                 "uninstall_atof.cmd", "README.txt"):
+        shutil.copy(ROOT / "packaging/windows" / name, bad_windows / name)
+    with pytest.raises(ValueError, match="Engine wheel missing runtime files"):
+        pack.stage("core", broken)

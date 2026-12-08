@@ -1,4 +1,5 @@
 import socket
+from http.client import BadStatusLine
 import pytest
 from atof import runtime
 
@@ -44,3 +45,11 @@ def test_manifest_cannot_supply_executable(tmp_path):
     m=runtime.register(d,port)
     runtime.write(d,{**m,"python":"unknown.exe"})
     with pytest.raises(ValueError,match="Invalid runtime manifest"):runtime.read(d)
+
+
+def test_probe_treats_malformed_foreign_http_as_unmanaged(monkeypatch):
+    class Broken:
+        def open(self, *args, **kwargs):
+            raise BadStatusLine("malformed response")
+    monkeypatch.setattr(runtime, "opener", lambda: Broken())
+    assert runtime.probe({"port": 54321}) is False
