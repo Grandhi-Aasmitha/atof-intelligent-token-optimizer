@@ -139,6 +139,31 @@ async function optimizeSelection(){
     await vscode.window.showTextDocument(doc,{preview:true});
   } catch (_) { safeError('Local candidate unavailable. Original editor content was not changed.'); }
 }
+async function cloudSelection(ctx){
+  try{
+    trustedLocal();
+    const cloud=require('./cloud-client');
+    const editor=vscode.window.activeTextEditor;
+    if(!editor||editor.selection.isEmpty)return safeError('Select authorized evidence first.');
+    const context=editor.document.getText(editor.selection);
+    const configured=config().get('cloudUrl','');
+    const url=cloud.origin(configured||await vscode.window.showInputBox({prompt:'Approved ATOF cloud HTTPS origin'}));
+    let credential=await ctx.secrets.get('atof.cloud.'+url);
+    if(!credential){
+      credential=await vscode.window.showInputBox({prompt:'Private ATOF cloud pilot credential',password:true,ignoreFocusOut:true});
+      if(!/^[A-Za-z0-9_-]{43}$/.test(credential||''))return;
+      await ctx.secrets.store('atof.cloud.'+url,credential);
+    }
+    const task=await vscode.window.showInputBox({prompt:'Task for cloud candidate',value:'Analyze the selected evidence'});if(!task)return;
+    const kind=await vscode.window.showQuickPick(['context','error_output','test_output','diff','tool_output'],{placeHolder:'Evidence type'});if(!kind)return;
+    const ok=await vscode.window.showWarningMessage('Send the selected text and task to '+url+'? Only approved non-sensitive evidence. This does not submit to Copilot.',{modal:true},'Send authorized evidence');
+    if(ok!=='Send authorized evidence')return;
+    const r=await cloud.optimize(url,credential,{task,context,context_type:kind,ide:'vscode',authorized:true,optimization_enabled:true});
+    const doc=await vscode.workspace.openTextDocument({language:'plaintext',content:r.optimized_context||context});
+    await vscode.window.showTextDocument(doc,{preview:true});
+    vscode.window.showInformationMessage('ATOF cloud candidate: '+r.original_estimated_tokens+' → '+r.optimized_estimated_tokens+' estimated tokens; '+r.executed_features.join(', ')+'; not sent to AI.');
+  }catch(_){safeError('Cloud candidate unavailable. Check approved HTTPS origin and credential; original was not changed.');}
+}
 function activate(ctx) {
   const status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,90);
   status.command='atof.showUsage';status.text='$(shield) ATOF';status.show();
@@ -297,7 +322,7 @@ function activate(ctx) {
   const universalPoll=async()=>{if(universalPolling||!vscode.workspace.isTrusted||vscode.env.remoteName)return;const id=ctx.workspaceState.get(universal.KEY);if(!id)return;universalPolling=true;try{const s=await api('/v1/universal/status');const recent=s.activity.filter(a=>a.client_id===id&&a.request_id);if(lastUniversal===id)for(const a of recent.slice().reverse())if(!universalSeen.has(a.request_id)){output.appendLine('Universal '+a.event+': '+a.reason+' ('+a.request_id+')');if(a.event==='candidate_returned')notify(a.before_estimate,a.after_estimate,a.features||[])}lastUniversal=id;universalSeen=new Set(recent.map(a=>a.request_id))}catch(_){}finally{universalPolling=false}};
   const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
   const commands={'atof.startRuntime':async()=>{try{trustedLocal();if(!await managed.ensure({resume:true}))throw Error('Install the common runtime first');await controlStatus(status)}catch(_){safeError('Install or repair the managed runtime using the Windows bundle.')}},'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),
-    'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,
+    'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,'atof.cloudSelection':()=>cloudSelection(ctx),'atof.clearCloudCredential':async()=>{try{const url=require('./cloud-client').origin(config().get('cloudUrl','')||await vscode.window.showInputBox({prompt:'Cloud origin to forget'}));await ctx.secrets.delete('atof.cloud.'+url)}catch(_){safeError('Invalid cloud origin.')}},
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));
 }

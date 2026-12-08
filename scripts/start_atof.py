@@ -89,7 +89,7 @@ def main(argv=None):
             print('ATOF setup complete.', flush=True)
             return 0
         print(f'ATOF is starting. Open http://127.0.0.1:{args.port}/dashboard (Ctrl+C to stop). Local metadata analytics enabled. No live AI adapter verified by startup.', flush=True)
-        run(python, '-m', 'uvicorn', 'atof.api:app', '--host', '127.0.0.1', '--port', args.port, '--app-dir', ROOT / 'src', env=env)
+        run(python, '-m', 'uvicorn', 'atof.universal:combined_app', '--factory', '--host', '127.0.0.1', '--port', args.port, '--app-dir', ROOT / 'src', '--no-proxy-headers', env=env)
         return 0
     except KeyboardInterrupt:
         return 0

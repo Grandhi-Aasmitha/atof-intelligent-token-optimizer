@@ -63,7 +63,8 @@ def test_launcher_verifies_api_package_before_starting(monkeypatch):
     monkeypatch.setattr(launcher.subprocess, 'run', run)
     monkeypatch.setattr(launcher, 'require_free_port', lambda port: None)
     assert launcher.main(['--port', '8080']) == 0
-    assert commands[-1][1:5] == ['-m', 'uvicorn', 'atof.api:app', '--host']
+    assert commands[-1][1:6] == ['-m', 'uvicorn', 'atof.universal:combined_app', '--factory', '--host']
+    assert '--no-proxy-headers' in commands[-1]
 
 
 def test_request_analytics_rendering():

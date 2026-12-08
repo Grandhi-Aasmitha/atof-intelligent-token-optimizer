@@ -11,6 +11,9 @@
     <toolWindow id="ATOF" anchor="right" factoryClass="dev.atof.AtofToolWindowFactory"/>
   </extensions>
   <actions>
+    <action id="dev.atof.intellij.CloudSelection" class="dev.atof.CloudSelectionAction" text="ATOF: Optimize Selection (Cloud Candidate)" description="Send explicitly authorized selection to cloud candidate API">
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+    </action>
     <action id="dev.atof.intellij.OptimizeSelection" class="dev.atof.OptimizeSelectionAction"
             text="ATOF: Optimize Selection (Local Candidate)" description="Prepare selected text locally with consent">
       <add-to-group group-id="EditorPopupMenu" anchor="last"/>

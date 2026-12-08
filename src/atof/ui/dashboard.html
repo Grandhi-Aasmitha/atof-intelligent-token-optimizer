@@ -38,7 +38,7 @@ table{font-size:12px}th{color:var(--muted);font-weight:600;background:#fafbfc;wh
 <section id="report"><div class="section-head"><h2>ATOF — Optimization Report</h2><span class="pill-status">Latest selected request</span></div>
 <div class="report-meta"><p id="selected" class="muted">Waiting for an AI assistant request</p><p id="source-label" class="muted"></p><strong id="delivery-label" role="status"></strong></div>
 <div class="metrics"><div class="metric"><small>Original estimated tokens</small><strong id="before">—</strong><div class="track"><div id="beforebar" class="bar"></div></div></div><div class="metric"><small>Optimized estimated tokens</small><strong id="after">—</strong><div class="track"><div id="afterbar" class="bar after"></div></div></div><div class="metric"><small>Estimated tokens saved</small><strong id="removed">—</strong></div><div class="metric"><small>Reduction</small><strong id="percent">—</strong></div></div>
-<p class="muted">Estimated context reduction, not verified provider savings.</p><details><summary>Technical details</summary><p id="details" class="muted"></p></details>
+<p class="muted">Level 1: Estimated context reduction, not verified provider savings (Level 4). Adapter emission, model consumption and provider usage are separate evidence.</p><details><summary>Technical details</summary><p id="details" class="muted"></p></details>
 <p id="report-selection" class="muted" role="status"></p><p id="outcome" role="status" class="muted"></p><h3>Features utilized</h3><div id="applied">No features applied</div><details><summary>Feature evaluation and skip reasons</summary><div class="scroll"><table><thead><tr><th>Feature</th><th>State</th><th>Reason</th></tr></thead><tbody id="feature-diagnostics"></tbody></table></div></details>
 </section>
 <section id="monitoring"><h2>Live MCP activity (optional)</h2><p class="muted">Separate cross-workspace monitoring consent required. Generate a private credential with <code>python -m atof.universal_cli approve-monitoring --confirm</code>. This stream reports server activity, not model consumption.</p><label for="monitor-token">Monitoring credential</label><input id="monitor-token" type="password" autocomplete="off" maxlength="43"><button id="monitor-connect">Connect live activity</button> <button class="secondary" id="monitor-disconnect">Disconnect</button><p id="monitor-status" role="status">Disconnected; existing polling remains available.</p></section>
@@ -273,7 +273,7 @@ async function refreshUniversal(){
     row(body,[ide+' · '+a.client_id+(activeIds.has(a.client_id)?'':' (revoked)'),label,counts,[feature,a.reason].filter(Boolean).join(' · ')||'—']);
   }
   if(!activities.length)row(body,['No Copilot activity yet','—','—','—']);
- }catch(_){universalUnavailable('Universal service unavailable. Start ATOF with Start-ATOFUniversal.ps1 and the correct port.')}
+ }catch(_){universalUnavailable('Universal service unavailable. Restart the updated scripts/start_atof.py launcher on this port; check /v1/universal/status. Historical reports do not establish a live connection.')}
  finally{universalBusy=false}
 }
 $('universal-refresh').onclick=()=>{refreshUniversal();refresh();readControl()};

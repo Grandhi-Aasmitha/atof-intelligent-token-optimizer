@@ -66,6 +66,14 @@
       {
         "command": "atof.removeNative",
         "title": "ATOF: Remove Automatic Copilot Hooks"
+      },
+      {
+        "command": "atof.cloudSelection",
+        "title": "ATOF: Optimize Selection (Cloud Candidate)"
+      },
+      {
+        "command": "atof.clearCloudCredential",
+        "title": "ATOF: Forget Cloud Credential"
       }
     ],
     "configuration": {
@@ -82,6 +90,12 @@
           "default": 1600,
           "minimum": 64,
           "scope": "machine"
+        },
+        "atof.cloudUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Approved HTTPS cloud candidate service origin; separate from local MCP."
         }
       }
     },
@@ -160,7 +174,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check cloud-client.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },
