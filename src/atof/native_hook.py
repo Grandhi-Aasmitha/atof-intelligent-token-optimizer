@@ -34,7 +34,9 @@ def main():
     opener=build_opener(ProxyHandler({}),NoRedirect())
     if os.environ.get("ATOF_NATIVE_MANAGED")=="1":
         # Never transmit prompt/tool text to an unrelated listener on the port.
-        manifest=Path.home()/".atof"/"runtime"/"runtime.json"
+        root=(Path(os.environ["LOCALAPPDATA"])/"ATOF"/"runtime" if os.name=="nt" and os.environ.get("LOCALAPPDATA")
+              else Path.home()/".atof"/"runtime")
+        manifest=root/"runtime.json"
         if manifest.is_symlink() or manifest.stat().st_size>4096:return {}
         config=json.loads(manifest.read_text(encoding="utf-8"))
         if config.get("schema")!="atof-local-runtime/1" or config.get("autostart") is not True or url.hostname!="127.0.0.1" or url.port!=config.get("port"):return {}

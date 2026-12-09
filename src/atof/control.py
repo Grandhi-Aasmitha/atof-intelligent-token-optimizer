@@ -21,7 +21,8 @@ class ControlSettings(BaseModel):
 
 
 def control_path():
-    return Path(os.environ.get("ATOF_CONTROL_DB") or Path.home()/".atof"/"control-v1.sqlite3").expanduser()
+    from .app_paths import control_path as installed_control_path
+    return Path(os.environ.get("ATOF_CONTROL_DB") or installed_control_path()).expanduser()
 
 
 def _connect(path):

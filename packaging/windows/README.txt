@@ -1,6 +1,8 @@
-ATOF managed Windows runtime (approved Python 3.11 x64 required)
+ATOF managed Windows runtime
 
-1. Extract the inner ATOF-Core-Windows.zip and run install_atof.cmd once.
+1. Preferred: run ATOF-Windows-Setup.exe. It uses a bundled standalone runtime
+   and creates per-user directories under %LOCALAPPDATA%\ATOF.
+   Legacy: extract ATOF-Core-Windows.zip and run install_atof.cmd once.
    Stop any previous manually launched ATOF service before installation.
 2. Install the matching VSIX or IntelliJ ZIP. They discover the fixed per-user
    runtime and automatically start it on opening a trusted local project.

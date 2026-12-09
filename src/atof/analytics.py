@@ -8,7 +8,10 @@ from .reporting import applied_response
 def db_path():
     if os.getenv("ATOF_ANALYTICS_ENABLED","0") != "1":
         return None
-    return Path(os.getenv("ATOF_ANALYTICS_DB") or str(Path.home()/".atof"/"analytics-v1.sqlite3")).expanduser()
+    if os.getenv("ATOF_ANALYTICS_DB"):
+        return Path(os.environ["ATOF_ANALYTICS_DB"]).expanduser()
+    from .app_paths import analytics_path
+    return analytics_path()
 
 def connect(path):
     path.parent.mkdir(parents=True,exist_ok=True)

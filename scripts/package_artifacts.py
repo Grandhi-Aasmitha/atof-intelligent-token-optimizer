@@ -75,7 +75,7 @@ def zip_files(target, files):
 
 
 def stage(kind, root=ROOT):
-    output = root / "package-out" / kind
+    output = root / "package-out" / ("installer-staged" if kind == "installer" else kind)
     output.mkdir(parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Artifact staging must be empty")
     if kind == "intellij":
@@ -120,6 +120,12 @@ def stage(kind, root=ROOT):
         target = output / "ATOF-Core-Windows.zip"
         zip_files(target, [(p, "wheelhouse/"+p.name) for p in wheels]+
                   [(root/"packaging/windows"/n,n) for n in ("install_atof.cmd","run_atof.cmd","stop_atof.cmd","uninstall_atof.cmd","README.txt")])
+    elif kind == "installer":
+        source = root / "package-out/installer/ATOF-Windows-Setup.exe"
+        require(source.is_file() and source.stat().st_size > 1024, "Real Windows installer not found")
+        target = output / "ATOF-Windows-Setup.exe"
+        if source.resolve()!=target.resolve():
+            shutil.copyfile(source, target)
     else:
         raise ValueError("Unknown package")
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
@@ -135,5 +141,5 @@ def stage(kind, root=ROOT):
 
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind",choices=["intellij","vscode","eclipse","browser","core"])
+    parser.add_argument("kind",choices=["intellij","vscode","eclipse","browser","core","installer"])
     stage(parser.parse_args().kind)

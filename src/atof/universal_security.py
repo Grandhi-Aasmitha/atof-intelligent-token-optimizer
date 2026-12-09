@@ -131,7 +131,10 @@ class Grant:
 
 class Registry:
     def __init__(self, path=None):
-        self.path = Path(path or Path.home()/'.atof'/'universal'/'clients.sqlite3').expanduser()
+        if path is None:
+            from .app_paths import universal_registry_path
+            path = universal_registry_path()
+        self.path = Path(path).expanduser()
 
     def connect(self):
         self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)

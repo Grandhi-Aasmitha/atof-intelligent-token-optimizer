@@ -113,3 +113,13 @@ def test_core_bundle_requires_phase11_acceptance_module(tmp_path):
         shutil.copy(ROOT / "packaging/windows" / name, bad_windows / name)
     with pytest.raises(ValueError, match="Engine wheel missing runtime files"):
         pack.stage("core", broken)
+
+
+def test_installer_rejects_missing_or_fake_output(tmp_path):
+    with pytest.raises(ValueError, match="Real Windows installer not found"):
+        pack.stage("installer", tmp_path)
+    source = tmp_path / "package-out/installer/ATOF-Windows-Setup.exe"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"MZ" + b"\0" * 2048)
+    result = pack.stage("installer", tmp_path)
+    assert result.name == "ATOF-Windows-Setup.exe"

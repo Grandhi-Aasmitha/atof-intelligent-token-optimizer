@@ -28,9 +28,13 @@ PACKAGE = "atof-intelligent-token-optimizer"
 DEFAULT_PORT = 8080
 
 def root():
-    return Path.home()/".atof"/"runtime"
+    from .app_paths import runtime_root
+    return runtime_root()
 
 def interpreter(directory):
+    executable = directory/"ATOF-Runtime.exe"
+    if executable.is_file():
+        return executable
     return directory/"venv"/("Scripts/python.exe" if os.name=="nt" else "bin/python")
 
 def private(directory):
@@ -116,6 +120,8 @@ def probe(config):
     except (OSError,ValueError,AttributeError,HTTPException):return False
 
 def register(directory,port=DEFAULT_PORT,*,allow_alternate=False):
+    from .app_paths import migrate_legacy
+    migrate_legacy()
     if type(port) is not int or not 1<=port<=65535:raise ValueError("Invalid port")
     with lock(directory):
         old=read(directory)
@@ -144,7 +150,12 @@ def launch(directory,config):
     if os.name=="nt":
         kwargs["creationflags"]=subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.DETACHED_PROCESS
     else:kwargs["start_new_session"]=True
-    return subprocess.Popen([str(interpreter(directory)),"-I","-m","atof.runtime","serve"],**kwargs)
+    executable=interpreter(directory)
+    if executable.name.lower()=="atof-runtime.exe":
+        command=[str(executable),"serve"]
+    else:
+        command=[str(executable),"-I","-m","atof.runtime","serve"]
+    return subprocess.Popen(command,**kwargs)
 
 def ensure(directory,*,resume=False):
     with lock(directory):
@@ -216,7 +227,8 @@ def main(argv=None):
     a=p.parse_args(argv);directory=root()
     try:
         # Do not register or launch from an untrusted workspace interpreter.
-        if Path(sys.executable).absolute()!=interpreter(directory).absolute():
+        if (not os.environ.get("ATOF_PACKAGED_RUNTIME")
+                and Path(sys.executable).absolute()!=interpreter(directory).absolute()):
             raise ValueError("Use the installed managed runtime interpreter")
         private(directory)
         if a.command=="register":
