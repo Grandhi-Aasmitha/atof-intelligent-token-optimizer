@@ -44,9 +44,8 @@ final class ManagedRuntime {
         command.add(m.python().toString());
         if(!m.packaged()){command.add("-I");command.add("-m");command.add("atof.runtime");}
         command.add(resume?"start":"ensure");
-        var builder=new ProcessBuilder(command).directory(new File(System.getProperty("user.home")));
-        if(m.packaged())builder.environment().put("ATOF_PACKAGED_RUNTIME","1");
-        Process p=builder.redirectErrorStream(true).start();
+        Process p=new ProcessBuilder(command).directory(new File(System.getProperty("user.home")))
+                .redirectErrorStream(true).start();
         try{
             if(!p.waitFor(50,TimeUnit.SECONDS))throw new IllegalStateException("Runtime startup timed out");
             byte[] bytes=p.getInputStream().readNBytes(16385);

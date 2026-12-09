@@ -10,7 +10,12 @@ on:
       - 'packaging/**'
       - 'scripts/package_artifacts.py'
       - 'scripts/smoke_managed_windows.py'
+      - 'scripts/build_windows_runtime.py'
+      - 'scripts/phase16_windows_acceptance.py'
+      - 'scripts/create_phase16_release.py'
+      - 'tests/**'
       - '.github/workflows/package-atof.yml'
+      - '.github/workflows/intellij-263.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,12 +54,51 @@ jobs:
             if [ "$attempt" = 3 ] || ! grep -Eq 'HTTP Status: 429|status code 429|status 429' "$RUNNER_TEMP/atof-maven.log"; then exit 1; fi
             sleep $((attempt * 30))
           done
+      - name: Verify IntelliJ 252 target
+        run: python scripts/verify_intellij_target.py 252 65
       - name: Validate plugin ZIP and stage artifact
         run: python scripts/package_artifacts.py intellij
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-IntelliJ
           path: package-out/intellij/
+          if-no-files-found: error
+          retention-days: 30
+
+  intellij-263:
+    name: IntelliJ 263 ZIP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: ide/intellij/pom.xml
+      - name: Download exact IntelliJ 2026.3 SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/atof-idea263"
+          curl --fail --location --retry 3 --retry-delay 10 https://download.jetbrains.com/idea/idea-2026.3.tar.gz -o "$RUNNER_TEMP/idea263.tar.gz"
+          tar -xzf "$RUNNER_TEMP/idea263.tar.gz" -C "$RUNNER_TEMP/atof-idea263" --strip-components=1
+          grep -Eq '^(IU-)?263\.7307\.200[[:space:]]*$' "$RUNNER_TEMP/atof-idea263/build.txt"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile and test against IntelliJ 263
+        working-directory: ide/intellij
+        run: mvn --batch-mode --no-transfer-progress -Pidea263 -Didea.home="$RUNNER_TEMP/atof-idea263" clean verify
+      - name: Verify IntelliJ 263 target and stage package
+        run: |
+          python scripts/verify_intellij_target.py 263 69
+          python scripts/package_artifacts.py intellij-263
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-IntelliJ-263
+          path: package-out/intellij-263/
           if-no-files-found: error
           retention-days: 30
 
@@ -153,7 +197,10 @@ jobs:
       - name: Install pinned build tools
         run: |
           python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"
+          python -m pip install --disable-pip-version-check -e ".[dev]"
           choco install innosetup --yes --no-progress
+      - name: Run complete Python regression suite
+        run: python -m pytest -q
       - name: Build standalone runtime
         shell: pwsh
         run: python scripts/build_windows_runtime.py --output packaging/windows/runtime
@@ -173,25 +220,42 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate and stage installer
         run: python scripts/package_artifacts.py installer
-      - name: Test installer and runtime lifecycle
+      - name: Test real installer and lifecycle acceptance
         shell: pwsh
         run: |
-          $setup = Resolve-Path package-out/installer/ATOF-Windows-Setup.exe
-          $installDir = Join-Path $env:LOCALAPPDATA "ATOF"
-          & $setup "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$installDir"
+          python scripts/phase16_windows_acceptance.py --installer package-out/installer/ATOF-Windows-Setup.exe --report package-out/phase16-acceptance.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $runtime = Join-Path $installDir "runtime\ATOF-Runtime.exe"
-          & $runtime status
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $runtime stop
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $runtime start
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Invoke-RestMethod "http://127.0.0.1:8080/health" -TimeoutSec 10
-          Invoke-RestMethod "http://127.0.0.1:8080/dashboard" -TimeoutSec 10 | Out-Null
-      - name: Generate release metadata
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Windows-Installer
+          path: |
+            package-out/installer/ATOF-Windows-Setup.exe
+            package-out/phase16-acceptance.json
+          if-no-files-found: error
+          retention-days: 30
+
+  team-edition:
+    name: Assemble verified SharePoint release bundle
+    runs-on: ubuntu-24.04
+    needs: [intellij, intellij-263, vscode, windows-installer]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          path: package-input
+      - name: Assemble and verify all release packages
+        run: |
+          python scripts/create_phase16_release.py `
+            --source package-input `
+            --acceptance package-input/ATOF-Windows-Installer/phase16-acceptance.json `
+            --version "0.17.0"
         shell: pwsh
-        run: python scripts/create_phase16_release.py --source package-out --version "0.17.0"
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Team-Edition

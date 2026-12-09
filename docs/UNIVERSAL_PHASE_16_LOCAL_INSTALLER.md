@@ -4,31 +4,35 @@
 
 Implemented:
 - per-user `%LOCALAPPDATA%\ATOF` storage paths for control, analytics and runtime state;
-- safe copy-once migration of compatible legacy `%USERPROFILE%\.atof` SQLite state;
+- safe migration of compatible legacy `%USERPROFILE%\.atof` runtime manifest and SQLite state;
 - standalone Windows runtime entry and PyInstaller build specification;
-- Inno Setup per-user installer definition;
+- Inno Setup per-user installer with stop-before-upgrade, executable backup/rollback and explicit uninstall data choice;
 - shared runtime discovery updates for VS Code and IntelliJ;
-- GitHub Actions build, lifecycle-test and release-bundle stages;
-- actual-artifact release metadata and SHA256 generation.
+- GitHub Actions build, installed-runtime acceptance and cross-job artifact aggregation;
+- version manifest, checksums, build metadata and a consolidated 14-criterion acceptance report.
 
-Not yet proven until the Windows workflow executes:
-- clean-machine installation without system Python;
-- Inno Setup EXE creation;
-- packaged runtime API/dashboard startup;
-- upgrade and uninstall behavior;
-- IDE launch against the standalone executable.
+The commit-level CI result is authoritative for installed-runtime acceptance. The
+Windows job must pass the real installer lifecycle checks before the release
+aggregation job can publish `ATOF-Team-Edition`. Missing IDE packages or any
+required installed-runtime failure blocks the bundle.
 
 ## Local verification on 2026-12-09
 
-- Full Python regression suite: 288 passed, 1 skipped.
+- Baseline Python regression suite before this follow-up: 288 passed, 1 skipped.
 - VS Code extension tests: 16 passed.
-- PyInstaller 6.11.1 built `packaging/windows/runtime/ATOF-Runtime.exe`
-  successfully on Windows.
+- PyInstaller 6.11.1 built `ATOF-Runtime.exe` successfully, including
+  FastAPI/Starlette/Uvicorn modules and package metadata.
 - Execution of the generated EXE was denied by the current Windows execution
   policy/environment (`Access is denied`). It was removed rather than committed
   or described as a successful runtime artifact.
 - Inno Setup `ISCC.exe` was unavailable locally.
-- Maven was unavailable locally, so the IntelliJ build was not executed.
+- Maven was unavailable locally, so IntelliJ compilation and installer acceptance
+  require the GitHub Actions runners.
+
+The follow-up commit adds regression tests for the WindowsPath failure, legacy
+managed-root discovery, frozen Phase 13 verification, duplicate artifact
+handling and release manifests. Its test results and subsequent workflow run
+must be read from the commit/CI, not inferred from these baseline results.
 
 This document does not claim live AI-agent interception or provider savings.
 
@@ -41,8 +45,11 @@ implementation. It avoids a system Python, virtual environment or package
 download during normal installation.
 
 The bundled executable is `ATOF-Runtime.exe`. Legacy source and wheel installs
-remain compatible. The manifest continues to store only the runtime schema,
-installation ID, loopback port and auto-start policy.
+remain compatible. Legacy runtime manifest migration preserves installation ID
+and selected port. The manifest continues to store only the runtime schema,
+installation ID, loopback port and auto-start policy. Runtime CLI invocations
+are accepted only from the executable/interpreter under the managed root; no
+environment-variable override bypasses this check.
 
 ## Installation
 
@@ -78,20 +85,25 @@ clean Windows machine.
 ## CI
 
 The `package-atof.yml` workflow:
-- builds and verifies the standalone runtime;
-- builds `ATOF-Windows-Setup.exe`;
-- stages only real installer output;
-- tests start/stop and loopback dashboard/API availability;
-- generates SHA256, build metadata and a release bundle.
+- runs the Python regression suite and builds the standalone runtime;
+- builds `ATOF-Windows-Setup.exe` and exercises actual install, upgrade,
+  failed-upgrade rollback, runtime APIs, Phase 13 and uninstall on Windows;
+- builds VS Code and IntelliJ 252/263 packages in independent jobs;
+- downloads those job artifacts into one release job, validates package shape,
+  and emits the complete SharePoint bundle with SHA256 and version metadata.
+
+`Verification-Report.json` records PASS/FAIL/BLOCKED/NOT_TESTED evidence for
+each acceptance criterion. Live AI-agent delivery and provider usage are
+explicitly NOT_TESTED; they are not represented as optimization savings.
 
 Signing status is `unsigned` unless approved organizational signing is
 configured externally. An unsigned artifact must not be described as
 enterprise-approved.
 
-## Remaining blockers
+## Acceptance limitations
 
-- Execute the Windows GitHub Actions runner to produce and test a real installer.
-- Run clean-machine installation and upgrade/uninstall acceptance.
-- Verify VS Code and IntelliJ against the standalone executable.
-- Execute live host integration only with explicit workspace and agent consent.
-- Provider usage/cost remains unverified unless supported host receipts exist.
+- The local machine denied execution of generated standalone binaries and lacks
+  Inno Setup and Maven; only the Windows and IDE CI runners can close those
+  acceptance gates.
+- A GitHub Actions package build is not live Copilot/IntelliJ agent validation.
+- Provider usage/cost remains unverified absent supported host receipts.

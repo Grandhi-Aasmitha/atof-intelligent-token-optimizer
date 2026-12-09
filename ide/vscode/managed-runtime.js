@@ -28,7 +28,7 @@ async function ensure({resume=false}={}){
   if(pending)return pending;
   pending=(async()=>{
     const args=m.packaged?[resume?'start':'ensure']:['-I','-m','atof.runtime',resume?'start':'ensure'];
-    const r=await run(m.python,args,{cwd:os.homedir(),windowsHide:true,timeout:50000,maxBuffer:16384,env:{...process.env,...(m.packaged?{ATOF_PACKAGED_RUNTIME:'1'}:{})}});
+    const r=await run(m.python,args,{cwd:os.homedir(),windowsHide:true,timeout:50000,maxBuffer:16384});
     const out=JSON.parse(r.stdout);
     if(!out.running||out.config.id!==m.id||out.config.port!==m.port)throw Error('Managed runtime not verified');
     last={id:m.id,at:Date.now()};return discover();

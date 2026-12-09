@@ -227,8 +227,7 @@ def main(argv=None):
     a=p.parse_args(argv);directory=root()
     try:
         # Do not register or launch from an untrusted workspace interpreter.
-        if (not os.environ.get("ATOF_PACKAGED_RUNTIME")
-                and Path(sys.executable).absolute()!=interpreter(directory).absolute()):
+        if Path(sys.executable).absolute()!=interpreter(directory).absolute():
             raise ValueError("Use the installed managed runtime interpreter")
         private(directory)
         if a.command=="register":

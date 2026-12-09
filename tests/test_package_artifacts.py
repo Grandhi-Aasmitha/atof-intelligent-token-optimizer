@@ -55,7 +55,9 @@ def test_intellij_rejects_source_zip_and_accepts_expected_archive_shape(tmp_path
         # This tests archive structure only, not Java compilation.
         z.writestr("dev/atof/AtofToolWindowFactory.class",b"fixture")
     archive(path,{"atof/lib/plugin.jar":jar.getvalue()})
-    assert pack.stage("intellij",tmp_path).read_bytes()==path.read_bytes()
+    staged=pack.stage("intellij",tmp_path)
+    assert staged.name=="ATOF-IntelliJ-252.zip"
+    assert staged.read_bytes()==path.read_bytes()
 
 
 def test_reject_unsafe_paths(tmp_path):
@@ -121,5 +123,11 @@ def test_installer_rejects_missing_or_fake_output(tmp_path):
     source = tmp_path / "package-out/installer/ATOF-Windows-Setup.exe"
     source.parent.mkdir(parents=True, exist_ok=True)
     source.write_bytes(b"MZ" + b"\0" * 2048)
+    with pytest.raises(ValueError, match="Invalid Windows executable header offset"):
+        pack.stage("installer", tmp_path)
+    image = bytearray(b"MZ" + b"\0" * 2046)
+    image[0x3C:0x40] = (0x80).to_bytes(4, "little")
+    image[0x80:0x86] = b"PE\0\0\x4c\x01"
+    source.write_bytes(image)
     result = pack.stage("installer", tmp_path)
     assert result.name == "ATOF-Windows-Setup.exe"

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import struct
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -65,6 +66,20 @@ def verify_vscode(path):
                 "Wrong VSIX extension identity")
 
 
+def verify_windows_installer(path):
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        require(len(header) == 64 and header[:2] == b"MZ", "Installer is not a Windows executable")
+        offset = struct.unpack_from("<I", header, 0x3C)[0]
+        require(64 <= offset <= 16 * 1024 * 1024, "Invalid Windows executable header offset")
+        stream.seek(offset)
+        signature = stream.read(6)
+    require(len(signature) == 6 and signature[:4] == b"PE\0\0",
+            "Installer is not a valid PE image")
+    machine = struct.unpack_from("<H", signature, 4)[0]
+    require(machine in (0x014C, 0x8664), "Installer PE architecture is unsupported")
+
+
 def zip_files(target, files):
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for source, name in sorted(files, key=lambda x: x[1]):
@@ -78,10 +93,11 @@ def stage(kind, root=ROOT):
     output = root / "package-out" / ("installer-staged" if kind == "installer" else kind)
     output.mkdir(parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Artifact staging must be empty")
-    if kind == "intellij":
+    if kind in ("intellij", "intellij-263"):
         source = only((root / "ide/intellij/target").glob("*-plugin.zip"))
         verify_intellij(source)
-        target = output / "ATOF-IntelliJ.zip"
+        branch = "263" if kind == "intellij-263" else "252"
+        target = output / f"ATOF-IntelliJ-{branch}.zip"
         shutil.copyfile(source, target)
     elif kind == "vscode":
         source = root / "ide/vscode/ATOF-VSCode.vsix"
@@ -123,6 +139,7 @@ def stage(kind, root=ROOT):
     elif kind == "installer":
         source = root / "package-out/installer/ATOF-Windows-Setup.exe"
         require(source.is_file() and source.stat().st_size > 1024, "Real Windows installer not found")
+        verify_windows_installer(source)
         target = output / "ATOF-Windows-Setup.exe"
         if source.resolve()!=target.resolve():
             shutil.copyfile(source, target)
@@ -141,5 +158,5 @@ def stage(kind, root=ROOT):
 
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind",choices=["intellij","vscode","eclipse","browser","core","installer"])
+    parser.add_argument("kind",choices=["intellij","intellij-263","vscode","eclipse","browser","core","installer"])
     stage(parser.parse_args().kind)

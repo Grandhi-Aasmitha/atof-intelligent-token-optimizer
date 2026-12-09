@@ -1,6 +1,7 @@
-"""Create a SharePoint-ready bundle from artifacts that actually exist."""
+"""Assemble and verify actual per-job outputs into a SharePoint release bundle."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -10,13 +11,31 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PACKAGER_SPEC = importlib.util.spec_from_file_location(
+    "atof_package_artifacts", ROOT / "scripts" / "package_artifacts.py"
+)
+PACKAGER = importlib.util.module_from_spec(PACKAGER_SPEC)
+PACKAGER_SPEC.loader.exec_module(PACKAGER)
+
+PACKAGE_FILES = (
+    "ATOF-Windows-Setup.exe",
+    "ATOF-VSCode.vsix",
+    "ATOF-IntelliJ-252.zip",
+    "ATOF-IntelliJ-263.zip",
+)
 
 
 def sha256(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def commit_sha():
+    if os.environ.get("GITHUB_SHA"):
+        return os.environ["GITHUB_SHA"]
     try:
         return subprocess.run(
             ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
@@ -26,79 +45,143 @@ def commit_sha():
         return "local-unverified"
 
 
+def actual_artifact(source, name):
+    candidates = sorted(path for path in source.rglob(name) if path.is_file())
+    if not candidates:
+        raise RuntimeError(f"Required built artifact missing: {name}")
+    by_digest = {}
+    for candidate in candidates:
+        by_digest.setdefault(sha256(candidate), []).append(candidate)
+    if len(by_digest) != 1:
+        raise RuntimeError(f"Conflicting release artifacts: {name}")
+    identical = next(iter(by_digest.values()))
+    return identical[0], len(identical)
+
+
+def validate_artifact(path):
+    if path.name == "ATOF-Windows-Setup.exe":
+        if path.stat().st_size <= 1024:
+            raise RuntimeError("Installer is missing or not a Windows PE executable")
+        PACKAGER.verify_windows_installer(path)
+    elif path.name == "ATOF-VSCode.vsix":
+        PACKAGER.verify_vscode(path)
+    elif path.name.startswith("ATOF-IntelliJ-"):
+        PACKAGER.verify_intellij(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=ROOT / "package-out")
+    parser.add_argument("--source", type=Path, required=True,
+                        help="Directory containing artifacts downloaded from all build jobs")
     parser.add_argument("--output", type=Path, default=ROOT / "package-out/ATOF-Team-Edition")
-    parser.add_argument("--version", default="0.17.0")
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--acceptance", type=Path, required=True,
+                        help="Windows installed-runtime acceptance report")
     args = parser.parse_args()
-    source, output = args.source.resolve(), args.output.resolve()
+    source, output, acceptance_path = (
+        args.source.resolve(), args.output.resolve(), args.acceptance.resolve()
+    )
     if output.exists():
         raise RuntimeError("Release staging directory must not already exist")
+    if not source.is_dir() or not acceptance_path.is_file():
+        raise RuntimeError("Artifact download or acceptance report is missing")
+
     output.mkdir(parents=True)
-    filenames = []
-    for name in (
-        "ATOF-Windows-Setup.exe",
-        "ATOF-VSCode.vsix",
-        "ATOF-IntelliJ-252.zip",
-        "ATOF-IntelliJ-263.zip",
-    ):
-        priorities = (
-            output / name,
-            source / "ATOF-Team-Edition" / name,
-            source / "installer-staged" / name,
-            source / "installer" / name,
-            source / "vscode" / name,
-            source / "intellij" / name,
-        )
-        candidates = [p for p in priorities if p.is_file()]
-        if not candidates:
-            candidates = list(source.rglob(name))
-        if candidates:
-            if len(candidates) != 1:
-                raise RuntimeError(f"Ambiguous release artifact: {name}")
-            shutil.copy2(candidates[0], output / name)
-            filenames.append(name)
+    packages, duplicates = {}, {}
+    for name in PACKAGE_FILES:
+        source_file, identical_copies = actual_artifact(source, name)
+        validate_artifact(source_file)
+        destination = output / name
+        shutil.copy2(source_file, destination)
+        packages[name] = sha256(destination)
+        duplicates[name] = identical_copies
+
+    acceptance = json.loads(acceptance_path.read_text(encoding="utf-8"))
+    if (acceptance.get("schema") != "atof-phase16-acceptance/1"
+            or acceptance.get("overall_status") != "PASS"):
+        raise RuntimeError("Invalid Windows acceptance report")
+    checks = {item["id"]: item for item in acceptance.get("criteria", [])}
+    checks["release_artifact_collection"] = {
+        "id": "release_artifact_collection",
+        "title": "Collect installer, VSIX, IntelliJ 252 and IntelliJ 263 outputs",
+        "status": "PASS",
+        "evidence": {
+            "packages": list(packages),
+            "identical_duplicate_copies_collapsed": duplicates,
+            "sha256": packages,
+        },
+    }
+    if any(checks.get(name, {}).get("status") != "PASS" for name in (
+        "clean_install_no_system_python",
+        "alternate_port_discovery",
+        "runtime_health_dashboard_mcp",
+        "private_user_install_manifest",
+        "duplicate_start_prevention",
+        "on_off_persistence",
+        "phase13_verification",
+        "upgrade_preserves_state",
+        "failed_upgrade_rollback",
+        "uninstall_retains_user_data",
+    )):
+        raise RuntimeError("Required installed-runtime acceptance criteria did not pass")
+
     (output / "Quick-Start.md").write_text(
-        "# ATOF Team Edition\n\nRun ATOF-Windows-Setup.exe once. "
-        "Install the VS Code or IntelliJ package. Open the dashboard at "
-        "http://127.0.0.1:8080/dashboard. No system Python or daily terminal "
-        "commands are required.\n",
+        "# ATOF Team Edition\n\nRun `ATOF-Windows-Setup.exe` once, then install "
+        "the VS Code VSIX or the IntelliJ plugin matching your IDE build. "
+        "Open the local dashboard at http://127.0.0.1:8080/dashboard.\n",
         encoding="utf-8",
     )
     (output / "Release-Notes.md").write_text(
-        f"# ATOF Team Edition {args.version}\n\n"
-        "Includes the managed loopback-only ATOF runtime. "
-        "Signing status is recorded in BUILD-INFO.json.\n",
+        f"# ATOF Team Edition {args.version}\n\nIncludes the self-contained "
+        "loopback-only runtime. Package signing status is in BUILD-INFO.json.\n",
         encoding="utf-8",
     )
-    checksums = [(sha256(output / name), name) for name in filenames]
     (output / "SHA256SUMS.txt").write_text(
-        "".join(f"{digest}  {name}\n" for digest, name in checksums),
+        "".join(f"{digest}  {name}\n" for name, digest in packages.items()),
         encoding="utf-8",
     )
-    signing = os.environ.get("ATOF_SIGNING_STATUS", "unsigned")
-    commit = os.environ.get("GITHUB_SHA") or commit_sha()
-    manifest = {
+    version_manifest = {
         "release_version": args.version,
         "build_date": datetime.now(timezone.utc).isoformat(),
-        "git_commit_sha": commit,
+        "git_commit_sha": commit_sha(),
         "supported_operating_systems": ["Windows x64"],
         "supported_ide_versions": ["VS Code 1.95+", "IntelliJ 252.*", "IntelliJ 263.*"],
-        "package_filenames": filenames,
-        "package_checksums": {name: sha256(output / name) for name in filenames},
-        "signing_status": signing,
-        "minimum_compatible_runtime_version": "0.17.0",
+        "package_filenames": list(packages),
+        "package_checksums": packages,
+        "signing_status": os.environ.get("ATOF_SIGNING_STATUS", "unsigned"),
+        "minimum_compatible_runtime_version": args.version,
     }
-    (output / "BUILD-INFO.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    verification = {
-        "status": "pending",
-        "installed_runtime_verified": False,
-        "live_ai_agent_verified": False,
-        "provider_savings_verified": False,
-        "note": "Source and automation success do not prove clean-machine installation or provider savings.",
+    (output / "version.json").write_text(
+        json.dumps(version_manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    build_info = {
+        "release_version": args.version,
+        "git_commit_sha": version_manifest["git_commit_sha"],
+        "workflow_run": os.environ.get("GITHUB_RUN_ID"),
+        "signing_status": version_manifest["signing_status"],
+        "package_checksums": packages,
+        "runtime_acceptance": acceptance.get("overall_status"),
     }
-    (output / "Verification-Report.json").write_text(json.dumps(verification, indent=2) + "\n", encoding="utf-8")
+    (output / "BUILD-INFO.json").write_text(
+        json.dumps(build_info, indent=2) + "\n", encoding="utf-8"
+    )
+    consolidated = {
+        "schema": "atof-phase16-acceptance/1",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "overall_status": "PASS",
+        "criteria": list(checks.values()),
+        "live_ai_agent_verification": {
+            "status": "NOT_TESTED",
+            "evidence": "No live agent session was authorized or required by CI.",
+        },
+        "provider_savings_verification": {
+            "status": "NOT_TESTED",
+            "evidence": "No paid provider calls or provider usage receipts are used in CI.",
+        },
+    }
+    (output / "Verification-Report.json").write_text(
+        json.dumps(consolidated, indent=2) + "\n", encoding="utf-8"
+    )
     print(output)
 
 

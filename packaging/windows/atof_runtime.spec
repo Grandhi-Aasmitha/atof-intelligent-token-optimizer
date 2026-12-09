@@ -1,17 +1,23 @@
 # -*- mode: python -*-
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
-hiddenimports = collect_submodules("atof")
+hiddenimports = []
+datas = [
+    ("..\\..\\src\\atof\\catalog\\features.json", "atof\\catalog"),
+    ("..\\..\\src\\atof\\ui\\dashboard.html", "atof\\ui"),
+    ("..\\..\\src\\atof\\ui\\browser.js", "atof\\ui"),
+]
+binaries = []
+for package in ("atof", "fastapi", "starlette", "uvicorn", "pydantic"):
+    hiddenimports.extend(collect_submodules(package))
+for distribution in ("atof-intelligent-token-optimizer", "fastapi", "uvicorn"):
+    datas.extend(copy_metadata(distribution))
 
 a = Analysis(
     ["atof_runtime_entry.py"],
     pathex=[],
-    binaries=[],
-    datas=[
-        ("..\\..\\src\\atof\\catalog\\features.json", "atof\\catalog"),
-        ("..\\..\\src\\atof\\ui\\dashboard.html", "atof\\ui"),
-        ("..\\..\\src\\atof\\ui\\browser.js", "atof\\ui"),
-    ],
+    binaries=binaries,
+    datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
