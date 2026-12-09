@@ -25,6 +25,18 @@ def test_frozen_runtime_falls_back_to_embedded_version(monkeypatch):
     monkeypatch.setattr(runtime.sys, "frozen", True, raising=False)
     assert runtime.package_version() == "0.17.0"
 
+def test_frozen_package_data_uses_installed_sidecar(tmp_path, monkeypatch):
+    from atof import package_data
+
+    monkeypatch.setattr(package_data.sys, "frozen", True, raising=False)
+    executable = tmp_path / "runtime" / "ATOF-Runtime.exe"
+    monkeypatch.setattr(package_data.sys, "executable", str(executable))
+    resource = executable.parent / "atof" / "catalog" / "features.json"
+    resource.parent.mkdir(parents=True)
+    resource.write_text('{"installed": true}', encoding="utf-8")
+
+    assert package_data.read_text("catalog/features.json") == '{"installed": true}'
+
 def test_register_conflict_and_stable_port(tmp_path):
     directory=tmp_path/"runtime"
     with socket.socket() as occupied:
@@ -41,6 +53,18 @@ def test_register_conflict_and_stable_port(tmp_path):
     with pytest.raises(ValueError,match="suspended"):runtime.ensure(directory)
     runtime.stop(directory,unregister=True)
     assert runtime.read(directory) is None
+
+def test_upgrade_preflight_rejects_an_occupied_registered_port(tmp_path):
+    directory = tmp_path / "runtime"
+    directory.mkdir()
+    with socket.socket() as occupied:
+        occupied.bind(("127.0.0.1", 0))
+        port = occupied.getsockname()[1]
+        runtime.write(directory, {
+            "schema": runtime.SCHEMA, "id": "a" * 32, "port": port, "autostart": False,
+        })
+        with pytest.raises(ValueError, match="Managed port occupied"):
+            runtime.validate_registration(directory)
 
 def test_ensure_reuses_matching_service(tmp_path,monkeypatch):
     d=tmp_path/"runtime"

@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 from ..control import ControlSettings, snapshot, save_settings
 from ..models import OptimizeRequest, OptimizeResponse
 from ..registry import FeatureRegistry
+from ..package_data import read_text
 from ..service import optimize
 from ..reporting import applied_response
 
@@ -52,12 +53,11 @@ def agent_capabilities():
 
 # Local unauthenticated developer dashboard: bind server to loopback only.
 from fastapi.responses import HTMLResponse
-from importlib.resources import files as package_files
 from ..analytics import history as analytics_history, summary as analytics_summary
 
 @app.get('/dashboard',response_class=HTMLResponse,include_in_schema=False)
 def dashboard():
-    return HTMLResponse(package_files('atof').joinpath('ui/dashboard.html').read_text(encoding='utf-8'),
+    return HTMLResponse(read_text("ui/dashboard.html"),
                         headers=NO_CACHE_HEADERS)
 
 @app.get('/v1/analytics/history')
@@ -248,12 +248,12 @@ BROWSER_HEADERS = {
 @app.get('/browser',response_class=HTMLResponse,include_in_schema=False)
 def browser_page(request: Request):
     _local_control_access(request)
-    return HTMLResponse(package_files('atof').joinpath('ui/browser.html').read_text(encoding='utf-8'),headers=BROWSER_HEADERS)
+    return HTMLResponse(read_text("ui/browser.html"),headers=BROWSER_HEADERS)
 
 @app.get('/browser/client.js',include_in_schema=False)
 def browser_script(request: Request):
     _local_control_access(request)
-    return Response(package_files('atof').joinpath('ui/browser.js').read_text(encoding='utf-8'),
+    return Response(read_text("ui/browser.js"),
                     media_type='application/javascript',headers=BROWSER_HEADERS)
 
 @app.get('/v1/browser/status')

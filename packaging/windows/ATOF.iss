@@ -55,6 +55,10 @@ begin
       Result := 'The existing ATOF runtime could not be stopped safely.';
       exit;
     end;
+    if not RunRuntime('validate', ExitCode) or (ExitCode <> 0) then begin
+      Result := 'The existing ATOF runtime cannot safely reuse its registered port.';
+      exit;
+    end;
     DeleteFile(PreviousRuntimePath);
     if not FileCopy(RuntimePath, PreviousRuntimePath, False) then
       Result := 'Could not back up the existing ATOF runtime for rollback.';

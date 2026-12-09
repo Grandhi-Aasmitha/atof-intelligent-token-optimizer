@@ -133,6 +133,12 @@ def probe(config):
                 and value.get("port")==config["port"] and value.get("version")==package_version())
     except (OSError,ValueError,AttributeError,HTTPException):return False
 
+def validate_registration(directory):
+    config=read(directory)
+    if config and not probe(config) and not free(config["port"]):
+        raise ValueError("Managed port occupied; stop previous service")
+    return config
+
 def register(directory,port=DEFAULT_PORT,*,allow_alternate=False):
     from .app_paths import migrate_legacy
     migrate_legacy()
@@ -237,7 +243,7 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="command",required=True)
     r=sub.add_parser("register");r.add_argument("--port",type=int);r.add_argument("--allow-alternate",action="store_true")
-    for name in ("ensure","start","stop","unregister","status","serve"):sub.add_parser(name)
+    for name in ("ensure","start","stop","unregister","status","serve","validate"):sub.add_parser(name)
     a=p.parse_args(argv);directory=root()
     try:
         # Do not register or launch from an untrusted workspace interpreter.
@@ -248,6 +254,7 @@ def main(argv=None):
             old=read(directory)
             result=register(directory,a.port if a.port is not None else old["port"] if old else DEFAULT_PORT,
                             allow_alternate=a.allow_alternate)
+        elif a.command=="validate":result=validate_registration(directory)
         elif a.command in ("start","ensure"):result=ensure(directory,resume=a.command=="start")
         elif a.command in ("stop","unregister"):stop(directory,unregister=a.command=="unregister");result=read(directory)
         elif a.command=="serve":serve(directory);return 0

@@ -1,6 +1,7 @@
 """Build the standalone ATOF Windows runtime with PyInstaller."""
 import argparse
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -23,6 +24,16 @@ def main():
     built = output / "ATOF-Runtime.exe"
     if not built.is_file():
         raise RuntimeError("PyInstaller did not produce ATOF-Runtime.exe")
+    for relative in (
+        "catalog/features.json",
+        "ui/browser.html",
+        "ui/browser.js",
+        "ui/dashboard.html",
+    ):
+        source = ROOT / "src" / "atof" / relative
+        destination = output / "atof" / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
     print(built)
 
 
