@@ -14,6 +14,10 @@ See [cloud candidate and verification guide](docs/UNIVERSAL_CLOUD_CANDIDATE.md).
 
 See [enterprise deployment and administration](docs/UNIVERSAL_PHASE_12_ENTERPRISE.md) for the opt-in separate HTTPS control plane, device policy and metadata-only reporting. The local runtime remains standalone by default. This is a single-tenant pilot, not enterprise production certification.
 
+## Phase 15 – Azure deployment pilot
+
+Use the manual Azure DevOps pipeline at `pipelines/azure-cloud-deploy.yml` to provision a private Azure Container Apps environment and deploy the existing API. See [Phase 15 deployment guide](docs/UNIVERSAL_PHASE_15_AZURE.md). The repository does not provision Azure resources automatically.
+
 ## Phase 14 – Secure reusable cloud API
 
 The existing cloud candidate service now supports versioned contracts, scoped client credentials, detection, matched estimates, policy, readiness and optional ephemeral adapter receipts. See [Phase 14 guide](docs/UNIVERSAL_PHASE_14_CLOUD_API.md). Azure deployment is a separate phase.

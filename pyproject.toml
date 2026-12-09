@@ -24,6 +24,7 @@ atof-runtime = "atof.runtime:main"
 atof-phase11-acceptance = "atof.phase11_acceptance:main"
 atof-enterprise = "atof.enterprise:main"
 atof-verify = "atof.phase13_verify:main"
+atof-cloud-smoke = "atof.cloud_smoke:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
