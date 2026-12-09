@@ -80,14 +80,16 @@ begin
   if CurStep = ssPostInstall then begin
     if not RunRuntime('register --allow-alternate', ExitCode) or (ExitCode <> 0) then begin
       RestorePreviousRuntime;
-      MsgBox('ATOF registration failed. The previous runtime was restored where available.',
-        mbError, MB_OK);
+      if not WizardSilent then
+        MsgBox('ATOF registration failed. The previous runtime was restored where available.',
+          mbError, MB_OK);
       Abort;
     end;
     if not RunRuntime('start', ExitCode) or (ExitCode <> 0) then begin
       RestorePreviousRuntime;
-      MsgBox('ATOF startup verification failed. The previous runtime was restored where available.',
-        mbError, MB_OK);
+      if not WizardSilent then
+        MsgBox('ATOF startup verification failed. The previous runtime was restored where available.',
+          mbError, MB_OK);
       Abort;
     end;
     DeleteFile(PreviousRuntimePath);

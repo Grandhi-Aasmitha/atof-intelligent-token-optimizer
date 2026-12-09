@@ -1,7 +1,17 @@
 import socket
 from http.client import BadStatusLine
+from pathlib import Path
 import pytest
 from atof import runtime
+
+def test_windows_private_directory_accepts_noncanonical_path_alias(tmp_path,monkeypatch):
+    directory=tmp_path/"runtime"
+    monkeypatch.setattr(runtime.os,"name","nt")
+    monkeypatch.setattr(
+        Path,"resolve",
+        lambda *args,**kwargs: pytest.fail("Windows path aliases must not be rejected as links"),
+    )
+    runtime.private(directory)
 
 def test_register_conflict_and_stable_port(tmp_path):
     directory=tmp_path/"runtime"

@@ -40,7 +40,11 @@ def interpreter(directory):
 def private(directory):
     directory.mkdir(parents=True,mode=0o700,exist_ok=True)
     st=_plain(directory,directory=True)
-    if directory.resolve()!=directory.absolute():
+    if os.name=="nt":
+        for parent in (directory,*directory.parents):
+            if getattr(parent.lstat(),"st_file_attributes",0)&0x400:
+                raise ValueError("Linked runtime directory")
+    elif directory.resolve()!=directory.absolute():
         raise ValueError("Linked runtime directory")
     if os.name!="nt" and (st.st_uid!=os.getuid() or st.st_mode&0o077):
         raise PermissionError("Runtime directory must be private")
