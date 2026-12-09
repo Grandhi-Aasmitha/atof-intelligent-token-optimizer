@@ -144,8 +144,10 @@ def quick_verification(request: Request):
     import subprocess
     try:
         return automated()
-    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
-        raise HTTPException(503, "Verification unavailable or already running") from None
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(
+            503, f"Verification unavailable or already running: {type(exc).__name__}: {exc}"
+        ) from None
 
 @app.get('/v1/verification/live-status')
 def quick_live_status(request: Request):

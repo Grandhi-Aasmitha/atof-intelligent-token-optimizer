@@ -105,7 +105,10 @@ def main():
         except HTTPError as exc:
             status, raw = exc.code, exc.read(2_000_001)
         if status != expected:
-            raise RuntimeError(f"{method} {path}: expected {expected}, got {status}")
+            detail = raw.decode("utf-8", errors="replace")[:500]
+            raise RuntimeError(
+                f"{method} {path}: expected {expected}, got {status}: {detail}"
+            )
         return status, raw
 
     def manifest():

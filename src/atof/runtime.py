@@ -7,7 +7,7 @@ runtime. A port occupied by an unrelated process is never adopted or killed.
 import argparse
 from contextlib import contextmanager
 from http.client import HTTPException
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 from pathlib import Path
@@ -20,12 +20,22 @@ import tempfile
 import threading
 import time
 from urllib.request import Request
+from . import __version__
 from .universal_bridge import opener
 from .universal_security import _plain
 
 SCHEMA = "atof-local-runtime/1"
 PACKAGE = "atof-intelligent-token-optimizer"
 DEFAULT_PORT = 8080
+
+def package_version():
+    try:
+        return version(PACKAGE)
+    except PackageNotFoundError:
+        if getattr(sys, "frozen", False):
+            return __version__
+        raise
+
 
 def root():
     from .app_paths import runtime_root
@@ -120,7 +130,7 @@ def probe(config):
         if len(raw)>4096:return False
         value=json.loads(raw)
         return (value.get("schema")==SCHEMA and value.get("id")==config["id"]
-                and value.get("port")==config["port"] and value.get("version")==version(PACKAGE))
+                and value.get("port")==config["port"] and value.get("version")==package_version())
     except (OSError,ValueError,AttributeError,HTTPException):return False
 
 def register(directory,port=DEFAULT_PORT,*,allow_alternate=False):
@@ -207,7 +217,7 @@ def serve(directory):
         @app.get("/v1/runtime/status")
         def runtime_status(request:Request):
             local(request)
-            return {"schema":SCHEMA,"id":config["id"],"port":config["port"],"version":version(PACKAGE)}
+            return {"schema":SCHEMA,"id":config["id"],"port":config["port"],"version":package_version()}
         server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",port=config["port"],
                               access_log=False,proxy_headers=False,timeout_graceful_shutdown=5))
         finished=threading.Event()

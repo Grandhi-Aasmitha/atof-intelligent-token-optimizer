@@ -41,3 +41,15 @@ def test_journal_comparison_and_boundaries():
     assert c.post("/v1/verification/compare-journals",headers=h,json={**data,"matched":False}).status_code==422
     assert c.get("/v1/verification/live-status").status_code==200
     assert "Verify ATOF (Phase 13)" in c.get("/dashboard").text
+
+def test_quick_verification_error_includes_diagnostic(monkeypatch):
+    from atof import quick_verify
+    monkeypatch.setattr(
+        quick_verify, "automated",
+        lambda: (_ for _ in ()).throw(RuntimeError("diagnostic")),
+    )
+    response = TestClient(app, base_url="http://127.0.0.1:8080").post(
+        "/v1/verification/quick", headers={"X-ATOF-Control": "1"}, json={},
+    )
+    assert response.status_code == 503
+    assert "RuntimeError: diagnostic" in response.json()["detail"]

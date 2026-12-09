@@ -13,6 +13,18 @@ def test_windows_private_directory_accepts_noncanonical_path_alias(tmp_path,monk
     )
     runtime.private(directory)
 
+def test_frozen_runtime_falls_back_to_embedded_version(monkeypatch):
+    from importlib.metadata import PackageNotFoundError
+
+    def missing_metadata(package):
+        raise PackageNotFoundError(package)
+
+    monkeypatch.setattr(
+        runtime, "version", missing_metadata,
+    )
+    monkeypatch.setattr(runtime.sys, "frozen", True, raising=False)
+    assert runtime.package_version() == "0.17.0"
+
 def test_register_conflict_and_stable_port(tmp_path):
     directory=tmp_path/"runtime"
     with socket.socket() as occupied:
