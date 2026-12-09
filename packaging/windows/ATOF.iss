@@ -101,7 +101,7 @@ begin
   if not UninstallSilent then
     KeepUserData := SuppressibleMsgBox(
       'Keep ATOF configuration, workspace approvals, and analytics history?',
-      mbConfirmation, MB_YESNO, MB_YES) = IDYES;
+      mbConfirmation, MB_YESNO, IDYES) = IDYES;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
