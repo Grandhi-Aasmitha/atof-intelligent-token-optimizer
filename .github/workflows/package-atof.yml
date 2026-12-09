@@ -207,7 +207,12 @@ jobs:
       - name: Smoke standalone runtime entry
         shell: pwsh
         run: |
-          $runtime = Resolve-Path packaging/windows/runtime/ATOF-Runtime.exe
+          $smokeRoot = Join-Path $env:RUNNER_TEMP "atof-runtime-smoke"
+          $runtimeDirectory = Join-Path $smokeRoot "ATOF\runtime"
+          New-Item -ItemType Directory -Force $runtimeDirectory | Out-Null
+          Copy-Item packaging/windows/runtime/ATOF-Runtime.exe (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
+          $env:LOCALAPPDATA = $smokeRoot
+          $runtime = Resolve-Path (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
           & $runtime status
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Inno Setup installer
