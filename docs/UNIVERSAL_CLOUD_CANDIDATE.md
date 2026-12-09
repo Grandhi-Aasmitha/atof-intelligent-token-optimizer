@@ -37,6 +37,8 @@ as native Copilot usage.
 
 ## Azure pilot deployment (not provisioned)
 
+Phase 14 adds scoped credential configuration and additional API contracts; see [Phase 14 guide](UNIVERSAL_PHASE_14_CLOUD_API.md). The original shared-token mode is retained for compatible pilot testing.
+
 The Dockerfile deploy/cloud/Dockerfile hosts a minimal separate candidate
 service, not the local MCP API or Phase 12 control plane. It accepts only
 authenticated explicit evidence (no file paths, no model calls, no metrics

@@ -14,6 +14,10 @@ See [cloud candidate and verification guide](docs/UNIVERSAL_CLOUD_CANDIDATE.md).
 
 See [enterprise deployment and administration](docs/UNIVERSAL_PHASE_12_ENTERPRISE.md) for the opt-in separate HTTPS control plane, device policy and metadata-only reporting. The local runtime remains standalone by default. This is a single-tenant pilot, not enterprise production certification.
 
+## Phase 14 – Secure reusable cloud API
+
+The existing cloud candidate service now supports versioned contracts, scoped client credentials, detection, matched estimates, policy, readiness and optional ephemeral adapter receipts. See [Phase 14 guide](docs/UNIVERSAL_PHASE_14_CLOUD_API.md). Azure deployment is a separate phase.
+
 ## Phase 13 – Simple verification
 
 Start the standard launcher and click **Verify ATOF** in the dashboard. Or run `python -m atof.phase13_verify` (no paid calls). See [Phase 13 guide](docs/UNIVERSAL_PHASE_13_VERIFICATION.md).

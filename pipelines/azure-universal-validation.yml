@@ -47,3 +47,8 @@ steps:
     ${{ parameters.pythonCommand }} -m pytest -q tests/test_enterprise_phase12.py
   workingDirectory: ${{ parameters.sourceDirectory }}
   displayName: Validate Phase 12 enterprise pilot boundaries (no deployment)
+
+- script: |
+    ${{ parameters.pythonCommand }} -m pytest -q tests/test_phase14_cloud.py
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Validate Phase 14 scoped cloud API (no deployment)
