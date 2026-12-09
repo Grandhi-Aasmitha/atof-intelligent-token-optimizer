@@ -25,8 +25,8 @@ fi
 for var in ATOF_APP_NAME ATOF_CLIENTS_SECRET_URI ATOF_RELEASE_DIGEST ATOF_SMOKE_TOKEN; do need "$var"; done
 [[ "$ATOF_SMOKE_TOKEN" =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo "Invalid smoke credential format" >&2; exit 2; }
 env_id=$(az containerapp env show -g "$ATOF_AZURE_RG" -n "$ATOF_ENV_NAME" --query id -o tsv)
-internal=$(az resource show --ids "$env_id" --api-version 2024-03-01 --query properties.vnetConfiguration.internal -o tsv)
-public=$(az resource show --ids "$env_id" --api-version 2024-03-01 --query properties.publicNetworkAccess -o tsv)
+internal=$(az resource show --ids "$env_id" --api-version 2025-07-01 --query properties.vnetConfiguration.internal -o tsv)
+public=$(az resource show --ids "$env_id" --api-version 2025-07-01 --query properties.publicNetworkAccess -o tsv)
 [[ "$internal" == "true" && "$public" == "Disabled" ]] || { echo "Refusing non-private environment" >&2; exit 2; }
 vault_uri=$(az keyvault show -g "$ATOF_AZURE_RG" -n "$ATOF_VAULT_NAME" --query properties.vaultUri -o tsv)
 [[ "$ATOF_CLIENTS_SECRET_URI" == "$vault_uri"secrets/* ]] || { echo "Secret URI must belong to approved vault" >&2; exit 2; }

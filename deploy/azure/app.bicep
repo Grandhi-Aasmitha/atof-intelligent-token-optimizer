@@ -23,11 +23,11 @@ param cpu string = '0.5'
 param memory string = '1Gi'
 param releaseRef string
 
-resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' existing = {
+resource registry 'Microsoft.ContainerRegistry/registries@2025-11-01' existing = {
   name: acrName
 }
 
-resource environment 'Microsoft.App/managedEnvironments@2024-03-01' existing = {
+resource environment 'Microsoft.App/managedEnvironments@2025-07-01' existing = {
   name: environmentName
 }
 

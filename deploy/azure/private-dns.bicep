@@ -23,7 +23,7 @@ resource wildcard 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
   parent: zone
   name: '*'
   properties: {
-    TTL: 300
+    ttl: 300
     aRecords: [
       {
         ipv4Address: staticIp
@@ -36,7 +36,7 @@ resource apex 'Microsoft.Network/privateDnsZones/A@2020-06-01' = {
   parent: zone
   name: '@'
   properties: {
-    TTL: 300
+    ttl: 300
     aRecords: [
       {
         ipv4Address: staticIp
