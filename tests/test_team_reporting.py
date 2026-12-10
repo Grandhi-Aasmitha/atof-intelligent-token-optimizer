@@ -98,7 +98,7 @@ def test_overlapping_daily_and_weekly_reports_from_one_install_are_excluded(repo
     start = end - timedelta(days=1)
     daily["reporting_period"] = {"start_utc": tr._iso(start), "end_utc": tr._iso(end), "period": "daily", "closed": True}
     raw_key = f"{daily['installation_id']}|{daily['reporting_period']['start_utc']}|{daily['reporting_period']['end_utc']}|live_agent_only"
-    daily["report_key"] = tr.hashlib.sha256(raw_key.encode()).hexdigest()
+    daily["report_key"] = str(uuid5(NAMESPACE_URL, "atof-team-report-key:" + raw_key))
     daily["report_id"] = str(uuid5(NAMESPACE_URL, "atof-team-report:" + raw_key))
     result = tr.aggregate_reports([weekly, daily])
     assert result["overlap_indices"] == [0, 1]

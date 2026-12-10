@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
 import json
 import os
@@ -233,7 +232,7 @@ def generate_report(*, period="weekly", end=None, require_enabled=True):
     report_key=f"{state['installation_id']}|{start}|{finish}|live_agent_only"
     report_id=str(uuid5(NAMESPACE_URL, "atof-team-report:"+report_key))
     total_removed=max(0,original-optimized) if candidates else None
-    report={"schema":SCHEMA,"report_id":report_id,"report_key":hashlib.sha256(report_key.encode()).hexdigest(),
+    report={"schema":SCHEMA,"report_id":report_id,"report_key":str(uuid5(NAMESPACE_URL,"atof-team-report-key:"+report_key)),
       "revision":1,"installation_id":state["installation_id"],"atof_version":__import__('atof').__version__,
       "reporting_period":{"start_utc":start,"end_utc":finish,"period":period,"closed":True},
       "generated_at_utc":_iso(_utc_now()),"measurement_scope":"live_agent_only","report_coverage":
@@ -282,7 +281,7 @@ def validate_report(report):
     if start.time()!=time.min or end.time()!=time.min or end-start!=expected_duration or (period["period"]=="weekly" and end.weekday()!=0):
         raise ValueError("Report period boundaries or duration are invalid")
     raw_key=f"{report['installation_id']}|{period['start_utc']}|{period['end_utc']}|live_agent_only"
-    if report["report_key"]!=hashlib.sha256(raw_key.encode()).hexdigest():raise ValueError("Invalid report key")
+    if report["report_key"]!=str(uuid5(NAMESPACE_URL,"atof-team-report-key:"+raw_key)):raise ValueError("Invalid report key")
     if report["report_id"]!=str(uuid5(NAMESPACE_URL,"atof-team-report:"+raw_key)):raise ValueError("Report ID does not match its report key")
     if not isinstance(report["atof_version"],str) or len(report["atof_version"])>64:raise ValueError("Invalid ATOF version")
     try: generated=datetime.fromisoformat(report["generated_at_utc"].replace("Z","+00:00"))

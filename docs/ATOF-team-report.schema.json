@@ -13,7 +13,7 @@
   "properties": {
     "schema": {"const": "atof-team-report/1"},
     "report_id": {"type": "string", "format": "uuid"},
-    "report_key": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 key derived from installation, exact UTC period boundaries, and measurement scope."},
+    "report_key": {"type": "string", "format": "uuid", "description": "Deterministic UUID derived from installation, exact UTC period boundaries, and measurement scope."},
     "revision": {"const": 1},
     "installation_id": {"type": "string", "format": "uuid", "description": "Random persistent installation pseudonym; not a user or account ID."},
     "atof_version": {"type": "string", "maxLength": 64},
