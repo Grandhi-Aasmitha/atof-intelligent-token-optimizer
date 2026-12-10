@@ -20,8 +20,9 @@ test('fixed discovery, no workspace executable path',()=>{
 });
 test('runtime startup is shared across windows and validates the service identity',async()=>{
   const localAppData=fs.mkdtempSync(path.join(os.tmpdir(),'atof-managed-start-'));
-  const previous=process.env.LOCALAPPDATA;
-  process.env.LOCALAPPDATA=localAppData;
+  const envName=process.platform==='win32'?'LOCALAPPDATA':'HOME';
+  const previous=process.env[envName];
+  process.env[envName]=localAppData;
   try{
     const root=path.join(localAppData,'ATOF','runtime'),exe=path.join(root,'ATOF-Runtime.exe');
     fs.mkdirSync(root,{recursive:true});fs.writeFileSync(exe,'fixture');
@@ -47,14 +48,15 @@ test('runtime startup is shared across windows and validates the service identit
     assert.equal(left.id,config.id);
     assert.equal(right.port,8197);
   }finally{
-    if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;
+    if(previous===undefined)delete process.env[envName];else process.env[envName]=previous;
     fs.rmSync(localAppData,{recursive:true,force:true});
   }
 });
 test('explicit runtime suspension is never resumed automatically',async()=>{
   const localAppData=fs.mkdtempSync(path.join(os.tmpdir(),'atof-managed-stop-'));
-  const previous=process.env.LOCALAPPDATA;
-  process.env.LOCALAPPDATA=localAppData;
+  const envName=process.platform==='win32'?'LOCALAPPDATA':'HOME';
+  const previous=process.env[envName];
+  process.env[envName]=localAppData;
   try{
     const root=path.join(localAppData,'ATOF','runtime');
     fs.mkdirSync(root,{recursive:true});fs.writeFileSync(path.join(root,'ATOF-Runtime.exe'),'fixture');
@@ -63,7 +65,7 @@ test('explicit runtime suspension is never resumed automatically',async()=>{
     await assert.rejects(managed.ensure({runCommand:async()=>{launches++;}}),/suspended/);
     assert.equal(launches,0);
   }finally{
-    if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;
+    if(previous===undefined)delete process.env[envName];else process.env[envName]=previous;
     fs.rmSync(localAppData,{recursive:true,force:true});
   }
 });
