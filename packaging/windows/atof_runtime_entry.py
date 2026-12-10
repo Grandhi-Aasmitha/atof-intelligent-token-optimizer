@@ -7,6 +7,10 @@ def main():
     os.environ.setdefault("ATOF_ANALYTICS_ENABLED", "1")
     args = sys.argv[1:]
     if getattr(sys, "frozen", False) and args and args[0] in {"onboard", "mcp", "hook"}:
+        # CLI help is side-effect free and must remain available before first install.
+        if args[0] == "onboard" and any(value in {"-h", "--help"} for value in args[1:]):
+            from atof.universal_onboard import main as onboard_main
+            return onboard_main(args[1:])
         from pathlib import Path
         from atof.runtime import interpreter, root, read
         try:

@@ -40,3 +40,17 @@ def test_frozen_hook_dispatch_respects_explicit_suspension(tmp_path, monkeypatch
 
     assert FROZEN_ENTRY.main() == 0
     assert capsys.readouterr().out.strip() == "{}"
+
+
+def test_frozen_onboarding_help_is_available_before_install(tmp_path, monkeypatch, capsys):
+    executable = tmp_path / "ATOF-Runtime.exe"
+    executable.write_bytes(b"fixture")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(executable))
+    monkeypatch.setattr(sys, "argv", [str(executable), "onboard", "--help"])
+
+    with pytest.raises(SystemExit) as exit_info:
+        FROZEN_ENTRY.main()
+
+    assert exit_info.value.code == 0
+    assert "--remove" in capsys.readouterr().out
