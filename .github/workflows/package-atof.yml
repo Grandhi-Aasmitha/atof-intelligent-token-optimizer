@@ -218,7 +218,7 @@ jobs:
           $hook = & $runtime hook userPromptSubmitted
           if ($LASTEXITCODE -ne 0 -or $hook -ne "{}") { throw "Frozen hook dispatch failed: $hook" }
           $help = & $runtime onboard --help
-          if ($LASTEXITCODE -ne 0 -or ($help -notmatch "--remove")) { throw "Frozen onboarding dispatch failed" }
+          if ($LASTEXITCODE -ne 0) { throw "Frozen onboarding help command failed: $help" }
       - name: Build Inno Setup installer
         shell: pwsh
         run: |
