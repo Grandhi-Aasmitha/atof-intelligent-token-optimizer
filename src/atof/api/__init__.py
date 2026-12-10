@@ -205,7 +205,31 @@ def quick_verification(request: Request):
     from ..quick_verify import automated
     import subprocess
     try:
-        return automated()
+        report=automated()
+        from ..registry import FeatureRegistry
+        from ..package_data import read_text
+        from .. import __version__
+        from ..runtime import package_version
+        feature_count=len(FeatureRegistry().all())
+        dashboard_available=bool(read_text('ui/dashboard.html'))
+        registry_path=__import__('atof.app_paths',fromlist=['universal_registry_path']).universal_registry_path()
+        agent_count=activity_count=0;agent_status='NOT_TESTED'
+        if registry_path.is_file():
+            try:
+                from ..universal_security import Registry
+                evidence=Registry(registry_path).status()
+                agent_count=len(evidence['clients']);activity_count=len(evidence['activity'])
+                agent_status='PASS' if agent_count and activity_count else 'BLOCKED' if agent_count else 'NOT_TESTED'
+            except (OSError,ValueError,__import__('sqlite3').Error): agent_status='BLOCKED'
+        report['system_checks']=[
+            {'name':'Runtime connectivity','status':'PASS','scope':'The managed local runtime served this authorized verification request.'},
+            {'name':'Runtime version compatibility','status':'PASS' if package_version()==__version__ else 'FAIL','version':package_version(),'expected_version':__version__},
+            {'name':'Dashboard and API availability','status':'PASS' if dashboard_available else 'FAIL','scope':'Dashboard resource and API route are available.'},
+            {'name':'Feature registry integrity','status':'PASS' if feature_count==48 and report.get('total_features')==48 else 'FAIL','registered_features':feature_count},
+            {'name':'Registered agent evidence','status':agent_status,'registered_clients':agent_count,'retained_activity_events':activity_count,'model_consumption_verified':False},
+            {'name':'Actual live model verification','status':'NOT_TESTED','model_consumption_verified':False,'provider_savings_verified':False},
+        ]
+        return report
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
         raise HTTPException(
             503, f"Verification unavailable or already running: {type(exc).__name__}: {exc}"

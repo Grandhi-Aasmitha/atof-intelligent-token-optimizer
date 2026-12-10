@@ -55,3 +55,16 @@ def test_quick_verification_error_includes_diagnostic(monkeypatch):
     )
     assert response.status_code == 503
     assert "RuntimeError: diagnostic" in response.json()["detail"]
+
+
+def test_quick_verification_includes_runtime_and_agent_evidence(monkeypatch):
+    from atof import quick_verify
+    monkeypatch.setattr(quick_verify,"automated",lambda:{"schema":"atof-phase13/1","status":"PASS_LOCAL","total_features":48})
+    response=TestClient(app,base_url="http://127.0.0.1:8080").post(
+        "/v1/verification/quick",headers={"X-ATOF-Control":"1"},json={})
+    assert response.status_code==200
+    checks={x["name"]:x for x in response.json()["system_checks"]}
+    assert checks["Runtime connectivity"]["status"]=="PASS"
+    assert checks["Dashboard and API availability"]["status"]=="PASS"
+    assert checks["Feature registry integrity"]["status"]=="PASS"
+    assert checks["Actual live model verification"]["status"]=="NOT_TESTED"
