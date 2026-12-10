@@ -17,9 +17,9 @@ import java.util.concurrent.TimeUnit;
 /** A UI-only adapter. The approved Python installation handles all registration. */
 final class UniversalSetup {
     static String origin(){
-        var managed=ManagedRuntime.discover();if(managed!=null)return managed.origin();
-        return PropertiesComponent.getInstance().getValue("atof.universal.origin",
-                System.getProperty("atof.apiUrl","http://127.0.0.1:8080"));
+        var managed=ManagedRuntime.discover();
+        if(managed==null)throw new IllegalStateException("Install the ATOF Team Edition runtime first");
+        return managed.origin();
     }
     static AtofClient client(){return new AtofClient(new LocalTransport(origin()));}
     static com.google.gson.JsonObject status() throws Exception {
@@ -57,7 +57,8 @@ final class UniversalSetup {
                 if(project.isDisposed()||!TrustedProjects.isTrusted(project))return;
                 if(enable)ManagedRuntime.ensure(false);
                 Path root=Path.of(base).toRealPath();
-                ArrayList<String> cmd=new ArrayList<>(java.util.List.of(m.python().toString(),"-I","-m","atof.intellij_guidance","--workspace",root.toString(),"--mode",enable?"enable":"disable","--port",Integer.toString(m.port()),"--confirm"));
+                ArrayList<String> cmd=runtimeCommand(m,"guidance");
+                cmd.addAll(java.util.List.of("--workspace",root.toString(),"--mode",enable?"enable":"disable","--port",Integer.toString(m.port()),"--confirm"));
                 if(saved!=null){cmd.add("--config");cmd.add(saved.getAbsolutePath());}
                 Process proc=new ProcessBuilder(cmd).directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
                 try{
@@ -77,9 +78,18 @@ final class UniversalSetup {
     static boolean copilotDetected(){
         return com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("com.github.copilot"))!=null;
     }
-    private static com.google.gson.JsonObject query(File python,Path root,int port,String mode,File config) throws Exception{
-        ArrayList<String> cmd=new ArrayList<>(java.util.List.of(python.getAbsolutePath(),"-I","-m","atof.universal_onboard","--ide","intellij","--workspace",root.toString(),"--port",Integer.toString(port),mode));
+    private static ArrayList<String> runtimeCommand(ManagedRuntime.Install install,String subcommand){
+        ArrayList<String> cmd=new ArrayList<>();cmd.add(install.python().toString());
+        if(install.packaged())cmd.add(subcommand);
+        else{cmd.add("-I");cmd.add("-m");cmd.add(subcommand.equals("guidance")?"atof.intellij_guidance":"atof.universal_onboard");}
+        return cmd;
+    }
+    private static com.google.gson.JsonObject query(ManagedRuntime.Install install,Path root,String mode,File config,boolean remove) throws Exception{
+        ArrayList<String> cmd=runtimeCommand(install,"onboard");
+        cmd.addAll(java.util.List.of("--ide","intellij","--workspace",root.toString(),"--port",Integer.toString(install.port())));
+        if(!remove)cmd.add(mode);
         if(config!=null){cmd.add("--config");cmd.add(config.getAbsolutePath());}
+        if(remove)cmd.add("--remove");
         Process p=new ProcessBuilder(cmd).directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
         try{
             if(!p.waitFor(20,TimeUnit.SECONDS))throw new IllegalStateException();
@@ -93,19 +103,19 @@ final class UniversalSetup {
         if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null)return;
         ManagedRuntime.Install managed;
         try{managed=ManagedRuntime.discover();}catch(Exception e){JOptionPane.showMessageDialog(parent,"Repair the managed runtime.");return;}
-        if(managed==null){wizard(project,parent,refresh,null);return;}
+        if(managed==null){JOptionPane.showMessageDialog(parent,"Install or repair the ATOF Team Edition Windows runtime first. IntelliJ will discover it automatically; no system Python is used.");return;}
         Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
         ApplicationManager.getApplication().executeOnPooledThread(()->{
             File config=rememberedConfig(project);
             try{
-                ManagedRuntime.ensure(true);
+                ManagedRuntime.ensure(false);
                 if(config==null){
-                    var discovery=query(managed.python().toFile(),root,managed.port(),"--discover",null);
+                    var discovery=query(managed,root,"--discover",null,false);
                     if("found".equals(discovery.get("state").getAsString()))config=new File(discovery.get("config").getAsString());
                 }
                 if(config!=null){
                     final File recoveredConfig=config;
-                    var existing=query(managed.python().toFile(),root,managed.port(),"--inspect",config);
+                    var existing=query(managed,root,"--inspect",config,false);
                     String state=existing.get("state").getAsString();
                     if("registered".equals(state)){
                         String id=existing.get("client_id").getAsString();
@@ -134,18 +144,51 @@ final class UniversalSetup {
         if(project.isDisposed()||!TrustedProjects.isTrusted(project)||!copilotDetected()||project.getBasePath()==null)return null;
         try{
             var m=ManagedRuntime.discover();if(m==null||!m.autostart())return null;
+            ManagedRuntime.ensure(false);
             Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
             File config=rememberedConfig(project);
             if(config==null){
-                var d=query(m.python().toFile(),root,m.port(),"--discover",null);
+                var d=query(m,root,"--discover",null,false);
                 if(!"found".equals(d.get("state").getAsString()))return null;
                 config=new File(d.get("config").getAsString());
             }
-            var r=query(m.python().toFile(),root,m.port(),"--inspect",config);
+            var r=query(m,root,"--inspect",config,false);
             if(!"registered".equals(r.get("state").getAsString()))return null;
             PropertiesComponent.getInstance(project).setValue("atof.universal.config",config.getAbsolutePath());
             return r.get("client_id").getAsString();
         }catch(Exception e){return null;}
+    }
+    static void disconnect(Project project,JComponent parent,Runnable refresh){
+        if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null)return;
+        ManagedRuntime.Install install;
+        try{install=ManagedRuntime.discover();if(install==null)throw new IllegalStateException();}
+        catch(Exception e){JOptionPane.showMessageDialog(parent,"Install or repair the ATOF runtime before disconnecting; settings were not changed.");return;}
+        Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
+        ApplicationManager.getApplication().executeOnPooledThread(()->{
+            try{
+                ManagedRuntime.ensure(false);
+                File config=rememberedConfig(project);
+                if(config==null){var result=query(install,root,"--discover",null,false);if("found".equals(result.get("state").getAsString()))config=new File(result.get("config").getAsString());}
+                if(config==null)throw new IllegalStateException();
+                File selected=config;
+                ApplicationManager.getApplication().invokeLater(()->{
+                    if(project.isDisposed())return;
+                    String prompt="Remove only the exact ATOF MCP entry from this personal Copilot configuration?\n"+selected.getAbsolutePath()+"\nOther servers and settings will be preserved.";
+                    if(JOptionPane.showConfirmDialog(parent,prompt,"Disconnect ATOF",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+                    ApplicationManager.getApplication().executeOnPooledThread(()->{
+                        boolean removed=false;
+                        try{var result=query(install,root,"",selected,true);removed=result.has("removed")&&result.get("removed").getAsBoolean();}catch(Exception ignored){}
+                        boolean done=removed;
+                        ApplicationManager.getApplication().invokeLater(()->{
+                            if(project.isDisposed())return;
+                            if(done){PropertiesComponent.getInstance(project).unsetValue("atof.universal.client");PropertiesComponent.getInstance(project).unsetValue("atof.universal.config");JOptionPane.showMessageDialog(parent,"ATOF integration removed. The shared runtime, policy and reports were retained.");}
+                            else JOptionPane.showMessageDialog(parent,"The ATOF entry could not be safely removed. No unrelated Copilot settings were changed.");
+                            refresh.run();
+                        });
+                    });
+                });
+            }catch(Exception ignored){ApplicationManager.getApplication().invokeLater(()->{if(!project.isDisposed())JOptionPane.showMessageDialog(parent,"No exact ATOF registration was found. No Copilot settings were changed.");});}
+        });
     }
     private static void wizard(Project project,JComponent parent,Runnable refresh,File discovered){
         if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null){
@@ -153,23 +196,10 @@ final class UniversalSetup {
         }
         Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
         final int number;
-        final File python;
         ManagedRuntime.Install installed;
         try{installed=ManagedRuntime.discover();}catch(Exception e){JOptionPane.showMessageDialog(parent,"Repair the managed runtime.");return;}
-        if(installed!=null){number=installed.port();python=installed.python().toFile();}
-        else{
-            String port=JOptionPane.showInputDialog(parent,"Universal backend port",String.valueOf(LocalTransport.validateOrigin(origin()).getPort()));
-            if(port==null)return;
-            try{number=Integer.parseInt(port);if(number<1||number>65535)throw new IllegalArgumentException();}
-            catch(Exception e){JOptionPane.showMessageDialog(parent,"Invalid backend port.");return;}
-            JFileChooser chooser=new JFileChooser(root.toFile());
-            chooser.setDialogTitle("Select the installed ATOF virtual-environment Python executable");
-            if(chooser.showOpenDialog(parent)!=JFileChooser.APPROVE_OPTION)return;
-            python=chooser.getSelectedFile();
-        }
-        if(!python.isFile()||!python.getName().matches("(?i)python(?:3(?:\\.\\d+)?)?(?:\\.exe)?")){
-            JOptionPane.showMessageDialog(parent,"Choose the installed ATOF Python executable.");return;
-        }
+        if(installed==null){JOptionPane.showMessageDialog(parent,"Install or repair the ATOF Team Edition runtime first.");return;}
+        number=installed.port();
         final File config;
         if(discovered!=null)config=discovered;
         else{
@@ -200,13 +230,13 @@ final class UniversalSetup {
         JTextArea area=new JTextArea(consent,12,60);area.setEditable(false);area.setLineWrap(true);
         if(JOptionPane.showConfirmDialog(parent,new JScrollPane(area),"Connect Copilot",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
         if(project.isDisposed()||!TrustedProjects.isTrusted(project))return;
-        ArrayList<String> cmd=new ArrayList<>(java.util.List.of(python.getAbsolutePath(),"-I","-m","atof.universal_onboard",
-                "--ide","intellij","--workspace",root.toString(),"--port",Integer.toString(number),"--config",config.getAbsolutePath(),"--confirm"));
+        ArrayList<String> cmd=runtimeCommand(installed,"onboard");
+        cmd.addAll(java.util.List.of("--ide","intellij","--workspace",root.toString(),"--port",Integer.toString(number),"--config",config.getAbsolutePath(),"--confirm"));
         for(String file:approved){cmd.add("--allow");cmd.add(file);}
         ApplicationManager.getApplication().executeOnPooledThread(()->{
             boolean ok=false;String clientId=null;Process process=null;
             try{
-                if(installed!=null)ManagedRuntime.ensure(true);
+                ManagedRuntime.ensure(false);
                 process=new ProcessBuilder(cmd).directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
                 if(!process.waitFor(30,TimeUnit.SECONDS)){process.destroyForcibly();throw new IllegalStateException();}
                 byte[] bytes=process.getInputStream().readNBytes(65537);
@@ -219,12 +249,11 @@ final class UniversalSetup {
             ApplicationManager.getApplication().invokeLater(()->{
                 if(project.isDisposed())return;
                 if(success){
-                    PropertiesComponent.getInstance().setValue("atof.universal.origin","http://127.0.0.1:"+number);
                     PropertiesComponent.getInstance(project).setValue("atof.universal.client",id);
                     PropertiesComponent.getInstance(project).setValue("atof.universal.config",config.getAbsolutePath());
                     refresh.run();
                     JOptionPane.showMessageDialog(parent,"ATOF registered. Reload Copilot MCP and approve atof-universal in Agent mode. Live discovery is not yet verified.");
-                    if(installed!=null)guidance(project,parent,refresh,true);
+                    guidance(project,parent,refresh,true);
                 }else JOptionPane.showMessageDialog(parent,"ATOF setup failed. Check backend port, personal JSON and existing ATOF entries. No credentials are logged.");
             });
         });

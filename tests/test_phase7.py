@@ -42,5 +42,7 @@ def test_intellij_requires_consent():
     source=(ROOT/'ide/intellij/src/main/java/dev/atof/OptimizeSelectionAction.java').read_text()
     assert 'showYesNoDialog' in source
     client=(ROOT/'ide/intellij/src/main/java/dev/atof/AtofClient.java').read_text()
-    assert 'http://127.0.0.1:8081' in client
-    assert 'new LocalTransport' in client
+    assert 'System.getProperty("atof.apiUrl"' not in client
+    setup=(ROOT/'ide/intellij/src/main/java/dev/atof/UniversalSetup.java').read_text()
+    assert 'ManagedRuntime.discover()' in setup
+    assert 'new AtofClient(new LocalTransport(origin()))' in setup

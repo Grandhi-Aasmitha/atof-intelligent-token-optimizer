@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import java.io.File;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /** Fixed user installation, never an executable path supplied by a project. */
@@ -13,6 +14,21 @@ final class ManagedRuntime {
     }
     private static String lastId="";
     private static long lastSuccess=0;
+    private static final String PLUGIN_VERSION="0.18.0";
+    static boolean compatibleVersion(String version){
+        if(version==null)return false;
+        String[] runtime=version.split("\\."),plugin=PLUGIN_VERSION.split("\\.");
+        return runtime.length>=2&&runtime[0].equals(plugin[0])&&runtime[1].equals(plugin[1]);
+    }
+    static void validateService(com.google.gson.JsonObject status,Install install){
+        try{
+            if(!"atof-local-runtime/1".equals(status.get("schema").getAsString())||
+               !install.id().equals(status.get("id").getAsString())||
+               install.port()!=status.get("port").getAsInt()||
+               !compatibleVersion(status.get("version").getAsString()))
+                throw new IllegalStateException("Installed runtime identity, API or version is incompatible");
+        }catch(RuntimeException e){throw new IllegalStateException("Installed runtime identity, API or version is incompatible");}
+    }
     static Install discover(){
         Path installed=System.getenv("LOCALAPPDATA")==null
             ?Path.of(System.getProperty("user.home"),".atof","runtime")
@@ -30,30 +46,41 @@ final class ManagedRuntime {
             int port=data.get("port").getAsBigDecimal().intValueExact();
             if(!"atof-local-runtime/1".equals(data.get("schema").getAsString())||!id.matches("[0-9a-f]{32}")||port<1||port>65535||!data.getAsJsonPrimitive("autostart").isBoolean())throw new IllegalStateException();
             Path packaged=root.resolve("ATOF-Runtime.exe");
-            boolean isPackaged=Files.isRegularFile(packaged);
+            boolean isPackaged=Files.isRegularFile(packaged,LinkOption.NOFOLLOW_LINKS);
             Path python=isPackaged?packaged:root.resolve(System.getProperty("os.name").startsWith("Windows")?"venv/Scripts/python.exe":"venv/bin/python");
-            if(!Files.isRegularFile(python))throw new IllegalStateException();
+            if(!Files.isRegularFile(python,LinkOption.NOFOLLOW_LINKS)||!python.toRealPath().equals(python)||!python.startsWith(root))throw new IllegalStateException();
             return new Install(python,port,id,data.get("autostart").getAsBoolean(),isPackaged);
         }catch(Exception e){throw new IllegalStateException("Repair the managed ATOF runtime");}
     }
     static synchronized Install ensure(boolean resume) throws Exception{
         Install m=discover();if(m==null)return null;
         if(!m.autostart()&&!resume)throw new IllegalStateException("Runtime suspended");
-        if(!resume&&lastId.equals(m.id())&&System.nanoTime()-lastSuccess<3_000_000_000L)return m;
+        if(!resume&&lastId.equals(m.id())&&System.nanoTime()-lastSuccess<3_000_000_000L){
+            try{
+                validateService(com.google.gson.JsonParser.parseString(new LocalTransport(m.origin()).request("/v1/runtime/status","GET",null,Map.of())).getAsJsonObject(),m);
+                return m;
+            }catch(Exception ignored){lastId="";}
+        }
         var command=new java.util.ArrayList<String>();
         command.add(m.python().toString());
         if(!m.packaged()){command.add("-I");command.add("-m");command.add("atof.runtime");}
         command.add(resume?"start":"ensure");
-        Process p=new ProcessBuilder(command).directory(new File(System.getProperty("user.home")))
-                .redirectErrorStream(true).start();
-        try{
-            if(!p.waitFor(50,TimeUnit.SECONDS))throw new IllegalStateException("Runtime startup timed out");
-            byte[] bytes=p.getInputStream().readNBytes(16385);
-            if(p.exitValue()!=0||bytes.length>16384)throw new IllegalStateException("Runtime unavailable");
-            var result=JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
-            var config=result.getAsJsonObject("config");
-            if(!result.get("running").getAsBoolean()||!m.id().equals(config.get("id").getAsString())||m.port()!=config.get("port").getAsInt())throw new IllegalStateException("Runtime not verified");
-            lastId=m.id();lastSuccess=System.nanoTime();return discover();
-        }finally{if(p.isAlive())p.destroyForcibly();}
+        Exception failure=null;
+        for(int attempt=0;attempt<2;attempt++){
+            Process p=new ProcessBuilder(command).directory(new File(System.getProperty("user.home")))
+                    .redirectErrorStream(true).start();
+            try{
+                if(!p.waitFor(50,TimeUnit.SECONDS))throw new IllegalStateException("Runtime startup timed out");
+                byte[] bytes=p.getInputStream().readNBytes(16385);
+                if(p.exitValue()!=0||bytes.length>16384)throw new IllegalStateException("Runtime unavailable");
+                var result=JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
+                var config=result.getAsJsonObject("config");
+                if(!result.get("running").getAsBoolean()||!m.id().equals(config.get("id").getAsString())||m.port()!=config.get("port").getAsInt())throw new IllegalStateException("Runtime not verified");
+                validateService(JsonParser.parseString(new LocalTransport(m.origin()).request("/v1/runtime/status","GET",null,Map.of())).getAsJsonObject(),m);
+                lastId=m.id();lastSuccess=System.nanoTime();return discover();
+            }catch(Exception e){failure=e;if(attempt==0)Thread.sleep(350);}
+            finally{if(p.isAlive())p.destroyForcibly();}
+        }
+        throw failure==null?new IllegalStateException("Runtime unavailable"):failure;
     }
 }

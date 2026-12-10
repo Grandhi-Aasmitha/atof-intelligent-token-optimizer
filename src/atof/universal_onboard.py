@@ -259,7 +259,7 @@ def main(argv=None):
         except Exception:
             print(json.dumps({"state":"unavailable"}));return 1
     if a.remove:
-        if a.ide!="vscode" or not a.config or a.allow or a.export_eclipse or a.confirm:
+        if a.ide not in ("vscode","intellij") or not a.config or a.allow or a.export_eclipse or a.confirm or a.discover or a.inspect:
             p.error("Invalid removal options")
         try:
             result=disconnect(a.ide,a.workspace,a.config)

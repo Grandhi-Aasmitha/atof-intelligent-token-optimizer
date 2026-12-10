@@ -8,7 +8,6 @@ import java.net.URI;
 /** The same loopback service used by VS Code; no separate optimizer. */
 final class AtofClient {
     private final LocalTransport transport;
-    AtofClient() { this(new LocalTransport(System.getProperty("atof.apiUrl", "http://127.0.0.1:8081"))); }
     AtofClient(LocalTransport transport) { this.transport=transport; }
     URI dashboard() { return transport.dashboard(); }
     private JsonObject call(String route, String method, JsonObject body, Map<String,String> headers) throws Exception {
@@ -19,6 +18,15 @@ final class AtofClient {
         JsonObject body=new JsonObject();body.addProperty("enabled",enabled);
         return call("/v1/control/enabled","PUT",body,Map.of("X-ATOF-Control","1"));
     }
+    JsonObject verify() throws Exception {
+        JsonObject report=call("/v1/verification/quick","POST",new JsonObject(),Map.of("X-ATOF-Control","1"));
+        return report;
+    }
+    JsonObject verificationStatus() throws Exception {
+        return call("/v1/verification/live-status","GET",null,Map.of());
+    }
+    JsonObject runtimeStatus() throws Exception {return call("/v1/runtime/status","GET",null,Map.of());}
+    JsonObject universalStatus() throws Exception {return call("/v1/universal/status","GET",null,Map.of());}
     static JsonObject payload(String task,String text) {
         Evidence.validate(task,text);
         JsonObject body=new JsonObject();body.addProperty("task",task);

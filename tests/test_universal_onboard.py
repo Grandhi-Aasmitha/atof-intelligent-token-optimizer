@@ -100,6 +100,31 @@ def test_safe_disconnect_preserves_other_mcp_entries(local,monkeypatch):
     assert not credential.exists()
     assert not reg.status()["clients"]
 
+def test_intellij_disconnect_preserves_existing_mcp_servers(local,monkeypatch):
+    import sys
+    from atof.universal_onboard import disconnect
+    from atof.universal_bridge import location
+    home,root,reg,port=local
+    target=home/".config"/"github-copilot"/"intellij"/"mcp.json"
+    target.parent.mkdir(parents=True)
+    target.write_text(json.dumps({"servers":{"existing":{"type":"http","url":"http://127.0.0.1:9988/mcp"}}}))
+    monkeypatch.setattr(sys,"frozen",True,raising=False)
+    monkeypatch.setattr(sys,"executable",str(home/"ATOF-Runtime.exe"))
+    result=connect("intellij",root,["app.log"],port,target,registry=reg,home=home)
+    client_id=result["client_id"];credential=location(reg,client_id)
+    reg.revoke(client_id)
+    removed=disconnect("intellij",root,target,registry=reg,home=home)
+    assert removed=={"removed":True,"state":"disconnected"}
+    data=json.loads(target.read_text())
+    assert data["servers"]=={"existing":{"type":"http","url":"http://127.0.0.1:9988/mcp"}}
+    assert not credential.exists() and not reg.status()["clients"]
+
+def test_intellij_disconnect_cli_is_supported(monkeypatch,capsys,tmp_path):
+    import atof.universal_onboard as onboard
+    monkeypatch.setattr(onboard,"disconnect",lambda ide,workspace,config:{"removed":True,"state":"disconnected"})
+    assert onboard.main(["--ide","intellij","--workspace",str(tmp_path),"--config",str(tmp_path/"mcp.json"),"--remove"])==0
+    assert json.loads(capsys.readouterr().out)=={"removed":True,"state":"disconnected"}
+
 def test_disconnect_refuses_modified_atof_entry(local):
     from atof.universal_onboard import disconnect
     home,root,reg,port=local

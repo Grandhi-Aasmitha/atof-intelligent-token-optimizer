@@ -8,6 +8,8 @@
 4. Select **Connect Copilot**. Review the requested project files and approve the local Copilot integration. ATOF does not ask for Copilot credentials.
 5. Confirm the supported tool appears in Copilot Chat. Tool availability does not guarantee that Copilot will select it for every request.
 
+For IntelliJ IDEA, install **ATOF-IntelliJ-252.zip** on 252.* or **ATOF-IntelliJ-263.zip** on 263.* using **Settings > Plugins > gear > Install Plugin from Disk**. Restart if requested, then open **View > Tool Windows > ATOF** and use the same **Connect Copilot** and shared ON/OFF controls. Use the ZIP matching your IDE build; the plugin requires the Team Edition Windows runtime above. See [Phase 18 IntelliJ integration](UNIVERSAL_PHASE_18_INTELLIJ_INTEGRATION.md).
+
 ## Daily use
 
 - Open Copilot Chat and work normally. For supported source retrieval, Copilot can call the ATOF extension tool; approved MCP and native hook paths are also available where configured.
