@@ -24,7 +24,7 @@ test('runtime startup is shared across windows and validates the service identit
   const previous=process.env[envName];
   process.env[envName]=localAppData;
   try{
-    const root=path.join(localAppData,'ATOF','runtime'),exe=path.join(root,'ATOF-Runtime.exe');
+    const root=process.platform==='win32'?path.join(localAppData,'ATOF','runtime'):path.join(localAppData,'.atof','runtime'),exe=path.join(root,'ATOF-Runtime.exe');
     fs.mkdirSync(root,{recursive:true});fs.writeFileSync(exe,'fixture');
     const config={schema:'atof-local-runtime/1',id:'b'.repeat(32),port:8197,autostart:true};
     fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify(config));
@@ -58,7 +58,7 @@ test('explicit runtime suspension is never resumed automatically',async()=>{
   const previous=process.env[envName];
   process.env[envName]=localAppData;
   try{
-    const root=path.join(localAppData,'ATOF','runtime');
+    const root=process.platform==='win32'?path.join(localAppData,'ATOF','runtime'):path.join(localAppData,'.atof','runtime');
     fs.mkdirSync(root,{recursive:true});fs.writeFileSync(path.join(root,'ATOF-Runtime.exe'),'fixture');
     fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify({schema:'atof-local-runtime/1',id:'c'.repeat(32),port:8201,autostart:false}));
     let launches=0;
