@@ -38,7 +38,7 @@ class ExistingEngine:
         from .delivery import policy_enabled
         return policy_enabled()
 
-    def optimize(self, task, kind, files, agent="copilot"):
+    def optimize(self, task, kind, files, agent="copilot", client_surface=None):
         from .models import OptimizeRequest
         from .service import optimize
         from .orchestrator import compose,source_sections
@@ -56,7 +56,7 @@ class ExistingEngine:
         # that was already sent to a client before a concurrent policy change.
         if not self.enabled():
             return None
-        try:record(response)
+        try:record(response,client_surface=client_surface)
         except (OSError,ValueError,RuntimeError,sqlite3.Error):pass
         return {'text':gate.payload,'request_id':r.request_id,'before':gate.before,'after':gate.after,
                 'features':r.executed_features,'reason':gate.reason,'accepted':gate.accepted}
@@ -108,7 +108,7 @@ class Universal:
         if not self.engine.enabled():return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         try:
             if isinstance(self.engine,ExistingEngine):
-                outcome=self.engine.optimize(data.task,data.kind,files,agent=grant.agent)
+                outcome=self.engine.optimize(data.task,data.kind,files,agent=grant.agent,client_surface=grant.ide)
             else:
                 outcome=self.engine.optimize(data.task,data.kind,files)
         except Exception:

@@ -17,7 +17,7 @@ To add local Codex CLI/IDE or Claude Code CLI/IDE support, use **Connect Codex**
 - Open Copilot Chat and work normally. For supported source retrieval, Copilot can call the ATOF extension tool; approved MCP and native hook paths are also available where configured.
 - Use the Control Center to view the effective shared **ON/OFF** policy. OFF disables ATOF transformations and does not disable normal Copilot.
 - Select **Verify ATOF** to run the packaged, offline Phase 13 checks. No paid model call is made.
-- Select **View Dashboard** for existing local reports. Token reductions are estimates; they are not provider billed savings.
+- Select **View Dashboard** for the unified local dashboard. Overview defaults to agent activity and supports date, agent, and provenance filters; diagnostics and owned-app activity remain selectable. Use Feature Analytics for observed execution counts, History for recent events, and Verification Center for offline checks. Token reductions are estimates; they are not provider billed savings. Optional cross-workspace monitoring credentials are not required for local activity.
 - ATOF starts the installed runtime only when its manifest permits autostart. A runtime you explicitly suspended stays stopped until you choose **Start or Resume Runtime**.
 
 The runtime chooses its port during installation. The extension discovers that port; do not enter a URL or start a Python process. If the runtime is missing or incompatible, reinstall or repair it with the Windows installer. The Team Edition bundle includes checksums and build metadata; follow organization policy for unsigned packages.

@@ -244,8 +244,12 @@ def main(argv=None):
     sub=p.add_subparsers(dest="command",required=True)
     r=sub.add_parser("register");r.add_argument("--port",type=int);r.add_argument("--allow-alternate",action="store_true")
     for name in ("ensure","start","stop","unregister","status","serve","validate"):sub.add_parser(name)
+    sub.add_parser("verify",help="Run isolated offline Phase 13 verification")
     a=p.parse_args(argv);directory=root()
     try:
+        if a.command=="verify":
+            from .phase13_verify import main as verify_main
+            return verify_main([])
         # Do not register or launch from an untrusted workspace interpreter.
         if Path(sys.executable).absolute()!=interpreter(directory).absolute():
             raise ValueError("Use the installed managed runtime interpreter")

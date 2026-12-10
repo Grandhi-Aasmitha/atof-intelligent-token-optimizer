@@ -15,10 +15,9 @@ def automated():
     if not _lock.acquire(blocking=False):
         raise RuntimeError("Verification already running")
     try:
-        if getattr(sys, "frozen", False):
-            from .phase13_verify import run
-            return run()
-        proc = subprocess.run([sys.executable, "-m", "atof.phase13_verify"],
+        command = ([sys.executable, "verify"] if getattr(sys, "frozen", False)
+                   else [sys.executable, "-m", "atof.phase13_verify"])
+        proc = subprocess.run(command,
                               capture_output=True, timeout=90, check=False)
         result = json.loads(proc.stdout)
         if proc.returncode not in (0, 1) or result.get("schema") != "atof-phase13/1":

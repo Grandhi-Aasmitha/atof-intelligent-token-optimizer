@@ -23,7 +23,9 @@ def connect(path):
       fidelity_status TEXT NOT NULL, before_estimate INTEGER NOT NULL,
       after_estimate INTEGER, reduction_estimate INTEGER, reduction_pct REAL,
       duration_ms REAL, provider_tokens_saved INTEGER, feature_outcomes_json TEXT NOT NULL)""")
-    conn.execute('CREATE TABLE IF NOT EXISTS request_provenance (request_id TEXT PRIMARY KEY, source_kind TEXT NOT NULL)')
+    conn.execute("CREATE TABLE IF NOT EXISTS request_provenance (request_id TEXT PRIMARY KEY, source_kind TEXT NOT NULL, client_surface TEXT NOT NULL DEFAULT 'unknown')")
+    if 'client_surface' not in {row[1] for row in conn.execute('PRAGMA table_info(request_provenance)')}:
+        conn.execute("ALTER TABLE request_provenance ADD COLUMN client_surface TEXT NOT NULL DEFAULT 'unknown'")
     conn.execute('CREATE TABLE IF NOT EXISTS request_diagnostics (request_id TEXT PRIMARY KEY, control_policy TEXT NOT NULL, decisions_json TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS client_receipts (request_id TEXT PRIMARY KEY, outcome TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS native_events (request_id TEXT PRIMARY KEY, session_ref TEXT NOT NULL, workspace_ref TEXT NOT NULL, event_name TEXT NOT NULL, reason TEXT NOT NULL)')
@@ -33,7 +35,7 @@ def connect(path):
     conn.execute('CREATE TABLE IF NOT EXISTS delivery_handoffs (request_id TEXT PRIMARY KEY, channel TEXT NOT NULL, client_id TEXT NOT NULL, challenge_digest TEXT NOT NULL, expires_at REAL NOT NULL, emitted_at TEXT)')
     return conn
 
-def record(response, native=None):
+def record(response, native=None, client_surface=None):
     path=db_path()
     if path is None: return False
     r=(response.report if response.report.execution_transport == 'vscode_chat_tool' else applied_response(response).report)
@@ -45,7 +47,8 @@ def record(response, native=None):
            r.original_estimated_tokens,r.optimized_estimated_tokens,
            r.estimated_reduction_tokens,r.estimated_reduction_percent,
            r.execution_duration_ms,None,json.dumps(features,separators=(",",":"))))
-        conn.execute("INSERT OR IGNORE INTO request_provenance VALUES (?,?)", (r.request_id, r.source_kind))
+        surface=client_surface if client_surface in ('vscode','intellij','codex_cli','codex_ide','claude_code_cli','claude_code_ide','eclipse') else 'unknown'
+        conn.execute("INSERT INTO request_provenance(request_id,source_kind,client_surface) VALUES (?,?,?) ON CONFLICT(request_id) DO UPDATE SET client_surface=CASE WHEN excluded.client_surface!='unknown' THEN excluded.client_surface ELSE request_provenance.client_surface END", (r.request_id, r.source_kind, surface))
         raw = response.report
         # Only registry IDs, fixed decision codes and counts; never store source or prompts.
         trace = [{"id":d.feature_id,"status":d.status,"reason":d.reason,
@@ -89,7 +92,7 @@ def history(limit=50):
     if not path.is_file():return {"enabled":True,"records":[]}
     with closing(connect(path)) as conn, conn:
         conn.row_factory=sqlite3.Row
-        rows=conn.execute("SELECT m.*, COALESCE(p.source_kind, 'legacy_unknown') AS source_kind, d.control_policy, d.decisions_json, c.outcome AS client_reported_outcome, n.session_ref AS native_session_ref, n.workspace_ref AS native_workspace_ref, n.event_name AS native_event, n.reason AS native_reason, t.turn_ref AS native_turn_ref, a.summary_json AS application_effects_json, h.channel AS handoff_channel, h.emitted_at AS handoff_emitted_at FROM request_metrics m LEFT JOIN request_provenance p ON m.request_id=p.request_id LEFT JOIN request_diagnostics d ON m.request_id=d.request_id LEFT JOIN client_receipts c ON m.request_id=c.request_id LEFT JOIN native_events n ON m.request_id=n.request_id LEFT JOIN native_turn_refs t ON m.request_id=t.request_id LEFT JOIN application_effects a ON m.request_id=a.request_id LEFT JOIN delivery_handoffs h ON m.request_id=h.request_id ORDER BY m.timestamp_utc DESC,m.request_id DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
+        rows=conn.execute("SELECT m.*, COALESCE(p.source_kind, 'legacy_unknown') AS source_kind, COALESCE(NULLIF(p.client_surface,'unknown'),CASE WHEN n.event_name IS NOT NULL THEN 'vscode' ELSE 'unknown' END) AS client_surface, d.control_policy, d.decisions_json, c.outcome AS client_reported_outcome, n.session_ref AS native_session_ref, n.workspace_ref AS native_workspace_ref, n.event_name AS native_event, n.reason AS native_reason, t.turn_ref AS native_turn_ref, a.summary_json AS application_effects_json, h.channel AS handoff_channel, h.emitted_at AS handoff_emitted_at FROM request_metrics m LEFT JOIN request_provenance p ON m.request_id=p.request_id LEFT JOIN request_diagnostics d ON m.request_id=d.request_id LEFT JOIN client_receipts c ON m.request_id=c.request_id LEFT JOIN native_events n ON m.request_id=n.request_id LEFT JOIN native_turn_refs t ON m.request_id=t.request_id LEFT JOIN application_effects a ON m.request_id=a.request_id LEFT JOIN delivery_handoffs h ON m.request_id=h.request_id ORDER BY m.timestamp_utc DESC,m.request_id DESC LIMIT ?",(min(200,max(1,limit)),)).fetchall()
     records=[]
     for row in rows:
         item=dict(row)
@@ -155,6 +158,53 @@ def summary(limit=200):
       "feature_outcomes":outcomes,"verified_provider_tokens_saved":None,
       "verified_provider_savings_available":False,"measurement_method":"local_heuristic_estimate",
       "note":"Only reducing candidates included. Not provider billed token savings."}
+
+def filtered_history(*, limit=50, offset=0, start=None, end=None, agent=None, source_kind=None, ide=None):
+    """Bounded, parameterized history page for the local dashboard."""
+    path=db_path()
+    if path is None:
+        return {"enabled":False,"records":[],"total":0,"offset":0,"limit":limit}
+    if not path.is_file():
+        return {"enabled":True,"records":[],"total":0,"offset":0,"limit":limit}
+    limit=min(200,max(1,int(limit))); offset=max(0,int(offset))
+    where=[]; params=[]
+    if start:
+        where.append("m.timestamp_utc >= ?"); params.append(start)
+    if end:
+        where.append("m.timestamp_utc < ?"); params.append(end)
+    if agent:
+        where.append("m.agent = ?"); params.append(agent)
+    if source_kind:
+        where.append("COALESCE(p.source_kind, 'legacy_unknown') = ?"); params.append(source_kind)
+    if ide:
+        where.append("COALESCE(NULLIF(p.client_surface,'unknown'), CASE WHEN n.event_name IS NOT NULL THEN 'vscode' ELSE 'unknown' END) = ?"); params.append(ide)
+    clause=(' WHERE '+' AND '.join(where)) if where else ''
+    joins=" FROM request_metrics m LEFT JOIN request_provenance p ON m.request_id=p.request_id LEFT JOIN request_diagnostics d ON m.request_id=d.request_id LEFT JOIN client_receipts c ON m.request_id=c.request_id LEFT JOIN native_events n ON m.request_id=n.request_id LEFT JOIN native_turn_refs t ON m.request_id=t.request_id LEFT JOIN application_effects a ON m.request_id=a.request_id LEFT JOIN delivery_handoffs h ON m.request_id=h.request_id"
+    with closing(connect(path)) as conn, conn:
+        conn.row_factory=sqlite3.Row
+        total=conn.execute("SELECT COUNT(*)"+joins+clause,params).fetchone()[0]
+        rows=conn.execute("SELECT m.*, COALESCE(p.source_kind, 'legacy_unknown') AS source_kind, COALESCE(NULLIF(p.client_surface,'unknown'),CASE WHEN n.event_name IS NOT NULL THEN 'vscode' ELSE 'unknown' END) AS client_surface, d.control_policy, d.decisions_json, c.outcome AS client_reported_outcome, n.session_ref AS native_session_ref, n.workspace_ref AS native_workspace_ref, n.event_name AS native_event, n.reason AS native_reason, t.turn_ref AS native_turn_ref, a.summary_json AS application_effects_json, h.channel AS handoff_channel, h.emitted_at AS handoff_emitted_at"+joins+clause+" ORDER BY m.timestamp_utc DESC,m.request_id DESC LIMIT ? OFFSET ?",params+[limit,offset]).fetchall()
+    # Reuse established evidence interpretation while preserving SQL filtering/page bounds.
+    records=[]
+    for row in rows:
+        item=dict(row); effects=item.pop('application_effects_json',None)
+        item['application_effects']=json.loads(effects) if effects else None
+        outcomes=json.loads(item.pop('feature_outcomes_json')); stored=item.pop('decisions_json')
+        item['feature_diagnostics']=json.loads(stored) if stored is not None else None
+        trace=item['feature_diagnostics'] if stored is not None else outcomes
+        item['skip_reasons']=[f for f in trace if f.get('status')!='executed']
+        candidate=item['after_estimate'] is not None and (item['reduction_estimate'] or 0)>0
+        if candidate: item['optimization_outcome']='candidate_generated'
+        elif item['control_policy'] in ('disabled','request_disabled','settings_unavailable'): item['optimization_outcome']=item['control_policy']
+        elif stored is None: item['optimization_outcome']='legacy_diagnostics_unavailable'
+        elif not trace: item['optimization_outcome']='no_eligible_evidence_or_strategy'
+        else: item['optimization_outcome']='no_accepted_reduction' if any(f['status']!='failed' for f in trace) else 'optimizer_failed'
+        item['features']=[f for f in outcomes if f.get('status')=='executed'] if candidate else []
+        from .delivery_receipts import stage
+        item['delivery_stage']=stage(item); item['model_consumption_verified']=False; item['provider_savings_verified']=False
+        records.append(item)
+    return {"enabled":True,"records":records,"total":total,"offset":offset,"limit":limit,
+            "has_more":offset+len(records)<total,"coverage":"filtered_sql_page"}
 
 def native_receipt(request_id):
     """Client prepared accepted tool output; no assertion of model consumption."""

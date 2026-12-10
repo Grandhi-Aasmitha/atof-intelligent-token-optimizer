@@ -8,7 +8,7 @@ from ..service import optimize
 from ..reporting import applied_response
 
 app=FastAPI(title='ATOF Phase 8',version='0.8.0')
-DASHBOARD_REVISION = 'universal-simple-v14'
+DASHBOARD_REVISION = 'universal-team-v20'
 NO_CACHE_HEADERS = {'Cache-Control':'no-store, no-cache, must-revalidate, max-age=0',
                     'Pragma':'no-cache', 'Expires':'0',
                     'X-ATOF-Dashboard-Revision':DASHBOARD_REVISION}
@@ -53,7 +53,9 @@ def agent_capabilities():
 
 # Local unauthenticated developer dashboard: bind server to loopback only.
 from fastapi.responses import HTMLResponse
-from ..analytics import history as analytics_history, summary as analytics_summary
+from ..analytics import history as analytics_history, summary as analytics_summary, filtered_history
+from fastapi.responses import Response
+import csv, io, json, uuid
 
 @app.get('/dashboard',response_class=HTMLResponse,include_in_schema=False)
 def dashboard():
@@ -67,6 +69,66 @@ def dashboard_history(limit:int=50):
 @app.get('/v1/analytics/summary')
 def dashboard_summary(limit:int=200):
     return analytics_summary(limit)
+
+@app.get('/v1/analytics/report')
+def analytics_report(request: Request, start: str | None=None, end: str | None=None,
+                     agent: str | None=None, source_kind: str | None=None,
+                     limit: int=200, offset: int=0, ide: str | None=None):
+    _local_control_access(request)
+    allowed_surfaces={'vscode','intellij','codex_cli','codex_ide','claude_code_cli','claude_code_ide','eclipse','unknown'}
+    if ide and ide not in allowed_surfaces: raise HTTPException(400,'Unsupported IDE/CLI surface')
+    page=filtered_history(limit=limit,offset=offset,start=start,end=end,agent=agent,source_kind=source_kind,ide=ide)
+    rows=page['records']; candidates=[r for r in rows if r['optimization_outcome']=='candidate_generated']
+    before=sum(r['before_estimate'] for r in candidates); after=sum(r['after_estimate'] for r in candidates)
+    by_agent={}; by_ide={}; by_day={}; outcomes={}; feature_counts={}; feature_stats={}
+    for r in rows:
+        by_agent[r['agent']]=by_agent.get(r['agent'],0)+1
+        surface=r['client_surface'];by_ide[surface]=by_ide.get(surface,0)+1
+        day=r['timestamp_utc'][:10]; by_day[day]=by_day.get(day,0)+1
+        outcomes[r['optimization_outcome']]=outcomes.get(r['optimization_outcome'],0)+1
+        for f in r['features']: feature_counts[f['id']]=feature_counts.get(f['id'],0)+1
+        for f in (r.get('feature_diagnostics') or r['features']):
+            stats=feature_stats.setdefault(f['id'],{"eligible_requests":0,"executed":0,"skipped":0,"blocked":0,"failed":0,"latest_execution":None})
+            stats['eligible_requests']+=1
+            status=f.get('status')
+            if status=='executed':
+                stats['executed']+=1
+                if stats['latest_execution'] is None or r['timestamp_utc']>stats['latest_execution']:stats['latest_execution']=r['timestamp_utc']
+            elif status in ('blocked','failed'): stats[status]+=1
+            elif status is not None: stats['skipped']+=1
+    from .. import __version__
+    return {"schema":"atof-local-report/1","atof_version":__version__,"report_id":str(uuid.uuid4()),"generated_at":__import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat(),
+      "enabled":page['enabled'],"filters":{"start":start,"end":end,"agent":agent,"source_kind":source_kind},
+      "scope":{"returned":len(rows),"matching":page['total'],"offset":offset,"limit":page['limit'],"has_more":page['has_more'],"coverage":"bounded_page_latest_first"},
+      "requests_by_agent":by_agent,"requests_by_ide":by_ide,"requests_by_day":by_day,"outcomes":outcomes,"feature_execution_counts":feature_counts,"feature_analytics":feature_stats,
+      "candidate_requests":len(candidates),"estimated_original_tokens":before if candidates else None,
+      "estimated_optimized_tokens":after if candidates else None,"estimated_tokens_removed":max(0,before-after) if candidates else None,
+      "estimated_reduction_percent":round(100*(before-after)/before,2) if before else None,
+      "verified_provider_tokens_saved":None,"provider_savings_verified":False,
+      "actual_cost_savings":"Unverified","verification_status":"NOT_TESTED","records":rows}
+
+@app.get('/v1/analytics/export')
+def export_analytics(request: Request, format: str='json', start: str | None=None, end: str | None=None,
+                     agent: str | None=None, source_kind: str | None=None, ide: str | None=None):
+    _local_control_access(request)
+    if format not in ('json','csv'): raise HTTPException(400,'format must be json or csv')
+    report=analytics_report(request,start,end,agent,source_kind,200,0,ide)
+    # Exports are metadata-only and omit session, workspace, turn and handoff references.
+    for row in report['records']:
+        for key in ('native_session_ref','native_workspace_ref','native_turn_ref','handoff_channel','handoff_emitted_at'):
+            row.pop(key,None)
+    if format=='json':
+        return Response(json.dumps(report,ensure_ascii=False),media_type='application/json',
+                        headers={'Content-Disposition':'attachment; filename="atof-local-report.json"'})
+    out=io.StringIO(newline=''); fields=('timestamp_utc','request_id','agent','client_surface','source_kind','transport','optimization_outcome','before_estimate','after_estimate','reduction_estimate','reduction_pct','fidelity_status','delivery_stage')
+    writer=csv.DictWriter(out,fieldnames=fields); writer.writeheader()
+    for row in report['records']:
+        safe={k:row.get(k) for k in fields}
+        for key,value in safe.items():
+            if isinstance(value,str) and value[:1] in ('=','+','-','@','\t','\r'): safe[key]="'"+value
+        writer.writerow(safe)
+    return Response(out.getvalue(),media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition':'attachment; filename="atof-local-report.csv"'})
 
 # Phase 7: explicit user-selected text, not automatic interception.
 from ..ide import IDERequest, optimize_selection

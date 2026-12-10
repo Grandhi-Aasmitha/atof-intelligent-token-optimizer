@@ -41,6 +41,8 @@ def test_journal_comparison_and_boundaries():
     assert c.post("/v1/verification/compare-journals",headers=h,json={**data,"matched":False}).status_code==422
     assert c.get("/v1/verification/live-status").status_code==200
     assert "Verify ATOF (Phase 13)" in c.get("/dashboard").text
+    assert all(label in c.get("/dashboard").text for label in
+               ("Overview","Agent Connections","Live Optimization","Feature Analytics","History","Verification Center"))
 
 def test_quick_verification_error_includes_diagnostic(monkeypatch):
     from atof import quick_verify
