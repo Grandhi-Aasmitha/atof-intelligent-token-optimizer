@@ -1,5 +1,11 @@
 # Install ATOF without local build tools
 
+## Team Edition for VS Code
+
+For the no-Python team workflow, download the **ATOF-Team-Edition** artifact from a successful [package workflow run](https://github.com/Grandhi-Aasmitha/atof-intelligent-token-optimizer/actions/workflows/package-atof.yml) on the intended commit. Extract the outer artifact ZIP, install **ATOF-Windows-Setup.exe** once, then install **ATOF-VSCode.vsix** through VS Code > Extensions > Install from VSIX. See [Team Edition Quick Start](TEAM_EDITION_QUICK_START.md). The Control Center discovers the runtime port and provides onboarding, shared ON/OFF, verification, reports, and diagnostics.
+
+The individual ATOF-Core-Windows bundle below remains a Python-based developer option; it is not the standalone Team Edition runtime.
+
 Build workflow: [ATOF installable packages](https://github.com/Grandhi-Aasmitha/atof-intelligent-token-optimizer/actions/workflows/package-atof.yml).
 Select a successful job from a run for feature/phase-1-foundation and the desired commit. Each job independently uploads its package after build/shape checks. GitHub wraps each artifact in a download ZIP: extract that outer ZIP first, then use the inner file. Artifacts are retained for 30 days. No marketplace publication, release tag or unsigned installer execution is automated.
 
@@ -13,7 +19,7 @@ Select a successful job from a run for feature/phase-1-foundation and the desire
 
 Verify the inner file SHA256 using Get-FileHash -Algorithm SHA256 and compare SHA256SUMS.txt. BUILD-INFO.json identifies the source commit. Checksums are integrity metadata, not signing or proof of runtime compatibility. Follow organization policy for unsigned packages. Do not disable security or install restrictions.
 
-Use one shared local service on port 8081. You can keep using the existing source launcher instead of the Windows bundle:
+For the Python-based developer package only, you can run a local service on port 8081 using the source launcher:
 ~~~powershell
 py -3.11 scripts/start_atof.py --port 8081
 ~~~

@@ -1,6 +1,6 @@
 ; ATOF Team Edition per-user installer
 #ifndef AtofVersion
-#define AtofVersion "0.17.0"
+#define AtofVersion "0.18.0"
 #endif
 
 [Setup]

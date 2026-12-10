@@ -54,7 +54,8 @@ def snapshot(path):
     return data,value
 
 def entry(ide,python,client_id):
-    result={"command":str(python),"args":["-I","-m","atof.universal_bridge","--id",client_id]}
+    packaged = getattr(sys,"frozen",False) and Path(sys.executable).name.lower()=="atof-runtime.exe"
+    result={"command":str(python),"args":(["mcp","--id",client_id] if packaged else ["-I","-m","atof.universal_bridge","--id",client_id])}
     if ide=="vscode":result.update(type="stdio",tools=["atof_status","atof_read_context"])
     return result
 
@@ -170,6 +171,55 @@ def connect(ide,workspace,files,port,config,*,registry=None,home=None,status=ser
         raise
     return {"client_id":client_id,"ide":ide,"configured":True,"model_consumption_verified":False}
 
+def disconnect(ide,workspace,config,*,registry=None,home=None):
+    """Remove only the exact ATOF entry created by this installer."""
+    registry=registry or Registry()
+    root=Path(workspace).resolve(strict=True)
+    target=config_target(ide,config,root,home)
+    original,data=snapshot(target)
+    key="mcpServers" if ide=="vscode" else "servers"
+    servers=data.get(key,{})
+    if not isinstance(servers,dict):
+        raise ValueError("Invalid server configuration")
+    value=servers.get(NAME)
+    if value is None:
+        return {"removed":False,"state":"not_configured"}
+    args=value.get("args") if isinstance(value,dict) else None
+    client_id=args[-1] if isinstance(args,list) and args else None
+    if not isinstance(client_id,str) or not __import__("re").fullmatch(ide+"-[0-9a-f]{16}",client_id):
+        raise ValueError("ATOF entry is not recognized")
+    current=value==entry(ide,sys.executable,client_id)
+    packaged_legacy=False
+    if ide=="vscode" and isinstance(value,dict):
+        command=value.get("command")
+        executable=Path(command) if isinstance(command,str) else Path(".")
+        runtime_command=executable.name.lower()=="atof-runtime.exe" and value.get("args")==["mcp","--id",client_id]
+        python_command=(executable.name.lower() in ("python","python.exe","python3","python3.exe")
+                        and value.get("args")==["-I","-m","atof.universal_bridge","--id",client_id])
+        packaged_legacy=(value.get("type")=="stdio" and value.get("tools")==["atof_status","atof_read_context"]
+                         and executable.is_absolute() and (runtime_command or python_command))
+    if not current and not packaged_legacy:
+        raise ValueError("ATOF entry was changed; refusing to remove it")
+    # Revalidate the same approved workspace grant before changing either store.
+    try:
+        credential=load_credential(registry,client_id)
+        grant=registry.authenticate("Bearer "+credential["token"])
+    except (OSError,ValueError):
+        grant=None
+    if grant and (grant.client_id!=client_id or grant.ide!=ide or grant.root!=root):
+        raise ValueError("ATOF authorization belongs to another workspace")
+    updated=dict(data)
+    updated_servers=dict(servers)
+    del updated_servers[NAME]
+    updated[key]=updated_servers
+    replace_config(target,original,(json.dumps(updated,indent=2,ensure_ascii=False)+"\n").encode("utf-8"))
+    registry.revoke(client_id)
+    credential_path=location(registry,client_id)
+    if credential_path.exists():
+        _plain(credential_path,directory=False)
+        credential_path.unlink()
+    return {"removed":True,"state":"disconnected"}
+
 def export_eclipse(workspace,files,port,*,registry=None,status=service_status):
     """Prepare an approved local grant and token-free JSON for public Eclipse settings.
     Never edit private Copilot preferences or claim server discovery.
@@ -198,6 +248,7 @@ def main(argv=None):
     p.add_argument("--discover",action="store_true");p.add_argument("--inspect",action="store_true")
     p.add_argument("--config");p.add_argument("--export-eclipse",action="store_true");p.add_argument("--port",type=int,default=8080)
     p.add_argument("--confirm",action="store_true")
+    p.add_argument("--remove",action="store_true")
     a=p.parse_args(argv)
     if a.discover or a.inspect:
         if a.ide=="eclipse" or a.export_eclipse or a.allow or (a.discover and a.inspect):
@@ -207,6 +258,15 @@ def main(argv=None):
             print(json.dumps(result));return 0
         except Exception:
             print(json.dumps({"state":"unavailable"}));return 1
+    if a.remove:
+        if a.ide!="vscode" or not a.config or a.allow or a.export_eclipse or a.confirm:
+            p.error("Invalid removal options")
+        try:
+            result=disconnect(a.ide,a.workspace,a.config)
+            print(json.dumps(result));return 0
+        except Exception:
+            print("ATOF disconnect failed. The existing configuration was not changed; inspect it manually.",file=sys.stderr)
+            return 1
     if not a.confirm or not a.allow:p.error("Explicit file approval required")
     if a.ide=="eclipse":
         if not a.export_eclipse or a.config:p.error("Eclipse requires --export-eclipse and no --config")

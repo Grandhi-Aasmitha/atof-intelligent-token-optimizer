@@ -73,9 +73,11 @@ def test_vscode_archive_structure(tmp_path):
     archive(path,{"extension/package.json":"{}"})
     with pytest.raises(ValueError,match="runtime files missing"):
         pack.stage("vscode",tmp_path)
-    archive(path,{"extension/package.json":json.dumps({"name":"atof-selection-optimizer","publisher":"atof-local"}),
+    version=json.loads((ROOT/"ide/vscode/package.json").read_text())["version"]
+    archive(path,{"extension/package.json":json.dumps({"name":"atof-selection-optimizer","publisher":"atof-local","version":version,"engines":{"vscode":"^1.105.0"}}),
                   "extension.vsixmanifest":"fixture","[Content_Types].xml":"fixture",
-                  "extension/extension.js":"fixture","extension/client.js":"fixture","extension/owned.js":"fixture"})
+                  "extension/extension.js":"fixture","extension/client.js":"fixture","extension/owned.js":"fixture",
+                  "extension/control-center.js":"fixture","extension/resources/atof.svg":"fixture"})
     assert pack.stage("vscode",tmp_path).read_bytes()==path.read_bytes()
 
 
@@ -90,7 +92,7 @@ def test_core_bundle_requires_phase11_acceptance_module(tmp_path):
     }
     wheelhouse = tmp_path / "package-staging/wheelhouse"
     wheelhouse.mkdir(parents=True)
-    archive(wheelhouse / "atof_intelligent_token_optimizer-0.17.0-py3-none-any.whl",
+    archive(wheelhouse / "atof_intelligent_token_optimizer-0.18.0-py3-none-any.whl",
             {**{name: "fixture" for name in required},
              "atof/phase11_acceptance.py": "fixture"})
     (wheelhouse / "dependency-1.0-py3-none-any.whl").write_text("fixture")
@@ -105,7 +107,7 @@ def test_core_bundle_requires_phase11_acceptance_module(tmp_path):
     broken = tmp_path / "broken"
     bad_wheelhouse = broken / "package-staging/wheelhouse"
     bad_wheelhouse.mkdir(parents=True)
-    archive(bad_wheelhouse / "atof_intelligent_token_optimizer-0.17.0-py3-none-any.whl",
+    archive(bad_wheelhouse / "atof_intelligent_token_optimizer-0.18.0-py3-none-any.whl",
             {name: "fixture" for name in required})
     (bad_wheelhouse / "dependency-1.0-py3-none-any.whl").write_text("fixture")
     bad_windows = broken / "packaging/windows"

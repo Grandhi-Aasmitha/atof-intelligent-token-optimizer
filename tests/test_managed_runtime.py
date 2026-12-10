@@ -23,7 +23,7 @@ def test_frozen_runtime_falls_back_to_embedded_version(monkeypatch):
         runtime, "version", missing_metadata,
     )
     monkeypatch.setattr(runtime.sys, "frozen", True, raising=False)
-    assert runtime.package_version() == "0.17.0"
+    assert runtime.package_version() == "0.18.0"
 
 def test_frozen_package_data_uses_installed_sidecar(tmp_path, monkeypatch):
     from atof import package_data

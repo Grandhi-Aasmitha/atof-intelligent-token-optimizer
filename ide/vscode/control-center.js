@@ -1,0 +1,69 @@
+'use strict';
+
+function buildRows(state = {}) {
+  const rows = [];
+  const push = (id, label, description, command) => rows.push({id, label, description, command});
+  push('version', 'ATOF Team Edition', 'Extension ' + (state.version || 'unknown'));
+  const runtime = state.runtime;
+  push('runtime', 'Runtime', runtime?.connected ? 'Connected · port ' + runtime.port + ' · ' + runtime.version
+    : runtime?.suspended ? 'Suspended by user · Start or resume from Diagnostics'
+      : runtime?.installed ? 'Installed · ' + (runtime.reason || 'connection unavailable')
+        : 'Not installed · install ATOF-Windows-Setup.exe', 'atof.startRuntime');
+  const copilot = state.copilot || {};
+  push('copilot', 'Copilot integration', !copilot.installed ? 'GitHub Copilot extension not detected'
+    : copilot.unavailable ? 'Connection status unavailable'
+      : copilot.hooksConfigured ? 'Native hooks configured · host execution not observed'
+        : copilot.registered ? (copilot.discovered ? 'Registered · tool discovery observed' : 'Registered · discovery not observed')
+          : copilot.toolAvailable ? 'ATOF extension tool available · Copilot selects when relevant'
+            : 'Not connected · approval required', 'atof.connectUniversal');
+  const enabled = state.control?.available ? Boolean(state.control.settings?.enabled) : null;
+  push('policy', 'Optimization', enabled === null ? 'Runtime policy unavailable' : enabled ? 'ON · supported paths are eligible' : 'OFF · transformations disabled', 'atof.toggleOptimization');
+
+  const latest = state.latest;
+  push('tokens', 'Latest context estimate', latest && Number.isSafeInteger(latest.before_estimate) && Number.isSafeInteger(latest.after_estimate)
+    ? latest.before_estimate.toLocaleString() + ' → ' + latest.after_estimate.toLocaleString() + ' tokens'
+    : 'Unavailable · no eligible report');
+  push('removed', 'Estimated tokens removed', latest && Number.isSafeInteger(latest.reduction_estimate)
+    ? latest.reduction_estimate.toLocaleString() + ' (' + (typeof latest.reduction_pct === 'number' ? latest.reduction_pct.toFixed(1) + '%' : 'percentage unavailable') + ')'
+    : 'Unavailable · estimates only');
+  push('feature', 'Latest executed feature', latest?.features?.length
+    ? latest.features.map(f => f.id).join(', ') : 'None reported as executed');
+  push('activity', 'Latest activity', latest?.timestamp_utc || 'No activity');
+  push('delivery', 'Delivery and verification', latest
+    ? (latest.delivery_label || latest.delivery_status || 'Unverified') + ' · fidelity ' + (latest.fidelity_status || 'unknown')
+    : 'No report · host consumption and provider usage remain unverified');
+  push('verify', 'Verify ATOF', state.verification || 'Run local packaged-runtime checks', 'atof.verify');
+  push('connect', 'Connect Copilot', 'Guided, approval-based setup', 'atof.connectUniversal');
+  push('dashboard', 'View Dashboard', 'Open the existing local dashboard', 'atof.openDashboard');
+  push('diagnostics', 'View Diagnostics', 'Show detailed local integration status', 'atof.diagnostics');
+  return rows;
+}
+
+function createProvider(vscode, readState) {
+  const emitter = new vscode.EventEmitter();
+  let snapshot = {};
+  let refreshing = null;
+  const provider = {
+    onDidChangeTreeData: emitter.event,
+    async getChildren(element) {
+      if (element) return [];
+      if (!refreshing) refreshing = Promise.resolve().then(readState).then(value => { snapshot = value || {}; })
+        .catch(() => { snapshot = {version: snapshot.version, runtime: {reason: 'Status unavailable'}}; })
+        .finally(() => { refreshing = null; });
+      await refreshing;
+      return buildRows(snapshot).map(row => {
+        const item = new vscode.TreeItem(row.label, vscode.TreeItemCollapsibleState.None);
+        item.id = row.id;
+        item.description = row.description;
+        item.tooltip = row.description;
+        if (row.command) item.command = {command: row.command, title: row.label};
+        return item;
+      });
+    },
+    getTreeItem(item) { return item; },
+    refresh() { emitter.fire(undefined); },
+  };
+  return provider;
+}
+
+module.exports = {buildRows, createProvider};

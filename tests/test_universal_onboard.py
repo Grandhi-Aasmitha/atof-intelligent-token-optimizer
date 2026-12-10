@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi.testclient import TestClient
 from atof.universal import create_app
-from atof.universal_onboard import connect, insert, snapshot, export_eclipse
+from atof.universal_onboard import connect, insert, snapshot, export_eclipse, entry
 from atof.universal_security import Registry
 from atof.universal_bridge import Bridge, load_credential, protect, unprotect
 
@@ -69,6 +69,50 @@ def test_reject_project_config_and_wrong_service(local):
 
 def test_credential_roundtrip():
     assert unprotect(protect(b"local fixture"))==b"local fixture"
+
+def test_packaged_runtime_mcp_entry_uses_frozen_subcommand(monkeypatch,tmp_path):
+    import sys
+    monkeypatch.setattr(sys,"frozen",True,raising=False)
+    monkeypatch.setattr(sys,"executable",str(tmp_path/"ATOF-Runtime.exe"))
+    value=entry("vscode",sys.executable,"vscode-"+"a"*16)
+    assert value["command"]==sys.executable
+    assert value["args"]==["mcp","--id","vscode-"+"a"*16]
+
+def test_safe_disconnect_preserves_other_mcp_entries(local,monkeypatch):
+    import sys
+    from atof.universal_onboard import disconnect
+    from atof.universal_bridge import location
+    home,root,reg,port=local
+    target=home/".copilot"/"mcp-config.json"
+    target.parent.mkdir()
+    target.write_text(json.dumps({"mcpServers":{"existing":{"command":"other.exe"}}}))
+    result=connect("vscode",root,["app.log"],port,target,registry=reg,home=home)
+    client_id=result["client_id"]
+    credential=location(reg,client_id)
+    assert credential.is_file()
+    reg.revoke(client_id)  # Expired/revoked grants can still be removed safely.
+    monkeypatch.setattr(sys,"frozen",True,raising=False)
+    monkeypatch.setattr(sys,"executable",str(home/"ATOF-Runtime.exe"))
+    removed=disconnect("vscode",root,target,registry=reg,home=home)
+    assert removed=={"removed":True,"state":"disconnected"}
+    data=json.loads(target.read_text())
+    assert data["mcpServers"]=={"existing":{"command":"other.exe"}}
+    assert not credential.exists()
+    assert not reg.status()["clients"]
+
+def test_disconnect_refuses_modified_atof_entry(local):
+    from atof.universal_onboard import disconnect
+    home,root,reg,port=local
+    target=home/".copilot"/"mcp-config.json"
+    result=connect("vscode",root,["app.log"],port,target,registry=reg,home=home)
+    data=json.loads(target.read_text())
+    data["mcpServers"]["atof-universal"]["command"]="unrelated.exe"
+    target.write_text(json.dumps(data))
+    original=target.read_bytes()
+    with pytest.raises(ValueError,match="not recognized|changed"):
+        disconnect("vscode",root,target,registry=reg,home=home)
+    assert target.read_bytes()==original
+    assert reg.status()["clients"][0]["id"]==result["client_id"]
 
 
 def test_eclipse_export_then_same_bridge(local):

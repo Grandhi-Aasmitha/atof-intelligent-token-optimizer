@@ -215,13 +215,17 @@ jobs:
           $runtime = Resolve-Path (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
           & $runtime status
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hook = & $runtime hook userPromptSubmitted
+          if ($LASTEXITCODE -ne 0 -or $hook -ne "{}") { throw "Frozen hook dispatch failed: $hook" }
+          $help = & $runtime onboard --help
+          if ($LASTEXITCODE -ne 0 -or ($help -notmatch "--remove")) { throw "Frozen onboarding dispatch failed" }
       - name: Build Inno Setup installer
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
           if (-not (Test-Path $iscc)) { throw "ISCC.exe unavailable" }
-          & $iscc /O"package-out\installer" /DAtofVersion="0.17.0" packaging/windows/ATOF.iss
+          & $iscc /O"package-out\installer" /DAtofVersion="0.18.0" packaging/windows/ATOF.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate and stage installer
         run: python scripts/package_artifacts.py installer
@@ -259,7 +263,7 @@ jobs:
           python scripts/create_phase16_release.py `
             --source package-input `
             --acceptance package-input/ATOF-Windows-Installer/phase16-acceptance.json `
-            --version "0.17.0"
+            --version "0.18.0"
         shell: pwsh
       - uses: actions/upload-artifact@v4
         with:

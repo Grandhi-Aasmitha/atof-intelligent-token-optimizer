@@ -59,11 +59,17 @@ def verify_vscode(path):
         names = inspect_archive(z)
         required = {"extension.vsixmanifest", "[Content_Types].xml",
                     "extension/package.json", "extension/extension.js",
-                    "extension/client.js", "extension/owned.js"}
+                    "extension/client.js", "extension/owned.js",
+                    "extension/control-center.js", "extension/resources/atof.svg"}
         require(required.issubset(names), "VSIX runtime files missing")
         pkg = json.loads(z.read("extension/package.json"))
         require(pkg["name"] == "atof-selection-optimizer" and pkg["publisher"] == "atof-local",
                 "Wrong VSIX extension identity")
+        require(pkg.get("version") == __import__("tomllib").loads(
+            (ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"],
+            "VS Code and packaged runtime versions differ")
+        require(pkg.get("engines", {}).get("vscode") == "^1.105.0",
+                "Unexpected VS Code engine compatibility declaration")
 
 
 def verify_windows_installer(path):

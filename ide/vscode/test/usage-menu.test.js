@@ -8,6 +8,7 @@ test('status bar opens the usage menu and its dashboard action',async()=>{
   let menu,bar;
   const vscode={
     StatusBarAlignment:{Right:1},QuickPickItemKind:{Separator:-1},
+    TreeItemCollapsibleState:{None:0},TreeItem:class{constructor(label){this.label=label;}},
     workspace:{isTrusted:true,workspaceFolders:[],getConfiguration:()=>({get:(_key,fallback)=>fallback})},
     env:{remoteName:undefined,openExternal:async()=>{}},
     Uri:{parse:value=>value},
@@ -15,6 +16,7 @@ test('status bar opens the usage menu and its dashboard action',async()=>{
     commands:{registerCommand:(id,fn)=>{commands.set(id,fn);return {dispose(){}}},executeCommand:async(id,...args)=>{executed.push(id);if(commands.has(id))return commands.get(id)(...args)}},
     window:{
       createStatusBarItem:()=>bar={show(){},dispose(){}},
+      createTreeView:()=>({dispose(){}}),
       createOutputChannel:()=>({appendLine(){},dispose(){}}),
       showQuickPick:async(items,options)=>{menu={items,options};return items.find(i=>i.action==='atof.openDashboard')},
       showErrorMessage:()=>{}

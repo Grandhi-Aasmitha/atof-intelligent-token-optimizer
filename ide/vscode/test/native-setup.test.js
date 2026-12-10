@@ -36,3 +36,20 @@ test('phase4 exact managed hook configuration and safe removal',async()=>{
   assert.equal(await exact(root,python,script,origin,true),'missing');
  }finally{await fs.rm(root,{recursive:true,force:true})}
 });
+
+test('packaged managed runtime hooks use the frozen runtime subcommand',async()=>{
+ const {configuration,install,exact,remove}=require('../native-setup');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'atof-frozen-hooks-'));
+ try{
+  const runtime=path.join(root,'ATOF-Runtime.exe'),origin='http://127.0.0.1:8082';
+  await fs.writeFile(runtime,'fixture');
+  const value=configuration(root,runtime,null,origin,true,true);
+  const hook=value.hooks.userPromptSubmitted[0];
+  assert.match(hook.command,/ATOF-Runtime\.exe.*hook.*userPromptSubmitted/);
+  assert.match(hook.powershell,/ATOF-Runtime\.exe.*hook.*userPromptSubmitted/);
+  assert.equal(hook.env.ATOF_NATIVE_MANAGED,'1');
+  await install(root,runtime,null,origin,true,true);
+  assert.equal(await exact(root,runtime,null,origin,true,true),'configured');
+  assert.equal(await remove(root,runtime,null,origin,true,true),true);
+ }finally{await fs.rm(root,{recursive:true,force:true})}
+});

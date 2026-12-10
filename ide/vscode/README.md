@@ -1,17 +1,18 @@
 # ATOF Control Center for VS Code
 
-Install the shared ATOF service once using the repository launcher on port 8081. This extension requires local trusted VS Code 1.105+ and approved access to Copilot models for its optional Ask AI command. No dependency on a provider subscription for basic local controls. Do not install in remote or untrusted workspaces.
+Install the Windows Team Edition runtime and VSIX once. This extension requires a trusted local VS Code 1.105+ workspace. It discovers the managed runtime and port without system Python or manual backend startup. Use the Activity Bar Control Center for runtime status, shared ON/OFF policy, verification, reports, and diagnostics. See [the Phase 17 integration guide](../../docs/UNIVERSAL_PHASE_17_VSCODE_INTEGRATION.md) and [Team Edition quick start](../../docs/TEAM_EDITION_QUICK_START.md).
 
-- Status bar: click ATOF ON/OFF to open the single dashboard. The status reflects the local policy, not an authenticated AI connection.
+- Status bar: click ATOF ON/OFF to open the usage menu. The status reflects the shared local policy, not an authenticated AI connection.
 - Command Palette: ATOF: Toggle Optimization changes the shared switch.
 - Command Palette: ATOF: Ask AI with ATOF sends your task and optional selected text through local preparation first, then submits one user message via the approved VS Code Language Model API. It is a separate single-turn command, not interception of normal chat or automatic repository scanning. Response opens in an untitled editor.
-- Optional: ATOF: Configure Optional Copilot MCP registers the user-approved ATOF virtual-environment Python executable using the official extension MCP provider API. Avoid duplicates with an existing workspace MCP entry; approve/start in VS Code. It exposes explicit tools only. Use existing approved configuration for Codex IDE and Claude; the extension does not modify their settings.
+- **ATOF: Connect Copilot** runs guided approval for the local runtime and authorized project files. Supported extension tools and MCP are tool-selection paths; Copilot may decide not to invoke them. Native hooks remain a separate opt-in path.
+- **ATOF: Verify ATOF** runs packaged local Phase 13 checks. It does not use paid model calls. **ATOF: Disconnect Copilot Integration** removes only the selected exact ATOF-owned integration.
 
-For build, use Node.js and an approved installed @vscode/vsce. In this directory run npm run check, npm test, npm run package. Install the generated VSIX using Extensions > Install from VSIX. No policy bypass or automatic dependency downloads. The backend remains a separate local process in this phase. See repository Phase 6 documentation for testing and boundaries.
+For build, use Node.js and an approved installed @vscode/vsce. In this directory run npm run check, npm test, npm run package. Install the generated VSIX using Extensions > Install from VSIX. No policy bypass or automatic dependency downloads.
 
 ## Prebuilt packages (recommended for installation)
 
-Use [the prebuilt package guide](https://github.com/Grandhi-Aasmitha/atof-intelligent-token-optimizer/blob/feature/phase-1-foundation/docs/INSTALL_PREBUILT_PACKAGES.md) and the repository's ATOF installable packages workflow. Download the artifact only after its job succeeds. Local Gradle, Maven and VSCE are not necessary for installing the corresponding prebuilt plugin. The local engine still needs Python. The existing developer build commands are optional for contributors.
+Use [the prebuilt package guide](../../docs/INSTALL_PREBUILT_PACKAGES.md) and the repository's ATOF installable packages workflow. Download the artifact only after its job succeeds. Local Maven and VSCE are not necessary for installing the corresponding prebuilt plugin. The managed Windows runtime does not need system Python.
 
 ## Live owned Copilot token measurement (0.9.2)
 

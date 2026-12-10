@@ -68,7 +68,7 @@ const num=x=>x==null?'—':Number(x).toLocaleString();
 const pct=x=>x==null?'—':num(x)+'%';
 const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=String(txt);if(cls)n.className=cls;return n};
 const agentName=a=>({custom_api:'ATOF local API',copilot:'GitHub Copilot',codex:'Codex',claude:'Claude',chatgpt:'OpenAI API',gemini:'Gemini API'})[a]||a;
-let catalog=[], records=[], selectedId=null, refreshing=false;
+let catalog=[], records=[], selectedId=new URLSearchParams(location.search).get('request_id'), refreshing=false;
 async function j(url,options){const r=await fetch(url,{...options,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 const post=(url,body)=>j(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 function chips(node,ids){node.replaceChildren();if(!ids.length){node.textContent='None';return}for(const id of ids){const f=catalog.find(x=>x.id===id);node.append(el('span',f?f.name:id,'chip'))}}

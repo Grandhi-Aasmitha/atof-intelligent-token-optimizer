@@ -1,0 +1,21 @@
+# ATOF Team Edition quick start
+
+## Install once
+
+1. Install **ATOF-Windows-Setup.exe** for your Windows account. It installs the shared local runtime; system Python is not required.
+2. In VS Code, open **Extensions**, choose **Install from VSIX**, and select **ATOF-VSCode.vsix**.
+3. Open a trusted local workspace. Select the ATOF icon in the Activity Bar. The Control Center shows the discovered runtime and its actual port.
+4. Select **Connect Copilot**. Review the requested project files and approve the local Copilot integration. ATOF does not ask for Copilot credentials.
+5. Confirm the supported tool appears in Copilot Chat. Tool availability does not guarantee that Copilot will select it for every request.
+
+## Daily use
+
+- Open Copilot Chat and work normally. For supported source retrieval, Copilot can call the ATOF extension tool; approved MCP and native hook paths are also available where configured.
+- Use the Control Center to view the effective shared **ON/OFF** policy. OFF disables ATOF transformations and does not disable normal Copilot.
+- Select **Verify ATOF** to run the packaged, offline Phase 13 checks. No paid model call is made.
+- Select **View Dashboard** for existing local reports. Token reductions are estimates; they are not provider billed savings.
+- ATOF starts the installed runtime only when its manifest permits autostart. A runtime you explicitly suspended stays stopped until you choose **Start or Resume Runtime**.
+
+The runtime chooses its port during installation. The extension discovers that port; do not enter a URL or start a Python process. If the runtime is missing or incompatible, reinstall or repair it with the Windows installer. The Team Edition bundle includes checksums and build metadata; follow organization policy for unsigned packages.
+
+To disconnect, use **ATOF: Disconnect Copilot Integration** and select the integration to remove. ATOF removes only its exact entry or hook and preserves unrelated Copilot configuration. Uninstalling the extension does not uninstall the shared runtime or erase reports.

@@ -15,10 +15,10 @@ def digest(value):
 
 _pending_handoff=None
 
-def main():
+def main(event_name=None):
     global _pending_handoff
     _pending_handoff=None
-    name=sys.argv[1]
+    name=event_name or sys.argv[1]
     raw=sys.stdin.buffer.read(1500001)
     if len(raw)>1500000:return {}
     event=json.loads(raw)

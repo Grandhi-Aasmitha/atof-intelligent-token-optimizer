@@ -49,10 +49,15 @@ def make_release_input(root):
     write_zip(vsix, {
         "extension.vsixmanifest": "manifest",
         "[Content_Types].xml": "types",
-        "extension/package.json": json.dumps({"name": "atof-selection-optimizer", "publisher": "atof-local"}),
+        "extension/package.json": json.dumps({
+            "name": "atof-selection-optimizer", "publisher": "atof-local",
+            "version": "0.18.0", "engines": {"vscode": "^1.105.0"},
+        }),
         "extension/extension.js": "code",
         "extension/client.js": "code",
         "extension/owned.js": "code",
+        "extension/control-center.js": "code",
+        "extension/resources/atof.svg": "icon",
     })
     for variant in ("252", "263"):
         jar = io.BytesIO()
@@ -77,7 +82,7 @@ def test_release_bundle_collects_actual_outputs_and_writes_manifests(tmp_path, m
     monkeypatch.setenv("GITHUB_SHA", "test-sha")
     monkeypatch.setattr(sys, "argv", [
         "create_phase16_release.py", "--source", str(source), "--output", str(output),
-        "--acceptance", str(report), "--version", "0.17.0",
+        "--acceptance", str(report), "--version", "0.18.0",
     ])
     release.main()
     manifest = json.loads((output / "version.json").read_text())

@@ -125,12 +125,10 @@ def main():
     )):
         raise RuntimeError("Required installed-runtime acceptance criteria did not pass")
 
-    (output / "Quick-Start.md").write_text(
-        "# ATOF Team Edition\n\nRun `ATOF-Windows-Setup.exe` once, then install "
-        "the VS Code VSIX or the IntelliJ plugin matching your IDE build. "
-        "Open the local dashboard at http://127.0.0.1:8080/dashboard.\n",
-        encoding="utf-8",
-    )
+    quick_start = ROOT / "docs" / "TEAM_EDITION_QUICK_START.md"
+    if not quick_start.is_file():
+        raise RuntimeError("Team Edition quick-start guide is missing")
+    shutil.copyfile(quick_start, output / "Quick-Start.md")
     (output / "Release-Notes.md").write_text(
         f"# ATOF Team Edition {args.version}\n\nIncludes the self-contained "
         "loopback-only runtime. Package signing status is in BUILD-INFO.json.\n",
@@ -145,7 +143,7 @@ def main():
         "build_date": datetime.now(timezone.utc).isoformat(),
         "git_commit_sha": commit_sha(),
         "supported_operating_systems": ["Windows x64"],
-        "supported_ide_versions": ["VS Code 1.95+", "IntelliJ 252.*", "IntelliJ 263.*"],
+        "supported_ide_versions": ["VS Code 1.105+", "IntelliJ 252.*", "IntelliJ 263.*"],
         "package_filenames": list(packages),
         "package_checksums": packages,
         "signing_status": os.environ.get("ATOF_SIGNING_STATUS", "unsigned"),

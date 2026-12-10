@@ -1,6 +1,13 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {discover}=require('../managed-runtime');
+const {discover,compatibleVersion}=require('../managed-runtime');
+const managed=require('../managed-runtime');
+test('runtime version must match the compatible extension release line',()=>{
+  assert.equal(compatibleVersion('0.18.0'),true);
+  assert.equal(compatibleVersion('0.18.9'),true);
+  assert.equal(compatibleVersion('0.19.0'),false);
+  assert.equal(compatibleVersion('not-a-version'),false);
+});
 test('fixed discovery, no workspace executable path',()=>{
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'atof-runtime-'));
   try{
@@ -10,4 +17,53 @@ test('fixed discovery, no workspace executable path',()=>{
     fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify({schema:'atof-local-runtime/1',id:'a'.repeat(32),port:8082,autostart:true,python:'untrusted.exe'}));
     assert.equal(discover(home).python,python);assert.equal(discover(home).origin,'http://127.0.0.1:8082');
   }finally{fs.rmSync(home,{recursive:true,force:true})}
+});
+test('runtime startup is shared across windows and validates the service identity',async()=>{
+  const localAppData=fs.mkdtempSync(path.join(os.tmpdir(),'atof-managed-start-'));
+  const previous=process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA=localAppData;
+  try{
+    const root=path.join(localAppData,'ATOF','runtime'),exe=path.join(root,'ATOF-Runtime.exe');
+    fs.mkdirSync(root,{recursive:true});fs.writeFileSync(exe,'fixture');
+    const config={schema:'atof-local-runtime/1',id:'b'.repeat(32),port:8197,autostart:true};
+    fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify(config));
+    let launches=0;
+    const runCommand=async(_exe,args)=>{
+      launches++;
+      assert.deepEqual(args,['ensure']);
+      await new Promise(resolve=>setTimeout(resolve,10));
+      return {stdout:JSON.stringify({running:true,config})};
+    };
+    const requestRuntime=async(origin,route)=>{
+      assert.equal(origin,'http://127.0.0.1:8197');
+      assert.equal(route,'/v1/runtime/status');
+      return {...config,version:'0.18.0'};
+    };
+    const [left,right]=await Promise.all([
+      managed.ensure({runCommand,requestRuntime}),
+      managed.ensure({runCommand,requestRuntime})
+    ]);
+    assert.equal(launches,1);
+    assert.equal(left.id,config.id);
+    assert.equal(right.port,8197);
+  }finally{
+    if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;
+    fs.rmSync(localAppData,{recursive:true,force:true});
+  }
+});
+test('explicit runtime suspension is never resumed automatically',async()=>{
+  const localAppData=fs.mkdtempSync(path.join(os.tmpdir(),'atof-managed-stop-'));
+  const previous=process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA=localAppData;
+  try{
+    const root=path.join(localAppData,'ATOF','runtime');
+    fs.mkdirSync(root,{recursive:true});fs.writeFileSync(path.join(root,'ATOF-Runtime.exe'),'fixture');
+    fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify({schema:'atof-local-runtime/1',id:'c'.repeat(32),port:8201,autostart:false}));
+    let launches=0;
+    await assert.rejects(managed.ensure({runCommand:async()=>{launches++;}}),/suspended/);
+    assert.equal(launches,0);
+  }finally{
+    if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;
+    fs.rmSync(localAppData,{recursive:true,force:true});
+  }
 });

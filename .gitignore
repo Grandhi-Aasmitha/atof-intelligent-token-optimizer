@@ -18,6 +18,9 @@ demo-results/
 .github/hooks/atof-native-local.json
 .idea/
 phase11-out/
+package-out/
+ide/vscode/*.vsix
+ide/vscode/node_modules/
 
 # Enterprise local artifacts and credentials
 phase11-out/

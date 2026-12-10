@@ -2,7 +2,7 @@
   "name": "atof-selection-optimizer",
   "displayName": "ATOF Control Center",
   "description": "Shared local optimization controls and approved VS Code model and MCP integrations",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "publisher": "atof-local",
   "private": true,
   "engines": {
@@ -64,6 +64,18 @@
         "title": "ATOF: Start or Resume Runtime"
       },
       {
+        "command": "atof.verify",
+        "title": "ATOF: Verify ATOF"
+      },
+      {
+        "command": "atof.diagnostics",
+        "title": "ATOF: View Diagnostics"
+      },
+      {
+        "command": "atof.removeIntegration",
+        "title": "ATOF: Disconnect Copilot Integration"
+      },
+      {
         "command": "atof.removeNative",
         "title": "ATOF: Remove Automatic Copilot Hooks"
       },
@@ -96,8 +108,31 @@
           "default": "",
           "scope": "machine",
           "description": "Approved HTTPS cloud candidate service origin; separate from local MCP."
+        },
+        "atof.notificationsEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show notifications for new eligible local optimization reports."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "atof-control-center",
+          "title": "ATOF",
+          "icon": "resources/atof.svg"
+        }
+      ]
+    },
+    "views": {
+      "atof-control-center": [
+        {
+          "id": "atof.controlCenter",
+          "name": "Control Center"
+        }
+      ]
     },
     "menus": {
       "editor/context": [
@@ -174,7 +209,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check cloud-client.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },
