@@ -64,8 +64,8 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         toggle.addActionListener(e->{if(control.active!=null)control.load(!control.active);});
         refresh.addActionListener(e->control.load(null));
         dashboard.addActionListener(e->ApplicationManager.getApplication().executeOnPooledThread(()->{
-            try{String url=UniversalSetup.client().dashboard().toString();ApplicationManager.getApplication().invokeLater(()->{if(!disposed&&!project.isDisposed())BrowserUtil.browse(url);});}
-            catch(Exception ignored){ApplicationManager.getApplication().invokeLater(()->state.setText("Runtime unavailable"));}
+            try{String url=UniversalSetup.client().dashboard().toString();ApplicationManager.getApplication().invokeLater(()->{if(!control.disposed&&!project.isDisposed())BrowserUtil.browse(url);});}
+            catch(Exception ignored){ApplicationManager.getApplication().invokeLater(()->{if(!control.disposed&&!project.isDisposed())state.setText("Runtime unavailable");});}
         }));
         connect.addActionListener(e->UniversalSetup.connect(project,panel,()->control.load(null)));
         guidance.addActionListener(e->UniversalSetup.guidance(project,panel,()->control.load(null),true));
