@@ -8,7 +8,7 @@ from ..service import optimize
 from ..reporting import applied_response
 
 app=FastAPI(title='ATOF Phase 8',version='0.8.0')
-DASHBOARD_REVISION = 'universal-team-v20'
+DASHBOARD_REVISION = 'universal-team-v21'
 NO_CACHE_HEADERS = {'Cache-Control':'no-store, no-cache, must-revalidate, max-age=0',
                     'Pragma':'no-cache', 'Expires':'0',
                     'X-ATOF-Dashboard-Revision':DASHBOARD_REVISION}
@@ -129,6 +129,55 @@ def export_analytics(request: Request, format: str='json', start: str | None=Non
         writer.writerow(safe)
     return Response(out.getvalue(),media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition':'attachment; filename="atof-local-report.csv"'})
+
+# Phase 21 team reporting is opt-in and manual by default. All writes use the
+# same loopback/origin guard as the local control center.
+@app.get('/v1/team-report/settings')
+def team_report_settings(request: Request):
+    _local_control_access(request)
+    from ..team_reporting import settings
+    return settings()
+
+@app.put('/v1/team-report/settings')
+def team_report_save_settings(request: Request, payload: dict):
+    _local_control_access(request, write=True)
+    from ..team_reporting import save_settings
+    try: return save_settings(payload)
+    except (ValueError, PermissionError) as exc: raise HTTPException(400, str(exc)) from exc
+
+@app.get('/v1/team-report/verify')
+def team_report_verify(request: Request):
+    _local_control_access(request)
+    from ..team_reporting import verify_setup
+    return verify_setup()
+
+@app.post('/v1/team-report/generate')
+def team_report_generate(request: Request, period: str | None=None):
+    _local_control_access(request, write=True)
+    from ..team_reporting import generate_report, settings
+    try: return generate_report(period=period or settings()['period'])
+    except PermissionError as exc: raise HTTPException(403, str(exc)) from exc
+    except ValueError as exc: raise HTTPException(400, str(exc)) from exc
+
+@app.get('/v1/team-report/export')
+def team_report_export(request: Request, format: str='json'):
+    _local_control_access(request)
+    if format not in ('json','csv'): raise HTTPException(400,'format must be json or csv')
+    from ..team_reporting import generate_report, settings, csv_bundle
+    try: report=generate_report(period=settings()['period'])
+    except PermissionError as exc: raise HTTPException(403,str(exc)) from exc
+    if format=='json':
+        return Response(json.dumps(report,ensure_ascii=False),media_type='application/json',
+                        headers={'Content-Disposition':'attachment; filename="atof-team-report.json"'})
+    return Response(csv_bundle(report),media_type='application/zip',
+                    headers={'Content-Disposition':'attachment; filename="atof-team-report-csv.zip"'})
+
+@app.post('/v1/team-report/submission')
+def team_report_submission(request: Request, payload: dict):
+    _local_control_access(request, write=True)
+    from ..team_reporting import record_manual_submission
+    try: return record_manual_submission(payload.get('report_id'),confirmed=payload.get('confirmed'))
+    except ValueError as exc: raise HTTPException(400,str(exc)) from exc
 
 # Phase 7: explicit user-selected text, not automatic interception.
 from ..ide import IDERequest, optimize_selection

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atof.example/schemas/atof-team-report-1.json",
+  "title": "ATOF metadata-only team report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "report_id", "report_key", "revision", "installation_id", "atof_version", "reporting_period", "generated_at_utc", "measurement_scope", "report_coverage", "agent_statistics", "ide_statistics", "request_statistics", "feature_execution_statistics", "optimization_outcomes", "fidelity_status_counts", "delivery_stage_counts", "daily_trends", "verification_levels", "actual_provider_usage", "actual_cost_savings"],
+  "$defs": {
+    "counts": {"type": "integer", "minimum": 0},
+    "candidateTotals": {"type": "object", "additionalProperties": false, "required": ["requests", "reducing_candidates", "original_estimated_tokens", "optimized_estimated_tokens", "estimated_tokens_removed"], "properties": {"requests": {"$ref": "#/$defs/counts"}, "reducing_candidates": {"$ref": "#/$defs/counts"}, "original_estimated_tokens": {"$ref": "#/$defs/counts"}, "optimized_estimated_tokens": {"$ref": "#/$defs/counts"}, "estimated_tokens_removed": {"$ref": "#/$defs/counts"}}},
+    "featureCounts": {"type": "object", "additionalProperties": false, "required": ["eligible_requests", "executed", "skipped", "blocked", "failed"], "properties": {"eligible_requests": {"$ref": "#/$defs/counts"}, "executed": {"$ref": "#/$defs/counts"}, "skipped": {"$ref": "#/$defs/counts"}, "blocked": {"$ref": "#/$defs/counts"}, "failed": {"$ref": "#/$defs/counts"}}}
+  },
+  "properties": {
+    "schema": {"const": "atof-team-report/1"},
+    "report_id": {"type": "string", "format": "uuid"},
+    "report_key": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 key derived from installation, exact UTC period boundaries, and measurement scope."},
+    "revision": {"const": 1},
+    "installation_id": {"type": "string", "format": "uuid", "description": "Random persistent installation pseudonym; not a user or account ID."},
+    "atof_version": {"type": "string", "maxLength": 64},
+    "reporting_period": {"type": "object", "additionalProperties": false, "required": ["start_utc", "end_utc", "period", "closed"], "properties": {"start_utc": {"type": "string", "format": "date-time"}, "end_utc": {"type": "string", "format": "date-time"}, "period": {"enum": ["daily", "weekly"]}, "closed": {"const": true}}, "description": "UTC-midnight bounds; end is exclusive; exactly one or seven days."},
+    "generated_at_utc": {"type": "string", "format": "date-time"},
+    "measurement_scope": {"const": "live_agent_only"},
+    "report_coverage": {"type": "object", "additionalProperties": false, "required": ["status", "complete", "retained_records_in_period", "matching_records", "truncated", "pagination"], "properties": {"status": {"const": "complete_for_retained_records"}, "complete": {"const": true}, "retained_records_in_period": {"$ref": "#/$defs/counts"}, "matching_records": {"$ref": "#/$defs/counts"}, "truncated": {"const": false}, "pagination": {"const": "full_period_sql_aggregation"}}},
+    "agent_statistics": {"type": "object", "propertyNames": {"enum": ["copilot", "codex", "claude"]}, "additionalProperties": {"$ref": "#/$defs/candidateTotals"}},
+    "ide_statistics": {"type": "object", "propertyNames": {"enum": ["vscode", "intellij", "codex_cli", "codex_ide", "claude_code_cli", "claude_code_ide", "eclipse", "unknown"]}, "additionalProperties": {"$ref": "#/$defs/candidateTotals"}},
+    "request_statistics": {"type": "object", "additionalProperties": false, "required": ["total_recorded_requests", "reducing_candidate_count", "original_estimated_context_tokens", "optimized_estimated_context_tokens", "estimated_tokens_removed", "estimated_reduction_percent"], "properties": {"total_recorded_requests": {"$ref": "#/$defs/counts"}, "reducing_candidate_count": {"$ref": "#/$defs/counts"}, "original_estimated_context_tokens": {"type": ["integer", "null"], "minimum": 0}, "optimized_estimated_context_tokens": {"type": ["integer", "null"], "minimum": 0}, "estimated_tokens_removed": {"type": ["integer", "null"], "minimum": 0}, "estimated_reduction_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100}}},
+    "feature_execution_statistics": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_.-]{0,95}$"}, "additionalProperties": {"$ref": "#/$defs/featureCounts"}},
+    "optimization_outcomes": {"type": "object", "propertyNames": {"enum": ["candidate_generated", "no_accepted_reduction", "optimizer_failed", "disabled", "request_disabled", "settings_unavailable", "no_eligible_evidence_or_strategy", "legacy_diagnostics_unavailable"]}, "additionalProperties": {"$ref": "#/$defs/counts"}},
+    "fidelity_status_counts": {"type": "object", "propertyNames": {"type": "string", "maxLength": 64}, "additionalProperties": {"$ref": "#/$defs/counts"}},
+    "delivery_stage_counts": {"type": "object", "propertyNames": {"enum": ["adapter_output_emitted", "server_candidate_prepared", "hook_replacement_prepared", "mcp_result_prepared", "observed_only", "candidate_generated", "no_reducing_candidate"]}, "additionalProperties": {"$ref": "#/$defs/counts"}},
+    "daily_trends": {"type": "object", "propertyNames": {"format": "date"}, "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["requests", "reducing_candidates", "original_estimated_tokens", "optimized_estimated_tokens", "estimated_tokens_removed"], "properties": {"requests": {"$ref": "#/$defs/counts"}, "reducing_candidates": {"$ref": "#/$defs/counts"}, "original_estimated_tokens": {"$ref": "#/$defs/counts"}, "optimized_estimated_tokens": {"$ref": "#/$defs/counts"}, "estimated_tokens_removed": {"$ref": "#/$defs/counts"}}}},
+    "verification_levels": {"type": "object", "additionalProperties": false, "required": ["level_1", "level_2", "level_3", "level_4", "model_consumption_verified", "provider_savings_verified"], "properties": {"level_1": {"enum": ["PASS_LOCAL", "PASS_CONTROLLED_RECEIVER", "NOT_VERIFIED_LIVE", "NOT_VERIFIED_PROVIDER", "NOT_TESTED", "BLOCKED"]}, "level_2": {"enum": ["PASS_LOCAL", "PASS_CONTROLLED_RECEIVER", "NOT_VERIFIED_LIVE", "NOT_VERIFIED_PROVIDER", "NOT_TESTED", "BLOCKED"]}, "level_3": {"const": "NOT_VERIFIED_LIVE"}, "level_4": {"const": "NOT_VERIFIED_PROVIDER"}, "model_consumption_verified": {"const": false}, "provider_savings_verified": {"const": false}}},
+    "actual_provider_usage": {"type": "object", "additionalProperties": false, "required": ["status", "observations_available", "observations_by_source", "tokens_saved", "billing_savings_verified"], "properties": {"status": {"const": "UNVERIFIED"}, "observations_available": {"type": "boolean"}, "observations_by_source": {"type": "object", "propertyNames": {"enum": ["copilot_host_journal", "codex_gateway_upstream"]}, "additionalProperties": {"$ref": "#/$defs/counts"}}, "tokens_saved": {"type": "null"}, "billing_savings_verified": {"const": false}}},
+    "actual_cost_savings": {"const": "Unverified"}
+  },
+  "x-privacy": "Aggregate metadata only; no prompts, source, paths, workspace/account IDs, sessions, credentials, or model content.",
+  "x-coverage": "Full SQL aggregation over retained local records for a bounded UTC period; not an organization census.",
+  "x-deduplication": "Deduplicate unchanged report_key matches. Exclude both records for same-key conflicts and same-installation overlapping periods."
+}

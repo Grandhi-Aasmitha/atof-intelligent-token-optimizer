@@ -129,13 +129,29 @@ def main():
     if not quick_start.is_file():
         raise RuntimeError("Team Edition quick-start guide is missing")
     shutil.copyfile(quick_start, output / "Quick-Start.md")
+    reporting_files = {
+        "ATOF-Team-Dashboard.xlsx": ROOT / "packaging" / "ATOF-Team-Dashboard.xlsx",
+        "SharePoint-Import-Instructions.md": ROOT / "docs" / "PHASE21_IMPORT_INSTRUCTIONS.md",
+        "team-report.schema.json": ROOT / "docs" / "ATOF-team-report.schema.json",
+        "sample-report.json": ROOT / "examples" / "team-report-sample.json",
+        "Phase-21-Reporting.md": ROOT / "docs" / "UNIVERSAL_PHASE_21_SHAREPOINT_REPORTING.md",
+    }
+    missing = [name for name, path in reporting_files.items() if not path.is_file()]
+    if missing:
+        raise RuntimeError("Phase 21 reporting assets are missing: " + ", ".join(missing))
+    team_reporting = output / "Team-Reporting"
+    team_reporting.mkdir()
+    for name, source_file in reporting_files.items():
+        shutil.copy2(source_file, team_reporting / name)
+    reporting_checksums = {name: sha256(team_reporting / name) for name in reporting_files}
     (output / "Release-Notes.md").write_text(
         f"# ATOF Team Edition {args.version}\n\nIncludes the self-contained "
         "loopback-only runtime. Package signing status is in BUILD-INFO.json.\n",
         encoding="utf-8",
     )
     (output / "SHA256SUMS.txt").write_text(
-        "".join(f"{digest}  {name}\n" for name, digest in packages.items()),
+        "".join(f"{digest}  {name}\n" for name, digest in packages.items())
+        + "".join(f"{digest}  Team-Reporting/{name}\n" for name, digest in reporting_checksums.items()),
         encoding="utf-8",
     )
     version_manifest = {
@@ -146,6 +162,7 @@ def main():
         "supported_ide_versions": ["VS Code 1.105+", "IntelliJ 252.*", "IntelliJ 263.*"],
         "package_filenames": list(packages),
         "package_checksums": packages,
+        "team_reporting_checksums": reporting_checksums,
         "signing_status": os.environ.get("ATOF_SIGNING_STATUS", "unsigned"),
         "minimum_compatible_runtime_version": args.version,
     }
@@ -158,6 +175,7 @@ def main():
         "workflow_run": os.environ.get("GITHUB_RUN_ID"),
         "signing_status": version_manifest["signing_status"],
         "package_checksums": packages,
+        "team_reporting_checksums": reporting_checksums,
         "runtime_acceptance": acceptance.get("overall_status"),
     }
     (output / "BUILD-INFO.json").write_text(

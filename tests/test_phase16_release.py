@@ -89,6 +89,13 @@ def test_release_bundle_collects_actual_outputs_and_writes_manifests(tmp_path, m
     assert set(manifest["package_filenames"]) == set(release.PACKAGE_FILES)
     assert manifest["git_commit_sha"] == "test-sha"
     assert (output / "SHA256SUMS.txt").is_file()
+    team_reporting = output / "Team-Reporting"
+    assert {"ATOF-Team-Dashboard.xlsx", "SharePoint-Import-Instructions.md",
+            "team-report.schema.json", "sample-report.json", "Phase-21-Reporting.md"} == {
+                path.name for path in team_reporting.iterdir()
+            }
+    assert (team_reporting / "ATOF-Team-Dashboard.xlsx").stat().st_size > 10_000
+    assert "Team-Reporting/ATOF-Team-Dashboard.xlsx" in (output / "SHA256SUMS.txt").read_text()
     verification = json.loads((output / "Verification-Report.json").read_text())
     assert verification["overall_status"] == "PASS"
     assert verification["live_ai_agent_verification"]["status"] == "NOT_TESTED"

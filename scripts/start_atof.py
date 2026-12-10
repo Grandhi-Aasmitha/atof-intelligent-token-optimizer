@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DASHBOARD_REVISION = "universal-team-v20"
+DASHBOARD_REVISION = "universal-team-v21"
 
 
 def require_free_port(port):

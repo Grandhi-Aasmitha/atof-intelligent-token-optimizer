@@ -16,6 +16,10 @@
         "title": "ATOF: Open Control Center"
       },
       {
+        "command": "atof.teamReporting",
+        "title": "ATOF: Open Team Reporting"
+      },
+      {
         "command": "atof.toggleOptimization",
         "title": "ATOF: Toggle Optimization"
       },
