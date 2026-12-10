@@ -18,6 +18,7 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         JPanel panel=new JPanel();panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));panel.setBorder(BorderFactory.createEmptyBorder(14,12,14,12));
         JLabel state=new JLabel("ATOF: checking local service");
         JLabel note=new JLabel("AI connection: unverified");
+        JLabel agents=new JLabel("Agents: checking registrations");
         JLabel runtime=new JLabel("Runtime version: checking");
         JLabel verification=new JLabel("Verification: not run");
         JLabel activityMetrics=new JLabel("Estimates, timestamp, delivery, fidelity: unavailable");
@@ -26,28 +27,30 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         JButton refresh=new JButton("Refresh"),toggle=new JButton("Optimization"),dashboard=new JButton("Open Dashboard"),connect=new JButton("Connect Copilot");
         JLabel title=new JLabel("ATOF · Token Optimization");title.setFont(title.getFont().deriveFont(Font.BOLD));
         JLabel agent=new JLabel("GitHub Copilot");
-        for(JComponent item:new JComponent[]{title,agent,runtime,state,note,outcome,candidate,features,activityMetrics,verification,toggle,connect,guidance,remove,dashboard,refresh}){item.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(item);panel.add(Box.createVerticalStrut(8));}
+        for(JComponent item:new JComponent[]{title,agent,runtime,state,note,agents,outcome,candidate,features,activityMetrics,verification,toggle,connect,guidance,remove,dashboard,refresh}){item.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(item);panel.add(Box.createVerticalStrut(8));}
         class Control {
             boolean busy=false, disposed=false, restorationChecked=false;Boolean active=null;
             void load(Boolean enabled){
                 if(busy||disposed||project.isDisposed())return;
                 busy=true;toggle.setEnabled(false);refresh.setEnabled(false);
                 ApplicationManager.getApplication().executeOnPooledThread(()->{
-                    JsonObject result=null,activity=null;String connection="Copilot: not registered / unavailable",runtimeText="Runtime unavailable";
+                    JsonObject result=null,activity=null,agentStatus=null,capabilities=null;String connection="Copilot: not registered / unavailable",runtimeText="Runtime unavailable";
                     if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project)){
                         ApplicationManager.getApplication().invokeLater(()->{if(!disposed&&!project.isDisposed()){busy=false;refresh.setEnabled(true);runtime.setText("Project is untrusted; ATOF did not connect");note.setText("Copilot integration unavailable");state.setText("Service offline");toggle.setText("Optimization unavailable");}});
                         return;
                     }
                     try{if(com.intellij.ide.impl.TrustedProjects.isTrusted(project)){ManagedRuntime.Install install=ManagedRuntime.discover();if(install!=null){ManagedRuntime.ensure(false);JsonObject s=UniversalSetup.client().runtimeStatus();ManagedRuntime.validateService(s,install);runtimeText="Runtime "+s.get("version").getAsString()+" · port "+install.port();}else runtimeText="Runtime not installed · install Team Edition";}AtofClient client=UniversalSetup.client();result=enabled==null?client.control():client.enabled(enabled);
+                        agentStatus=client.universalStatus();
+                        capabilities=client.agentCapabilities();
                         String id=com.intellij.ide.util.PropertiesComponent.getInstance(project).getValue("atof.universal.client","");
                         if(!restorationChecked){restorationChecked=true;String restored=UniversalSetup.restore(project);if(restored!=null){id=restored;com.intellij.ide.util.PropertiesComponent.getInstance(project).setValue("atof.universal.client",restored);}}
                         activity=UniversalSetup.activity(project);
                         connection=CopilotActivity.connection(activity);
                     }catch(Exception ignored){}
-                    JsonObject data=result,metrics=activity;String connectionState=connection,installedRuntime=runtimeText;
+                    JsonObject data=result,metrics=activity,registeredAgents=agentStatus,agentCapabilities=capabilities;String connectionState=connection,installedRuntime=runtimeText;
                     ApplicationManager.getApplication().invokeLater(()->{
                         if(disposed||project.isDisposed())return;
-                        busy=false;refresh.setEnabled(true);note.setText(connectionState);runtime.setText(installedRuntime);
+                        busy=false;refresh.setEnabled(true);note.setText(connectionState);runtime.setText(installedRuntime);agents.setText(AgentSummary.render(registeredAgents,agentCapabilities));
                         outcome.setText(CopilotActivity.outcome(metrics));candidate.setText(CopilotActivity.candidate(metrics));features.setText(CopilotActivity.features(metrics));
                         activityMetrics.setText(ActivitySummary.metrics(metrics));
                         if(data==null||!data.has("available")||!data.get("available").getAsBoolean()){

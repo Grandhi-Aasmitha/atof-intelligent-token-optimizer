@@ -38,14 +38,14 @@ class ExistingEngine:
         from .delivery import policy_enabled
         return policy_enabled()
 
-    def optimize(self, task, kind, files):
+    def optimize(self, task, kind, files, agent="copilot"):
         from .models import OptimizeRequest
         from .service import optimize
         from .orchestrator import compose,source_sections
         from .delivery import finalize
         from .analytics import record
         kwargs={'files':files} if kind=='source' else {kind:files[0]['content']}
-        req=OptimizeRequest(task=task,agent='copilot',**kwargs)
+        req=OptimizeRequest(task=task,agent=agent,**kwargs)
         original=compose(source_sections(req))
         response=optimize(req,transport='mcp_explicit',source_kind='agent_tool',record_metrics=False)
         r=response.report
@@ -69,8 +69,8 @@ class Universal:
         try:self.registry.event(grant,event,**kw)
         except (OSError,ValueError,sqlite3.Error):pass
 
-    def call(self,grant,name,args,receipt=None,still_authorized=None):
-        security_id=str(uuid4())
+    def call(self,grant,name,args,receipt=None,still_authorized=None,invocation_id=None):
+        security_id=invocation_id or str(uuid4())
         def authorized():
             return still_authorized is None or still_authorized()
         def blocked(reason):
@@ -107,7 +107,10 @@ class Universal:
         if not authorized():return blocked('authorization_changed')
         if not self.engine.enabled():return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         try:
-            outcome=self.engine.optimize(data.task,data.kind,files)
+            if isinstance(self.engine,ExistingEngine):
+                outcome=self.engine.optimize(data.task,data.kind,files,agent=grant.agent)
+            else:
+                outcome=self.engine.optimize(data.task,data.kind,files)
         except Exception:
             self.audit(grant,'skipped',request_id=security_id,reason='optimizer_failed')
             return result('ATOF optimization failed. Use normal authorized IDE tools.',True)
@@ -148,7 +151,9 @@ class Universal:
             return ok({'tools':TOOLS})
         if method=='tools/call':
             if not isinstance(params.get('name'),str) or not isinstance(params.get('arguments',{}),dict):return err(-32602,'Invalid tool arguments')
-            return ok(self.call(grant,params['name'],params.get('arguments',{}),receipt,still_authorized))
+            invocation_id=str(uuid4())
+            self.audit(grant,'tools_call',request_id=invocation_id)
+            return ok(self.call(grant,params['name'],params.get('arguments',{}),receipt,still_authorized,invocation_id))
         return err(-32601,'Method not found')
 
 

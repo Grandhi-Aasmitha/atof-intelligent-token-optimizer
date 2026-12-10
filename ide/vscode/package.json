@@ -48,6 +48,18 @@
         "title": "ATOF: Connect Copilot (One-Time Setup)"
       },
       {
+        "command": "atof.connectCodex",
+        "title": "ATOF: Connect Codex (Local MCP)"
+      },
+      {
+        "command": "atof.connectClaudeCode",
+        "title": "ATOF: Connect Claude Code (Local MCP)"
+      },
+      {
+        "command": "atof.disconnectAgent",
+        "title": "ATOF: Disconnect Codex or Claude Code"
+      },
+      {
         "command": "atof.universalDiagnostics",
         "title": "ATOF: Universal Connection Diagnostics"
       },

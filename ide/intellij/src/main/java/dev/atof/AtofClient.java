@@ -27,6 +27,7 @@ final class AtofClient {
     }
     JsonObject runtimeStatus() throws Exception {return call("/v1/runtime/status","GET",null,Map.of());}
     JsonObject universalStatus() throws Exception {return call("/v1/universal/status","GET",null,Map.of());}
+    JsonObject agentCapabilities() throws Exception {return call("/v1/agents/capabilities","GET",null,Map.of());}
     static JsonObject payload(String task,String text) {
         Evidence.validate(task,text);
         JsonObject body=new JsonObject();body.addProperty("task",task);

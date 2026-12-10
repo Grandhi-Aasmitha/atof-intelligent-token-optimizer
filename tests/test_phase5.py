@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from atof.api import app
-from atof.agent_capabilities import capabilities
+from atof.agent_capabilities import capabilities, surface_capabilities
 from atof.mcp_server import TOOL_DEFS, handle_rpc, serve
 from atof.mcp_setup import vscode_server, write_vscode_config
 from atof.models import OptimizeRequest
@@ -37,6 +37,19 @@ def test_all_agents_claim_explicit_not_automatic():
         assert info['integration'] == 'explicit_mcp_stdio_tool'
         assert info['automatic_model_input_replacement_verified'] is False
         assert info['provider_token_savings_verified'] is False
+
+def test_supported_host_surfaces_are_independent_and_unverified():
+    expected={
+        'copilot':{'copilot_vscode','copilot_intellij'},
+        'codex':{'codex_cli','codex_ide'},
+        'claude':{'claude_code_cli','claude_code_ide'},
+    }
+    for agent,identifiers in expected.items():
+        rows=surface_capabilities(agent)
+        assert {row['id'] for row in rows}==identifiers
+        assert all(row['tool_discovery']=='not_observed' for row in rows)
+        assert all(row['tool_invocation']=='not_observed' for row in rows)
+        assert all(row['actual_usage_visibility']=='unavailable' for row in rows)
 
 
 def test_initialize_and_discovery():

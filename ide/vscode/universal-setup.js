@@ -118,4 +118,36 @@ async function disconnect(ctx){
   await vscode.commands.executeCommand('setContext','atof.universalConfigured',false);
   return data;
 }
-module.exports={setup,restore,disconnect,copilotDetected,KEY};
+async function agentCommand(m,args){
+  if(!m?.packaged||!['atof-runtime.exe','atof-runtime'].includes(path.basename(m.python).toLowerCase()))throw Error('Install the self-contained Team Edition runtime first.');
+  return run(m.python,['agent-onboard',...args],{timeout:30000,maxBuffer:65536,windowsHide:true,cwd:os.homedir()});
+}
+async function connectAgent(ctx,surface){
+  if(!vscode.workspace.isTrusted||vscode.env.remoteName||vscode.workspace.workspaceFolders?.length!==1)throw Error('Open one trusted local workspace. Cloud and remote workspaces cannot use the local runtime.');
+  const m=managed.discover();if(!m)throw Error('Install the Team Edition Windows runtime first.');await managed.ensure();
+  const root=fs.realpathSync(vscode.workspace.workspaceFolders[0].uri.fsPath);
+  const selected=await vscode.window.showOpenDialog({canSelectFiles:true,canSelectMany:true,canSelectFolders:false,defaultUri:vscode.Uri.file(root),openLabel:'Approve files for local ATOF retrieval'});
+  if(!selected?.length)return null;
+  const files=selected.map(file=>{if(file.scheme!=='file')throw Error('Only local files can be approved.');const rel=path.relative(root,file.fsPath);if(!rel||path.isAbsolute(rel)||rel==='..'||rel.startsWith('..'+path.sep))throw Error('Select files inside this workspace.');return rel.split(path.sep).join('/')});
+  if(files.length>256)throw Error('Approve at most 256 files.');
+  const agent=surface.startsWith('codex')?'Codex':'Claude Code';
+  const ok=await vscode.window.showWarningMessage('Connect '+agent+' to the shared local ATOF runtime for this project? Its documented MCP configuration will receive one ATOF stdio server. Existing agent authentication is not read or changed. Tool discovery and invocation are not assumed.\n\nApproved files:\n'+files.join('\n'),{modal:true},'Connect '+agent);
+  if(ok!=='Connect '+agent)return null;
+  if(!vscode.workspace.isTrusted||vscode.env.remoteName)throw Error('Workspace trust changed during setup.');
+  const args=['connect','--surface',surface,'--workspace',root,'--port',String(m.port),'--confirm'];for(const file of files)args.push('--allow',file);
+  try{
+    const result=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'ATOF: Registering '+agent,cancellable:false},()=>agentCommand(m,args));
+    const data=JSON.parse(result.stdout);if(data.registered!==true||data.surface!==surface||data.tool_discovery!=='not_observed')throw Error('Registration response was not valid.');
+    await vscode.window.showInformationMessage(agent+' is registered for this project. MCP discovery and invocation have not yet been observed.');return data;
+  }catch(_){throw Error(agent+' setup failed. Check that it is installed and its documented MCP CLI is available. Existing settings are preserved on setup failure.');}
+}
+async function disconnectAgent(ctx,surface){
+  if(!vscode.workspace.isTrusted||vscode.env.remoteName||vscode.workspace.workspaceFolders?.length!==1)throw Error('Open one trusted local workspace.');
+  const m=managed.discover();if(!m)throw Error('Install the Team Edition runtime before disconnecting.');await managed.ensure();
+  const root=fs.realpathSync(vscode.workspace.workspaceFolders[0].uri.fsPath),agent=surface.startsWith('codex')?'Codex':'Claude Code';
+  const ok=await vscode.window.showWarningMessage('Remove only this '+agent+' ATOF MCP entry and revoke this workspace grant? Other MCP servers, authentication and reports are retained.',{modal:true},'Disconnect '+agent);
+  if(ok!=='Disconnect '+agent)return null;
+  const result=await agentCommand(m,['disconnect','--surface',surface,'--workspace',root]);
+  const data=JSON.parse(result.stdout);if(data.removed!==true||data.surface!==surface)throw Error('Disconnect was not confirmed; authorization was retained.');return data;
+}
+module.exports={setup,restore,disconnect,connectAgent,disconnectAgent,copilotDetected,KEY};

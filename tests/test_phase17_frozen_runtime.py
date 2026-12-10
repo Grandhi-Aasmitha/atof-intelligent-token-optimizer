@@ -54,3 +54,19 @@ def test_frozen_onboarding_help_is_available_before_install(tmp_path, monkeypatc
 
     assert exit_info.value.code == 0
     assert "--remove" in capsys.readouterr().out
+
+
+def test_frozen_agent_onboarding_uses_installed_runtime_command(tmp_path, monkeypatch, capsys):
+    executable = tmp_path / "ATOF-Runtime.exe"
+    executable.write_bytes(b"fixture")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(executable))
+    monkeypatch.setattr(sys, "argv", [str(executable), "agent-onboard", "connect", "--help"])
+    monkeypatch.setattr(runtime, "root", lambda: tmp_path)
+    monkeypatch.setattr(runtime, "interpreter", lambda directory: executable)
+
+    with pytest.raises(SystemExit) as exit_info:
+        FROZEN_ENTRY.main()
+
+    assert exit_info.value.code == 0
+    assert "codex_cli" in capsys.readouterr().out

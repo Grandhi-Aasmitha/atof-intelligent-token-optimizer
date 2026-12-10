@@ -20,7 +20,18 @@ test('Control Center reports effective policy, estimates and evidence labels',()
   assert.match(byId.delivery.description,/host acceptance unverified/);
   assert.equal(byId.verify.description,'PASS_LOCAL');
   assert.equal(byId.connect.command,'atof.connectUniversal');
+  assert.equal(byId['agent-codex'].description,'Unsupported or capability status unavailable');
   assert.equal(byId.dashboard.command,'atof.openDashboard');
+});
+
+test('Agent status distinguishes registration, discovery and invocation',()=>{
+  const rows=buildRows({agents:{clients:[{id:'codex_cli-1',agent:'codex'}],activity:[{client_id:'codex_cli-1',event:'tools_list'},{client_id:'codex_cli-1',event:'tools_call'}]}});
+  assert.match(rows.find(row=>row.id==='agent-codex').description,/discovery observed · invocation observed/);
+});
+
+test('Available but unregistered hosts are marked setup required',()=>{
+  const rows=buildRows({agentCapabilities:{codex:{surfaces:[{installed_host:'available'}]}}});
+  assert.equal(rows.find(row=>row.id==='agent-codex').description,'Available · setup required');
 });
 
 test('Control Center provider returns refreshed, actionable tree items',async()=>{

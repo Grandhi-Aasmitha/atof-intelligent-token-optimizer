@@ -19,6 +19,8 @@ final class Phase18Actions implements Disposable {
     @FunctionalInterface private interface Operation {String run() throws Exception;}
     private static final String CURSOR="atof.intellij.notification.cursor";
     private static final String SEEDED="atof.intellij.notification.seeded";
+    private static final String AGENT_SEEN="atof.intellij.agent.notification.seen";
+    private static final String AGENT_SEEDED="atof.intellij.agent.notification.seeded";
     private final Project project;
     private final JPanel panel;
     private final Runnable refresh;
@@ -36,6 +38,9 @@ final class Phase18Actions implements Disposable {
         add("Verify ATOF",this::verify);
         add("View Diagnostics",this::diagnostics);
         add("Disconnect Copilot",()->UniversalSetup.disconnect(project,panel,refresh));
+        add("Connect Codex",()->connectAgent(new String[]{"codex_cli","codex_ide"}));
+        add("Connect Claude Code",()->connectAgent(new String[]{"claude_code_cli","claude_code_ide"}));
+        add("Disconnect Codex or Claude Code",()->disconnectAgent());
         JCheckBox notifications=new JCheckBox("Notify about new optimization candidates",
                 PropertiesComponent.getInstance(project).getBoolean("atof.notificationsEnabled",true));
         notifications.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -46,6 +51,15 @@ final class Phase18Actions implements Disposable {
     private void add(String label,Runnable action){
         JButton button=new JButton(label);button.setAlignmentX(Component.LEFT_ALIGNMENT);button.addActionListener(e->action.run());
         panel.add(button);panel.add(Box.createVerticalStrut(7));
+    }
+    private void connectAgent(String[] surfaces){
+        String surface=(String)JOptionPane.showInputDialog(panel,"Select the local host surface to configure.","Connect ATOF agent",JOptionPane.QUESTION_MESSAGE,null,surfaces,surfaces[0]);
+        if(surface!=null)AgentSetup.connect(project,panel,surface,refresh);
+    }
+    private void disconnectAgent(){
+        String[] surfaces={"codex_cli","codex_ide","claude_code_cli","claude_code_ide"};
+        String surface=(String)JOptionPane.showInputDialog(panel,"Select the ATOF registration to remove.","Disconnect ATOF agent",JOptionPane.QUESTION_MESSAGE,null,surfaces,surfaces[0]);
+        if(surface!=null)AgentSetup.disconnect(project,panel,surface,refresh);
     }
     private void run(String label,Operation operation){
         if(disposed||project.isDisposed())return;
@@ -76,7 +90,9 @@ final class Phase18Actions implements Disposable {
             ManagedRuntime.ensure(false);JsonObject report=UniversalSetup.client().verify();
             String status=report.has("status")?report.get("status").getAsString():"BLOCKED";
             String count=report.has("total_features")?report.get("total_features").getAsString():"unavailable";
-            return status+" · "+count+" features · no paid calls; live Copilot use unverified";
+            String agents="agent status unavailable";
+            try{AtofClient client=UniversalSetup.client();agents=AgentSummary.render(client.universalStatus(),client.agentCapabilities());}catch(Exception ignored){}
+            return status+" · "+count+" features · "+agents+" · no paid calls; model consumption and provider usage unverified";
         });
     }
     private void diagnostics(){
@@ -94,13 +110,13 @@ final class Phase18Actions implements Disposable {
     private void poll(){
         if(disposed||busy||project.isDisposed()||!panel.isShowing())return;busy=true;
         task=ApplicationManager.getApplication().executeOnPooledThread(()->{
-            JsonObject activity=null;
+            JsonObject activity=null,agentStatus=null;
             try{
                 if(com.intellij.ide.impl.TrustedProjects.isTrusted(project)){
-                    ManagedRuntime.ensure(false);activity=UniversalSetup.activity(project);
+                    ManagedRuntime.ensure(false);activity=UniversalSetup.activity(project);agentStatus=UniversalSetup.status();
                 }
             }catch(Exception ignored){}
-            JsonObject current=activity;PropertiesComponent settings=PropertiesComponent.getInstance(project);String request="";
+            JsonObject current=activity,currentAgents=agentStatus;PropertiesComponent settings=PropertiesComponent.getInstance(project);String request="";
             if(!settings.getBoolean(SEEDED,false)){
                 if(current!=null&&current.has("latest_outcome")&&current.getAsJsonObject("latest_outcome").has("request_id"))
                     settings.setValue(CURSOR,current.getAsJsonObject("latest_outcome").get("request_id").getAsString());
@@ -110,18 +126,51 @@ final class Phase18Actions implements Disposable {
             ApplicationManager.getApplication().invokeLater(()->{
                 busy=false;if(disposed||project.isDisposed())return;
                 if(!fresh.isEmpty()&&enabled&&current!=null)showCandidate(current,fresh);
+                if(enabled&&currentAgents!=null)showNewAgentCandidates(currentAgents,settings);
             });
         });
     }
-    private void showCandidate(JsonObject activity,String requestId){
+    private void showCandidate(JsonObject activity,String requestId){showCandidate(activity,requestId,"Copilot");}
+    private void showCandidate(JsonObject activity,String requestId,String agent){
         var notification=NotificationGroupManager.getInstance().getNotificationGroup("ATOF Activity")
-                .createNotification("ATOF · Optimization candidate prepared",ActivityNotifications.describe(activity),NotificationType.INFORMATION);
+                .createNotification("ATOF · "+agent+" optimization candidate prepared",ActivityNotifications.describe(activity),NotificationType.INFORMATION);
         notification.addAction(NotificationAction.createSimpleExpiring("View report",()->
                 ApplicationManager.getApplication().executeOnPooledThread(()->{
                     try{String report=UniversalSetup.client().dashboard()+"?request_id="+java.net.URLEncoder.encode(requestId,java.nio.charset.StandardCharsets.UTF_8);
                         ApplicationManager.getApplication().invokeLater(()->BrowserUtil.browse(report));}catch(Exception ignored){}
                 })));
         notification.notify(project);
+    }
+    private void showNewAgentCandidates(JsonObject status,PropertiesComponent settings){
+        if(!status.has("clients")||!status.get("clients").isJsonArray()||!status.has("activity")||!status.get("activity").isJsonArray())return;
+        java.util.Map<String,String> agents=new java.util.HashMap<>();
+        for(var value:status.getAsJsonArray("clients"))if(value.isJsonObject()){
+            JsonObject client=value.getAsJsonObject();if(client.has("id")&&client.has("agent"))agents.put(client.get("id").getAsString(),client.get("agent").getAsString());
+        }
+        java.util.Set<String> seen=new java.util.LinkedHashSet<>();
+        String saved=settings.getValue(AGENT_SEEN,"");if(!saved.isBlank())seen.addAll(java.util.List.of(saved.split(",")));
+        boolean seeded=settings.getBoolean(AGENT_SEEDED,false);
+        for(var value:status.getAsJsonArray("activity"))if(value.isJsonObject()){
+            JsonObject event=value.getAsJsonObject();
+            if(!event.has("event")||!"candidate_returned".equals(event.get("event").getAsString())||!event.has("request_id")||!event.has("client_id"))continue;
+            String requestId=event.get("request_id").getAsString(),agent=agents.get(event.get("client_id").getAsString());
+            if(agent==null||requestId.isBlank())continue;
+            if(seeded&&!seen.contains(requestId)&&!agent.equals("copilot"))showCandidate(agentCandidate(event),requestId,agent.equals("claude")?"Claude Code":"Codex");
+            seen.add(requestId);
+        }
+        settings.setValue(AGENT_SEEDED,"true");
+        while(seen.size()>200)seen.remove(seen.iterator().next());
+        settings.setValue(AGENT_SEEN,String.join(",",seen));
+    }
+    private static JsonObject agentCandidate(JsonObject event){
+        JsonObject latest=new JsonObject();
+        for(String key:new String[]{"request_id","before_estimate","after_estimate","features"})if(event.has(key))latest.add(key,event.get(key));
+        if(event.has("before_estimate")&&event.has("after_estimate")){
+            long before=event.get("before_estimate").getAsLong(),after=event.get("after_estimate").getAsLong();
+            latest.addProperty("saved_estimate",Math.max(0,before-after));
+            if(before>0)latest.addProperty("reduction_pct",Math.round(10000.0*Math.max(0,before-after)/before)/100.0);
+        }
+        JsonObject result=new JsonObject();result.add("latest_candidate",latest);return result;
     }
     @Override public void dispose(){disposed=true;timer.stop();Future<?> current=task;if(current!=null)current.cancel(true);}
 }

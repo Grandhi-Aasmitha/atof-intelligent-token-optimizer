@@ -176,7 +176,7 @@ function activate(ctx) {
     let m=null,runtime;
     try{m=managed.discover();runtime=m?{installed:true,port:m.port,suspended:!m.autostart}:{installed:false};}
     catch(_){runtime={installed:true,reason:'Installation invalid · repair with ATOF-Windows-Setup.exe'};}
-    let control=null,latest=null,copilot={installed:universal.copilotDetected(),registered:false,discovered:false,unavailable:false,toolAvailable:Boolean(vscode.lm?.registerTool)};
+    let control=null,latest=null,agents=null,agentCapabilities=null,copilot={installed:universal.copilotDetected(),registered:false,discovered:false,unavailable:false,toolAvailable:Boolean(vscode.lm?.registerTool)};
     if(m&&m.autostart&&vscode.workspace.isTrusted&&!vscode.env.remoteName){
       try{
         await managed.ensure();
@@ -189,6 +189,8 @@ function activate(ctx) {
     if(vscode.workspace.isTrusted&&!vscode.env.remoteName){
       try{control=await api('/v1/control');}catch(_){}
       try{const state=await api('/v1/dashboard/state');latest=state.latest||null;}catch(_){}
+      try{agents=await api('/v1/universal/status');}catch(_){}
+      try{agentCapabilities=await api('/v1/agents/capabilities');}catch(_){}
       const id=ctx.workspaceState.get(universal.KEY);
       if(id){
         try{const state=await api('/v1/universal/status');copilot.registered=state.clients.some(client=>client.id===id);copilot.discovered=state.activity.some(event=>event.client_id===id&&event.event==='tools_list');}catch(_){copilot.unavailable=true;}
@@ -198,7 +200,7 @@ function activate(ctx) {
         catch(_){copilot.unavailable=true;}
       }
     }
-    return {version:require('./package.json').version,runtime,control,latest,copilot,verification:verificationLabel};
+    return {version:require('./package.json').version,runtime,control,latest,copilot,agents,agentCapabilities,verification:verificationLabel};
   });
   const centerView=vscode.window.createTreeView('atof.controlCenter',{treeDataProvider:centerProvider,showCollapseAll:false});
   ctx.subscriptions.push(centerView);
@@ -211,12 +213,12 @@ function activate(ctx) {
   }
   vscode.commands.executeCommand('setContext','atof.universalConfigured',Boolean(ctx.workspaceState.get(universal.KEY)));
   const roots=()=> (vscode.workspace.workspaceFolders||[]).filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath);
-  async function notify(before,after,ids,requestId,source,clientId=''){
+  async function notify(before,after,ids,requestId,source,clientId='',agent='Copilot'){
     if(!config().get('notificationsEnabled',true))return;
     if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after>=before)return;
     if(!await claimNotification(ctx,requestId,source,clientId))return;
     const saved=before-after;
-    vscode.window.showInformationMessage('ATOF: estimated context reduction '+before+' → '+after+' ('+saved+' tokens); '+ids.join(', ')+'. Model use and billed savings unverified.','View Report').then(action=>{if(action==='View Report')dashboard(requestId)});
+    vscode.window.showInformationMessage('ATOF · '+agent+' optimization candidate prepared: '+before+' → '+after+' estimated tokens ('+saved+' estimated removed); '+ids.join(', ')+'. Model use and billed savings unverified.','View Report').then(action=>{if(action==='View Report')dashboard(requestId)});
   }
   function nativeTarget(){
     const m=managed.discover();
@@ -361,6 +363,16 @@ function activate(ctx) {
     vscode.window.showInformationMessage('Extension-provided MCP definition removed. Stop an existing running MCP server through VS Code if needed.');
   }
   async function connectUniversal(){try{const data=await universal.setup(ctx);if(data){output.appendLine('Universal registration: '+data.client_id);await controlStatus(status)}}catch(e){safeError(e.message||'Universal setup failed.')}}
+  async function connectAgent(surfaces){
+    const surface=await vscode.window.showQuickPick(surfaces,{title:'Select local MCP client surface'});if(!surface)return;
+    try{const data=await universal.connectAgent(ctx,surface);if(data){output.appendLine('Agent registration: '+data.agent+' / '+data.surface+' / '+data.client_id);refreshCenter();}}
+    catch(e){safeError(e.message||'Agent setup failed.');}
+  }
+  async function disconnectAgent(){
+    const surface=await vscode.window.showQuickPick(['codex_cli','codex_ide','claude_code_cli','claude_code_ide'],{title:'Select the ATOF registration to disconnect'});if(!surface)return;
+    try{const data=await universal.disconnectAgent(ctx,surface);if(data){output.appendLine('Disconnected '+data.agent+' / '+data.surface);vscode.window.showInformationMessage(data.agent+' disconnected; other agents and MCP servers were retained.');refreshCenter();}}
+    catch(e){safeError(e.message||'Agent disconnect failed.');}
+  }
   async function universalDiagnostics(){try{const s=await api('/v1/universal/status');const id=ctx.workspaceState.get(universal.KEY);const registered=s.clients.some(c=>c.id===id);const recent=s.activity.filter(a=>a.client_id===id);const line='ATOF Universal: '+(registered?'registered':'not registered')+'; '+(recent.some(a=>a.event==='tools_list')?'tools discovered':'discovery not observed')+'; '+(recent[0]?.event||'no activity');output.appendLine(line);output.show(true);vscode.window.showInformationMessage(line)}catch(_){safeError('Start the universal backend and check the configured port.')}}
   async function verifyATOF(){
     try{
@@ -388,9 +400,22 @@ function activate(ctx) {
       }
       const features=report.features||{};
       const levels=report.levels||{};
+      let agentStatus='agent status unavailable';
+      try {
+        const connection=await api('/v1/universal/status');
+        agentStatus=['copilot','codex','claude'].map(agent=>{
+          const clients=connection.clients.filter(client=>client.agent===agent);
+          const ids=new Set(clients.map(client=>client.id));
+          const events=connection.activity.filter(event=>ids.has(event.client_id));
+          return agent+': '+(clients.length?(events.some(event=>event.event==='tools_list')?'discovery observed':'registered; discovery not observed'):'not registered')+
+            (events.some(event=>event.event==='tools_call')?'; invocation observed':'')+
+            (events.some(event=>event.event==='candidate_returned')?'; candidate prepared':'')+
+            (events.some(event=>event.event==='adapter_output_emitted')?'; adapter output emitted':'');
+        }).join(' · ');
+      } catch(_) {}
       const message='ATOF verification '+verificationLabel+' · features '+String(features.passed??'?')+'/'+String(report.total_features??'?')+
         ' · detection '+String(report.detection?.passed??'?')+'/'+String(report.detection?.total??'?')+
-        ' · Copilot '+copilotStatus+' · model consumption '+String(levels['3']||'NOT_VERIFIED_LIVE')+' · provider usage '+String(levels['4']||'NOT_VERIFIED_PROVIDER');
+        ' · Copilot '+copilotStatus+' · '+agentStatus+' · model consumption '+String(levels['3']||'NOT_VERIFIED_LIVE')+' · provider usage '+String(levels['4']||'NOT_VERIFIED_PROVIDER');
       const choice=await vscode.window.showInformationMessage(message,'View Diagnostics');
       if(choice==='View Diagnostics')await diagnostics();
     }catch(error){
@@ -428,10 +453,25 @@ function activate(ctx) {
       refreshCenter();
     }catch(error){safeError(String(error.message||'Disconnect was not completed.'));}
   }
-  let lastUniversal=undefined,universalSeen=new Set(),universalPolling=false;
-  const universalPoll=async()=>{if(universalPolling||!vscode.workspace.isTrusted||vscode.env.remoteName)return;const id=ctx.workspaceState.get(universal.KEY);if(!id)return;universalPolling=true;try{const s=await api('/v1/universal/status');const recent=s.activity.filter(a=>a.client_id===id&&a.request_id);if(lastUniversal===id)for(const a of recent.slice().reverse())if(!universalSeen.has(a.request_id)){output.appendLine('Universal '+a.event+': '+a.reason+' ('+a.request_id+')');if(a.event==='candidate_returned')void notify(a.before_estimate,a.after_estimate,a.features||[],a.request_id,'universal',id)}lastUniversal=id;universalSeen=new Set(recent.map(a=>a.request_id))}catch(_){}finally{universalPolling=false}};
+  let universalSeen=null,universalPolling=false;
+  const universalPoll=async()=>{
+    if(universalPolling||!vscode.workspace.isTrusted||vscode.env.remoteName)return;
+    universalPolling=true;
+    try{
+      const s=await api('/v1/universal/status');
+      const clients=new Map(s.clients.map(client=>[client.id,client]));
+      const recent=s.activity.filter(event=>event.client_id&&event.request_id&&clients.has(event.client_id));
+      if(universalSeen!==null)for(const event of recent.slice().reverse()){
+        const client=clients.get(event.client_id);
+        if(universalSeen.has(event.request_id))continue;
+        output.appendLine((client.agent||'Agent')+' '+event.event+': '+event.reason+' ('+event.request_id+')');
+        if(event.event==='candidate_returned')void notify(event.before_estimate,event.after_estimate,event.features||[],event.request_id,'universal',client.id,client.agent||'Agent');
+      }
+      universalSeen=new Set(recent.map(event=>event.request_id));
+    }catch(_){}finally{universalPolling=false}
+  };
   const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
-  const commands={'atof.startRuntime':async()=>{try{trustedLocal();if(!await managed.ensure({resume:true}))throw Error('Install the common runtime first');await controlStatus(status);refreshCenter()}catch(_){safeError('Install or repair the managed runtime using the Windows bundle.')}},'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
+  const commands={'atof.startRuntime':async()=>{try{trustedLocal();if(!await managed.ensure({resume:true}))throw Error('Install the common runtime first');await controlStatus(status);refreshCenter()}catch(_){safeError('Install or repair the managed runtime using the Windows bundle.')}},'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.connectCodex':()=>connectAgent(['codex_cli','codex_ide']),'atof.connectClaudeCode':()=>connectAgent(['claude_code_cli','claude_code_ide']),'atof.disconnectAgent':disconnectAgent,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,'atof.cloudSelection':()=>cloudSelection(ctx),'atof.clearCloudCredential':async()=>{try{const url=require('./cloud-client').origin(config().get('cloudUrl','')||await vscode.window.showInputBox({prompt:'Cloud origin to forget'}));await ctx.secrets.delete('atof.cloud.'+url)}catch(_){safeError('Invalid cloud origin.')}},
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));

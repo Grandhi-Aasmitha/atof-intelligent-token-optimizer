@@ -15,10 +15,10 @@ from uuid import UUID
 from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
-from .universal_security import TOKEN
+from .universal_security import TOKEN, CLIENT_SURFACES
 
 TTL = 8 * 60 * 60
-EVENTS = frozenset(("status", "initialize", "tools_list", "candidate_returned",
+EVENTS = frozenset(("status", "initialize", "tools_list", "tools_call", "candidate_returned",
                     "original_returned", "skipped", "security_blocked",
                     "adapter_output_emitted"))
 
@@ -72,10 +72,13 @@ def events_after(registry, cursor):
             request_id = str(UUID(request_id))
         except (ValueError, TypeError, AttributeError):
             request_id = None
+        surface = ide if isinstance(ide, str) else "unknown"
         events.append({
             "sequence": seq, "event": event if event in EVENTS else "activity",
             "request_id": request_id,
-            "ide": ide if ide in ("vscode", "intellij", "eclipse") else "unknown",
+            "ide": surface,
+            "surface": surface,
+            "agent": CLIENT_SURFACES.get(surface, "other"),
             "before_estimate": before if type(before) is int and before >= 0 else None,
             "after_estimate": after if type(after) is int and after >= 0 else None,
             "model_consumption_verified": False, "provider_savings_verified": False,

@@ -16,6 +16,18 @@ function buildRows(state = {}) {
         : copilot.registered ? (copilot.discovered ? 'Registered · tool discovery observed' : 'Registered · discovery not observed')
           : copilot.toolAvailable ? 'ATOF extension tool available · Copilot selects when relevant'
             : 'Not connected · approval required', 'atof.connectUniversal');
+  for (const agent of ['codex', 'claude']) {
+    const clients = (state.agents?.clients || []).filter(client => client.agent === agent);
+    const ids = new Set(clients.map(client => client.id));
+    const surfaces = state.agentCapabilities?.[agent]?.surfaces || [];
+    const hostAvailable = surfaces.some(surface => surface.installed_host === 'available');
+    const discovered = (state.agents?.activity || []).some(event => event.event === 'tools_list' && ids.has(event.client_id));
+    const invoked = (state.agents?.activity || []).some(event => event.event === 'tools_call' && ids.has(event.client_id));
+    push('agent-' + agent, agent === 'codex' ? 'Codex MCP' : 'Claude Code MCP',
+      clients.length ? clients.length + ' registered · ' + (discovered ? 'discovery observed' : 'discovery not observed') + ' · ' + (invoked ? 'invocation observed' : 'invocation not observed')
+        : hostAvailable ? 'Available · setup required' : surfaces.length ? 'Not installed or host CLI not detected' : 'Unsupported or capability status unavailable',
+      agent === 'codex' ? 'atof.connectCodex' : 'atof.connectClaudeCode');
+  }
   const enabled = state.control?.available ? Boolean(state.control.settings?.enabled) : null;
   push('policy', 'Optimization', enabled === null ? 'Runtime policy unavailable' : enabled ? 'ON · supported paths are eligible' : 'OFF · transformations disabled', 'atof.toggleOptimization');
 
@@ -34,6 +46,9 @@ function buildRows(state = {}) {
     : 'No report · host consumption and provider usage remain unverified');
   push('verify', 'Verify ATOF', state.verification || 'Run local packaged-runtime checks', 'atof.verify');
   push('connect', 'Connect Copilot', 'Guided, approval-based setup', 'atof.connectUniversal');
+  push('connect-codex', 'Connect Codex', 'Local Codex CLI / IDE MCP; verify discovery separately', 'atof.connectCodex');
+  push('connect-claude', 'Connect Claude Code', 'Local Claude Code CLI / IDE MCP; verify discovery separately', 'atof.connectClaudeCode');
+  push('disconnect-agent', 'Disconnect Codex or Claude Code', 'Remove only the selected ATOF MCP entry and grant', 'atof.disconnectAgent');
   push('dashboard', 'View Dashboard', 'Open the existing local dashboard', 'atof.openDashboard');
   push('diagnostics', 'View Diagnostics', 'Show detailed local integration status', 'atof.diagnostics');
   return rows;

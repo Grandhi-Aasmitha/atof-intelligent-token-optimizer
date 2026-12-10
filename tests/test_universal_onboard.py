@@ -150,7 +150,7 @@ def test_eclipse_export_then_same_bridge(local):
     server=response["configuration"]["servers"]["atof-universal"]
     assert server["args"]==["-I","-m","atof.universal_bridge","--id",id]
     assert credential["token"] not in json.dumps(response)
-    assert reg.status()["clients"]==[{"id":id,"ide":"eclipse"}]
+    assert reg.status()["clients"]==[{"id":id,"ide":"eclipse","surface":"eclipse","agent":"copilot"}]
     bridge=Bridge(reg,id)
     def rpc(method,params=None):
         return bridge.forward({"jsonrpc":"2.0","id":1,"method":method,"params":params or {}})

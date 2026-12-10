@@ -26,6 +26,11 @@ def contains_sensitive(value):
 
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+CLIENT_SURFACES = {
+    "vscode":"copilot", "intellij":"copilot", "eclipse":"copilot",
+    "codex_cli":"codex", "codex_ide":"codex",
+    "claude_code_cli":"claude", "claude_code_ide":"claude",
+}
 
 
 def normalize(relative):
@@ -128,6 +133,10 @@ class Grant:
     root_id: tuple
     files: tuple
 
+    @property
+    def agent(self):
+        return CLIENT_SURFACES.get(self.ide, "other")
+
 
 class Registry:
     def __init__(self, path=None):
@@ -157,7 +166,7 @@ class Registry:
     def approve(self, client_id, ide, root, files, *, ttl_seconds=30*24*60*60):
         if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 30*24*60*60:
             raise ValueError('Invalid credential lifetime')
-        if not ID.fullmatch(client_id) or ide not in ('vscode','intellij','eclipse'):
+        if not ID.fullmatch(client_id) or ide not in CLIENT_SURFACES:
             raise ValueError('Unsupported client')
         root = Path(root).expanduser().resolve(strict=True)
         if root == root.parent or root == Path.home().resolve():
@@ -203,7 +212,7 @@ class Registry:
         with closing(self.connect()) as db:
             clients = db.execute('SELECT id,ide FROM grants ORDER BY id').fetchall()
             activity = db.execute('SELECT client_id,at,event,request_id,before_tokens,after_tokens,features,reason FROM activity ORDER BY id DESC LIMIT 100').fetchall()
-        return {'clients':[{'id':a,'ide':b} for a,b in clients], 'activity':[dict(client_id=a,timestamp=b,event=c,request_id=d,before_estimate=e,after_estimate=f,features=json.loads(g),reason=h) for a,b,c,d,e,f,g,h in activity], 'model_consumption_verified':False,'provider_savings_verified':False}
+        return {'clients':[{'id':a,'ide':b,'surface':b,'agent':CLIENT_SURFACES.get(b,'other')} for a,b in clients], 'activity':[dict(client_id=a,timestamp=b,event=c,request_id=d,before_estimate=e,after_estimate=f,features=json.loads(g),reason=h) for a,b,c,d,e,f,g,h in activity], 'model_consumption_verified':False,'provider_savings_verified':False}
 
 
     def client_activity(self, client_id):
@@ -225,7 +234,7 @@ class Registry:
             candidate["reduction_pct"]=round(100*candidate["saved_estimate"]/candidate["before_estimate"],2)
             from .delivery_receipts import handoff_state
             candidate.update(handoff_state(candidate["request_id"],client_id))
-        return {"client_id":client_id,"ide":client[0],"registered":True,
+        return {"client_id":client_id,"ide":client[0],"agent":CLIENT_SURFACES.get(client[0],"other"),"registered":True,
                 "initialize_observed":any(r[1]=="initialize" for r in rows),
                 "tools_list_observed":any(r[1]=="tools_list" for r in rows),
                 "latest_event":event(rows[0]) if rows else None,
