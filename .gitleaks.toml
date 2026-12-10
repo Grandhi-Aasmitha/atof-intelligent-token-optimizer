@@ -1,0 +1,11 @@
+title = "ATOF Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The checked-in synthetic report fixture uses a deterministic UUID report key, not a credential."
+condition = "AND"
+paths = ['''^examples/team-report-sample\.json$''']
+regexTarget = "line"
+regexes = ['''"report_key": "[0-9a-f-]{36}"''']
