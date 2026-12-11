@@ -95,28 +95,27 @@ async function askAI(syntheticMode=false) {
     const permission=await vscode.window.showWarningMessage(
       'Send this task and '+text.length+' selected characters to the local ATOF service, then to '+picked.label+'? Use only authorized content.',{modal:true},'Continue');
     if(permission!=='Continue') return;
-    let prompt, requestId, preparedResult;
+    let requestId, preparedResult;
     try {
       const result=await api('/v1/adapters/vscode_copilot_model/prepare','POST',payload,{'X-ATOF-Adapter':'1'});
-      prompt=acceptPrepared(result,task,text);
+      acceptPrepared(result,task,text);
       requestId=result.report.request_id;preparedResult=result;
     } catch (_) {
       // Do not silently send raw context if the optimizer is unavailable.
       if(syntheticMode){emitValidation({schema:'atof-console-validation/1',dispatch_status:'not_attempted',reason:'Local preparation unavailable; no model request'},true);return safeError('Synthetic validation requires successful local preparation.');}
       const bypass=await vscode.window.showWarningMessage('ATOF preparation unavailable. Send the original task and selection without optimization?',{modal:true},'Send original');
       if(bypass!=='Send original') return;
-      prompt=JSON.stringify({task,evidence:text});
-      preparedResult={adapter_id:'vscode_copilot_model',prompt,original_prompt_estimate:0,prepared_prompt_estimate:0,prompt_estimated_reduction:0,report:{agent:'copilot',delivery_status:'owned_payload_prepared',control_policy:'unavailable',fidelity_status:'unavailable',executed_features:[]}};
+      preparedResult=null;requestId=undefined;
     }
     let lastReport;
     const receipt=async outcome=>{if(requestId)try{await api('/v1/integrations/vscode-owned/receipt','POST',{request_id:requestId,outcome},{'X-ATOF-Adapter':'1'});}catch(_){/* advisory only */}};
     const answer=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'ATOF — waiting for AI response',cancellable:true},async(_,token)=>{
-      return validation.dispatch({model:picked.model,makeMessage:value=>vscode.LanguageModelChatMessage.User(value),task,text,result:preparedResult,token,receipt,showSynthetic:syntheticMode,emit:report=>{lastReport=report;if(!requestId){report.original_engine_estimate=null;report.optimized_engine_estimate=null;}emitValidation(report,syntheticMode);}});
+      return validation.dispatch({model:picked.model,makeMessage:value=>vscode.LanguageModelChatMessage.User(value),task,text,result:preparedResult,token,receipt,showSynthetic:syntheticMode,emit:report=>{lastReport=report;emitValidation(report,syntheticMode);}});
     });
     if(answer===null)return;
     const doc=await vscode.workspace.openTextDocument({language:'markdown',content:answer});
     await vscode.window.showTextDocument(doc,{preview:true});
-    const measurement=lastReport?.sent_message_token_count!==null?'Selected message difference: '+lastReport.sent_message_tokens_saved+' tokens. ':'Selected model token count unavailable. ';
+    const measurement=Number.isSafeInteger(lastReport?.sent_message_token_count)?'Selected message difference: '+lastReport.sent_message_tokens_saved+' tokens. ':'Selected model token count unavailable. ';
     vscode.window.showInformationMessage('AI response received. '+measurement+'Not billed usage or whole-chat savings. See ATOF Validation output.');
   } catch (_) { safeError('AI request failed or permission was denied. No automatic retry was attempted.'); }
 }
@@ -125,7 +124,7 @@ async function validateLocal(){
     trustedLocal();
     const {task,text}=validation.synthetic();
     const result=await api('/v1/adapters/vscode_copilot_model/prepare','POST',buildRequest(task,text,budget()),{'X-ATOF-Adapter':'1'});
-    const prepared=acceptPrepared(result,task,text);
+    const prepared=validation.canonicalPrepared(result,task,text);
     emitValidation(validation.makeReport({task,text,prepared,result,showSynthetic:true}),true);
   }catch(_){safeError('Local synthetic validation unavailable. No model request was made.');}
 }

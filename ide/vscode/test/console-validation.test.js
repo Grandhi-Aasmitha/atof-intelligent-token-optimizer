@@ -48,3 +48,18 @@ test('failure never claims confirmation, cancellation never sends, no provider c
  await dispatch({model:model([200,20],seen),makeMessage,task,text,result:result(),token:{isCancellationRequested:true},emit:r=>reports.push(r)});
  assert.equal(seen.length,1);assert.equal(reports[1].dispatch_status,'not_attempted');
 });
+
+test('OFF preserves canonical original when server JSON formatting differs',async()=>{
+ const seen=[],reports=[];
+ const r=result(original,'disabled');
+ r.prompt=JSON.stringify({evidence:text,task},null,2);
+ await dispatch({model:model([200,200],seen),makeMessage,task,text,result:r,emit:v=>reports.push(v)});
+ assert.deepEqual(seen,[[{content:original}]]);assert.equal(reports[0].selected_payload,'original');
+ assert.equal(reports[0].optimized_prompt_sent_to_model_api,false);
+});
+test('explicit original-only bypass never manufactures engine estimates or receipt',async()=>{
+ const seen=[],reports=[];
+ await dispatch({model:model([200,200],seen),makeMessage,task,text,result:null,emit:v=>reports.push(v)});
+ assert.deepEqual(seen,[[{content:original}]]);assert.equal(reports[0].original_engine_estimate,null);
+ assert.equal(reports[0].policy,'unavailable');assert.equal(reports[0].sent_message_tokens_saved,0);
+});

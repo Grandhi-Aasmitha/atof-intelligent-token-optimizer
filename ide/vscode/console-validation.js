@@ -8,6 +8,11 @@ const synthetic=()=>({
 });
 const goodCount=v=>Number.isSafeInteger(v)&&v>=0;
 const features=report=>Array.isArray(report?.executed_features)?[...new Set(report.executed_features.filter(v=>typeof v==='string'&&/^[a-z0-9_.-]{1,100}$/i.test(v)))]:[];
+function canonicalPrepared(result,task,text){
+  if(!result)return JSON.stringify({task,evidence:text});
+  const parsed=JSON.parse(acceptPrepared(result,task,text));
+  return JSON.stringify({task:parsed.task,evidence:parsed.evidence});
+}
 function makeReport({task,text,prepared,result,counts,agent='copilot',model=null,dispatch='not_attempted',showSynthetic=false,selected=prepared}){
   const original=JSON.stringify({task,evidence:text});
   const changed=prepared!==original;
@@ -46,7 +51,7 @@ function makeReport({task,text,prepared,result,counts,agent='copilot',model=null
 // Only send exactly the validated payload once. A known non-reducing message
 // falls back to the unchanged original; no automatic retry of a failed call.
 async function dispatch({model,makeMessage,task,text,result,token,emit=()=>{},receipt=async()=>{},showSynthetic=false}){
-  const prepared=acceptPrepared(result,task,text);
+  const prepared=canonicalPrepared(result,task,text);
   const original=JSON.stringify({task,evidence:text});
   let counts=null,selected=prepared;
   let status='not_attempted';
@@ -65,4 +70,4 @@ async function dispatch({model,makeMessage,task,text,result,token,emit=()=>{},re
     finish();return answer;
   }catch(error){await receipt('submission_unconfirmed');finish();throw error;}
 }
-module.exports={synthetic,makeReport,dispatch};
+module.exports={synthetic,canonicalPrepared,makeReport,dispatch};
