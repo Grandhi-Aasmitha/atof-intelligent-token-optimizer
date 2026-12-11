@@ -20,9 +20,13 @@ def archive(path, entries):
 
 
 RUNTIME=b"synthetic runtime bytes"
+RUNTIME_FILES={"ATOF-Runtime.exe":RUNTIME,"atof/catalog/features.json":b"registry",
+    "atof/ui/browser.html":b"browser","atof/ui/browser.js":b"script",
+    "atof/ui/dashboard.html":b"dashboard"}
 RUNTIME_MANIFEST=json.dumps({"schema":"atof-runtime-distribution/1","runtime_version":"0.18.0",
     "operating_system":"windows","architecture":"x64",
-    "files":{"ATOF-Runtime.exe":{"sha256":hashlib.sha256(RUNTIME).hexdigest(),"size":len(RUNTIME)}},
+    "files":{name:{"sha256":hashlib.sha256(data).hexdigest(),"size":len(data)}
+             for name,data in RUNTIME_FILES.items()},
     "authenticode_status":"NotSigned","publisher":None,"release_class":"unsigned-development",
     "production_status":"BLOCKED"})
 
@@ -62,9 +66,10 @@ def test_intellij_rejects_source_zip_and_accepts_expected_archive_shape(tmp_path
         z.writestr("META-INF/plugin.xml","<idea-plugin><id>dev.atof.intellij.selection</id></idea-plugin>")
         # This tests archive structure only, not Java compilation.
         z.writestr("dev/atof/AtofToolWindowFactory.class",b"fixture")
+    prefix="atof-intellij/runtime/windows-x64/"
     archive(path,{"atof/lib/plugin.jar":jar.getvalue(),
-                  "atof-intellij/runtime/windows-x64/ATOF-Runtime.exe":RUNTIME,
-                  "atof-intellij/runtime/windows-x64/runtime-manifest.json":RUNTIME_MANIFEST})
+                  **{prefix+name:data for name,data in RUNTIME_FILES.items()},
+                  prefix+"runtime-manifest.json":RUNTIME_MANIFEST})
     staged=pack.stage("intellij",tmp_path)
     assert staged.name=="ATOF-IntelliJ-252.zip"
     assert staged.read_bytes()==path.read_bytes()
@@ -80,7 +85,7 @@ def test_reject_unsafe_paths(tmp_path):
 
 def test_runtime_integrity_manifest_rejects_tampered_executable():
     with pytest.raises(ValueError, match="integrity check failed"):
-        pack.verify_bundled_runtime(RUNTIME + b"changed", RUNTIME_MANIFEST)
+        pack.verify_bundled_runtime({**RUNTIME_FILES,"ATOF-Runtime.exe":RUNTIME+b"changed"}, RUNTIME_MANIFEST)
 
 
 def test_vscode_archive_structure(tmp_path):
@@ -89,12 +94,13 @@ def test_vscode_archive_structure(tmp_path):
     with pytest.raises(ValueError,match="runtime files missing"):
         pack.stage("vscode",tmp_path)
     version=json.loads((ROOT/"ide/vscode/package.json").read_text())["version"]
+    prefix="extension/runtime/windows-x64/"
     archive(path,{"extension/package.json":json.dumps({"name":"atof-selection-optimizer","publisher":"atof-local","version":version,"engines":{"vscode":"^1.105.0"}}),
                   "extension.vsixmanifest":"fixture","[Content_Types].xml":"fixture",
                   "extension/extension.js":"fixture","extension/client.js":"fixture","extension/owned.js":"fixture",
                   "extension/control-center.js":"fixture","extension/resources/atof.svg":"fixture",
-                  "extension/runtime/windows-x64/ATOF-Runtime.exe":RUNTIME,
-                  "extension/runtime/windows-x64/runtime-manifest.json":RUNTIME_MANIFEST})
+                  **{prefix+name:data for name,data in RUNTIME_FILES.items()},
+                  prefix+"runtime-manifest.json":RUNTIME_MANIFEST})
     assert pack.stage("vscode",tmp_path).read_bytes()==path.read_bytes()
 
 

@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -25,9 +26,14 @@ def main():
     built = output / "ATOF-Runtime.exe"
     if not built.is_file():
         raise RuntimeError("PyInstaller did not produce ATOF-Runtime.exe")
-    # The spec embeds application resources in the one-file executable. Do not
-    # create loose sidecars that IDE package verification could overlook.
-    digest = hashlib.sha256(built.read_bytes()).hexdigest()
+    # These resources are also staged beside the executable because the frozen
+    # engine resolves its feature registry and dashboard through package paths.
+    for relative in ("catalog/features.json", "ui/browser.html", "ui/browser.js",
+                     "ui/dashboard.html"):
+        source = ROOT / "src" / "atof" / relative
+        destination = output / "atof" / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
     signature = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command",
          "(Get-AuthenticodeSignature -LiteralPath $args[0]).Status.ToString()",
@@ -49,7 +55,14 @@ def main():
         )["project"]["version"],
         "operating_system": "windows",
         "architecture": "x64",
-        "files": {"ATOF-Runtime.exe": {"sha256": digest, "size": built.stat().st_size}},
+        "files": {
+            file.relative_to(output).as_posix(): {
+                "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+                "size": file.stat().st_size,
+            }
+            for file in sorted(output.rglob("*"))
+            if file.is_file() and file.name != "runtime-manifest.json" and not file.is_symlink()
+        },
         "authenticode_status": status,
         "publisher": publisher,
         "release_class": "signed-unapproved" if status == "Valid" else "unsigned-development",

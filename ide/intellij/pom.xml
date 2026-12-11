@@ -28,7 +28,7 @@
           <zip destfile="${project.build.directory}/atof-intellij-${project.version}-plugin.zip">
             <zipfileset file="${project.build.directory}/${project.build.finalName}.jar" prefix="atof-intellij/lib"/>
             <zipfileset dir="${project.build.directory}/plugin-dependencies" includes="gson-*.jar" prefix="atof-intellij/lib"/>
-            <zipfileset dir="${atof.runtime.bundle}" includes="ATOF-Runtime.exe,runtime-manifest.json" prefix="atof-intellij/runtime/windows-x64"/>
+            <zipfileset dir="${atof.runtime.bundle}" includes="**/*" prefix="atof-intellij/runtime/windows-x64"/>
           </zip>
         </target></configuration></execution>
       </executions>

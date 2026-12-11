@@ -55,8 +55,10 @@ def verify_intellij(path):
         require({"atof-intellij/runtime/windows-x64/ATOF-Runtime.exe",
                  "atof-intellij/runtime/windows-x64/runtime-manifest.json"}.issubset(names),
                 "Self-contained IntelliJ runtime missing")
-        verify_bundled_runtime(outer.read("atof-intellij/runtime/windows-x64/ATOF-Runtime.exe"),
-                               outer.read("atof-intellij/runtime/windows-x64/runtime-manifest.json"))
+        prefix = "atof-intellij/runtime/windows-x64/"
+        bundle = {name[len(prefix):]: outer.read(name) for name in names
+                  if name.startswith(prefix) and name != prefix + "runtime-manifest.json"}
+        verify_bundled_runtime(bundle, outer.read(prefix + "runtime-manifest.json"))
 
 
 def verify_vscode(path):
@@ -78,11 +80,13 @@ def verify_vscode(path):
         require({"extension/runtime/windows-x64/ATOF-Runtime.exe",
                  "extension/runtime/windows-x64/runtime-manifest.json"}.issubset(names),
                 "Self-contained VSIX runtime missing")
-        verify_bundled_runtime(z.read("extension/runtime/windows-x64/ATOF-Runtime.exe"),
-                               z.read("extension/runtime/windows-x64/runtime-manifest.json"))
+        prefix = "extension/runtime/windows-x64/"
+        bundle = {name[len(prefix):]: z.read(name) for name in names
+                  if name.startswith(prefix) and name != prefix + "runtime-manifest.json"}
+        verify_bundled_runtime(bundle, z.read(prefix + "runtime-manifest.json"))
 
 
-def verify_bundled_runtime(executable, raw_manifest):
+def verify_bundled_runtime(files, raw_manifest):
     try:
         manifest = json.loads(raw_manifest)
     except (ValueError, TypeError) as exc:
@@ -95,9 +99,15 @@ def verify_bundled_runtime(executable, raw_manifest):
     )["project"]["version"]
     require(manifest.get("runtime_version") == expected_version,
             "Bundled runtime version does not match the Team Edition")
-    entry = manifest.get("files", {}).get("ATOF-Runtime.exe", {})
-    require(entry.get("sha256") == hashlib.sha256(executable).hexdigest()
-            and entry.get("size") == len(executable), "Bundled runtime integrity check failed")
+    entries = manifest.get("files")
+    require(isinstance(entries, dict) and set(entries) == set(files)
+            and "ATOF-Runtime.exe" in entries, "Runtime bundle file list does not match manifest")
+    for name, content in files.items():
+        entry = entries[name]
+        require(isinstance(entry, dict)
+                and entry.get("sha256") == hashlib.sha256(content).hexdigest()
+                and entry.get("size") == len(content),
+                f"Bundled runtime integrity check failed: {name}")
     require(manifest.get("authenticode_status") in ("Valid", "NotSigned", "Unknown", "HashMismatch", "NotTrusted", "NotSupported", "UnknownError"),
             "Runtime signing status is not an observed Authenticode result")
 

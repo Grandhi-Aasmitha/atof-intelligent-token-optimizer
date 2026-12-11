@@ -136,9 +136,12 @@ def main():
 
     bundled_runtime = {name: runtime_metadata(output / name) for name in
                        ("ATOF-VSCode.vsix", "ATOF-IntelliJ-252.zip", "ATOF-IntelliJ-263.zip")}
+    inventories = {tuple(sorted((name, details.get("sha256"))
+                                for name, details in value.get("files", {}).items()))
+                   for value in bundled_runtime.values()}
+    if len(inventories) != 1:
+        raise RuntimeError("IDE packages do not contain the same common runtime bundle")
     runtime_hashes = {value["files"]["ATOF-Runtime.exe"]["sha256"] for value in bundled_runtime.values()}
-    if len(runtime_hashes) != 1:
-        raise RuntimeError("IDE packages do not contain the same common runtime build")
     authenticode_states = {value.get("authenticode_status") for value in bundled_runtime.values()}
     if not authenticode_states.issubset({"Valid", "NotSigned", "Unknown", "HashMismatch",
             "NotTrusted", "NotSupported", "UnknownError"}):

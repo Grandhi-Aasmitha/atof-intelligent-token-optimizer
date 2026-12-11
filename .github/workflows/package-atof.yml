@@ -46,9 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Runtime-Bundle
-          path: |
-            packaging/windows/runtime/ATOF-Runtime.exe
-            packaging/windows/runtime/runtime-manifest.json
+          path: packaging/windows/runtime/
           if-no-files-found: error
           retention-days: 30
 

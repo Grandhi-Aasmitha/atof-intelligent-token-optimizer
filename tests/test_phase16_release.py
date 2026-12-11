@@ -40,11 +40,14 @@ def acceptance_report():
 
 def make_release_input(root):
     runtime = b"synthetic runtime bytes"
+    runtime_files = {"ATOF-Runtime.exe": runtime, "atof/catalog/features.json": b"registry",
+        "atof/ui/browser.html": b"browser", "atof/ui/browser.js": b"script",
+        "atof/ui/dashboard.html": b"dashboard"}
     runtime_manifest = json.dumps({
         "schema": "atof-runtime-distribution/1", "runtime_version": "0.18.0",
         "operating_system": "windows", "architecture": "x64",
-        "files": {"ATOF-Runtime.exe": {"sha256": __import__("hashlib").sha256(runtime).hexdigest(),
-                                           "size": len(runtime)}},
+        "files": {name: {"sha256": __import__("hashlib").sha256(content).hexdigest(),
+                          "size": len(content)} for name, content in runtime_files.items()},
         "authenticode_status": "NotSigned", "publisher": None,
         "release_class": "unsigned-development", "production_status": "BLOCKED",
     })
@@ -68,6 +71,8 @@ def make_release_input(root):
         "extension/control-center.js": "code",
         "extension/resources/atof.svg": "icon",
         "extension/runtime/windows-x64/ATOF-Runtime.exe": runtime,
+        **{"extension/runtime/windows-x64/"+name: content for name, content in runtime_files.items()
+           if name != "ATOF-Runtime.exe"},
         "extension/runtime/windows-x64/runtime-manifest.json": runtime_manifest,
     })
     for variant in ("252", "263"):
@@ -78,6 +83,8 @@ def make_release_input(root):
         write_zip(root / f"intellij-{variant}/ATOF-IntelliJ-{variant}.zip",
                   {"atof/lib/plugin.jar": jar.getvalue(),
                    "atof-intellij/runtime/windows-x64/ATOF-Runtime.exe": runtime,
+                   **{"atof-intellij/runtime/windows-x64/"+name: content for name, content in runtime_files.items()
+                      if name != "ATOF-Runtime.exe"},
                    "atof-intellij/runtime/windows-x64/runtime-manifest.json": runtime_manifest})
     report = root / "windows/phase16-acceptance.json"
     report.parent.mkdir(parents=True)

@@ -2,7 +2,7 @@
 
 ## Architecture
 
-The Windows packaging job builds one PyInstaller one-file `ATOF-Runtime.exe`. Its spec embeds the optimization engine, FastAPI/uvicorn dependencies, feature registry, dashboard assets, and Python runtime. The build emits `runtime-manifest.json` with the executable SHA-256, observed Authenticode result, signer subject when present, OS, architecture, and runtime version. The pipeline uploads these two files once; VS Code and IntelliJ 252/263 consume that exact artifact. Maven remains the IntelliJ build system.
+The Windows packaging job builds one PyInstaller one-file `ATOF-Runtime.exe`. Its spec embeds the optimization engine, FastAPI/uvicorn dependencies, and Python runtime. The feature registry and dashboard resources are shipped as required sidecars because the frozen engine resolves them using package-relative filesystem paths. `runtime-manifest.json` contains SHA-256 and size entries for every executable/resource file, plus observed Authenticode result, signer subject when present, OS, architecture, and runtime version. The pipeline uploads this bundle once; VS Code and IntelliJ 252/263 consume that exact artifact. Maven remains the IntelliJ build system.
 
 The packages carry the bundle at `runtime/windows-x64/` (VSIX) and `atof-intellij/runtime/windows-x64/` (plugin ZIP). Packaging validation checks the manifest schema and executable digest. Existing installed runtime discovery, per-user storage, lifecycle locking, health checks, and shared data continue to use the Phase 1–21 runtime implementation.
 
