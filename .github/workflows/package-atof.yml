@@ -25,10 +25,37 @@ on:
 permissions:
   contents: read
 jobs:
+  windows-runtime:
+    name: Common Windows runtime bundle
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install pinned runtime build dependencies
+        run: |
+          python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"
+          python -m pip install --disable-pip-version-check -e .
+      - name: Build standalone runtime and observed integrity metadata
+        run: python scripts/build_windows_runtime.py --output packaging/windows/runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: |
+            packaging/windows/runtime/ATOF-Runtime.exe
+            packaging/windows/runtime/runtime-manifest.json
+          if-no-files-found: error
+          retention-days: 30
+
   intellij:
     name: IntelliJ ZIP
     runs-on: ubuntu-24.04
-    needs: windows-installer
+    needs: windows-runtime
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -78,7 +105,7 @@ jobs:
   intellij-263:
     name: IntelliJ 263 ZIP
     runs-on: ubuntu-24.04
-    needs: windows-installer
+    needs: windows-runtime
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -120,7 +147,7 @@ jobs:
   vscode:
     name: VS Code VSIX
     runs-on: ubuntu-24.04
-    needs: windows-installer
+    needs: windows-runtime
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -205,6 +232,7 @@ jobs:
   windows-installer:
     name: Windows self-contained installer
     runs-on: windows-2025
+    needs: windows-runtime
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -214,6 +242,10 @@ jobs:
         with:
           python-version: '3.11'
           architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: packaging/windows/runtime
       - name: Install pinned build tools
         run: |
           python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"
@@ -221,17 +253,6 @@ jobs:
           choco install innosetup --yes --no-progress
       - name: Run complete Python regression suite
         run: python -m pytest -q
-      - name: Build standalone runtime
-        shell: pwsh
-        run: python scripts/build_windows_runtime.py --output packaging/windows/runtime
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ATOF-Runtime-Bundle
-          path: |
-            packaging/windows/runtime/ATOF-Runtime.exe
-            packaging/windows/runtime/runtime-manifest.json
-          if-no-files-found: error
-          retention-days: 30
       - name: Smoke standalone runtime entry
         shell: pwsh
         run: |
@@ -241,12 +262,30 @@ jobs:
           Copy-Item packaging/windows/runtime/ATOF-Runtime.exe (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
           $env:LOCALAPPDATA = $smokeRoot
           $runtime = Resolve-Path (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
-          & $runtime status
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $hook = & $runtime hook userPromptSubmitted
-          if ($LASTEXITCODE -ne 0 -or $hook -ne "{}") { throw "Frozen hook dispatch failed: $hook" }
-          $help = & $runtime onboard --help
-          if ($LASTEXITCODE -ne 0) { throw "Frozen onboarding help command failed: $help" }
+          $originalPath = $env:PATH
+          $started = $false
+          try {
+            $env:PATH = Join-Path $env:WINDIR "System32"
+            & $runtime status
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $hook = & $runtime hook userPromptSubmitted
+            if ($LASTEXITCODE -ne 0 -or $hook -ne "{}") { throw "Frozen hook dispatch failed: $hook" }
+            $help = & $runtime onboard --help
+            if ($LASTEXITCODE -ne 0) { throw "Frozen onboarding help command failed: $help" }
+            & $runtime register --allow-alternate
+            if ($LASTEXITCODE -ne 0) { throw "Runtime registration failed without developer tools on PATH" }
+            $startedRuntime = & $runtime start | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw "Runtime startup failed without developer tools on PATH" }
+            $started = $true
+            $status = Invoke-RestMethod "http://127.0.0.1:$($startedRuntime.config.port)/v1/runtime/status" -TimeoutSec 15
+            if ($status.schema -ne "atof-local-runtime/1") { throw "Runtime health identity failed" }
+            & $runtime stop
+            if ($LASTEXITCODE -ne 0) { throw "Runtime stop failed" }
+            $started = $false
+          } finally {
+            if ($started) { & $runtime stop | Out-Null }
+            $env:PATH = $originalPath
+          }
       - name: Build Inno Setup installer
         shell: pwsh
         run: |
