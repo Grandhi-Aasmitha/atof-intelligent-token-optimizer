@@ -7,8 +7,9 @@ function buildRows(state = {}) {
   const runtime = state.runtime;
   push('runtime', 'Runtime', runtime?.connected ? 'Connected · port ' + runtime.port + ' · ' + runtime.version
     : runtime?.suspended ? 'Suspended by user · Start or resume from Diagnostics'
-      : runtime?.installed ? 'Installed · ' + (runtime.reason || 'connection unavailable')
-        : 'Not installed · install ATOF-Windows-Setup.exe', 'atof.startRuntime');
+      : runtime?.state==='incomplete' ? 'Incomplete · repair from the approved bundled runtime'
+        : runtime?.installed ? (runtime.reason || 'Registered · connection unavailable')
+          : 'Not installed · Start or Resume Runtime to provision the approved bundle', 'atof.startRuntime');
   const copilot = state.copilot || {};
   push('copilot', 'Copilot integration', !copilot.installed ? 'GitHub Copilot extension not detected'
     : copilot.unavailable ? 'Connection status unavailable'

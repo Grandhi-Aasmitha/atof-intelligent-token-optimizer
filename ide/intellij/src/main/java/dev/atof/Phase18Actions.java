@@ -80,12 +80,14 @@ final class Phase18Actions implements Disposable {
     }
     private void startRuntime(){
         boolean provisioningConsent;
-        try{provisioningConsent=ManagedRuntime.discover()==null;}catch(Exception e){Messages.showErrorDialog(project,"ATOF runtime installation is invalid. Check the runtime manifest and contact IT for repair.","ATOF Runtime");return;}
-        if(provisioningConsent&&Messages.showYesNoDialog(project,"Install and start the ATOF runtime bundled with this plugin? Windows publisher approval and your organization's policy will be verified before any runtime executable is launched. Files will be placed under %LOCALAPPDATA%\\ATOF\\runtime.","ATOF Runtime Provisioning",Messages.getQuestionIcon())!=Messages.YES)return;
+        ManagedRuntime.Install found;
+        try{found=ManagedRuntime.discover();}catch(Exception e){Messages.showErrorDialog(project,e.getMessage(),"ATOF Runtime");return;}
+        provisioningConsent=found==null||"INCOMPLETE".equals(found.state());
+        if(provisioningConsent&&Messages.showYesNoDialog(project,found==null?"Install the ATOF runtime bundled with this plugin? Windows publisher approval and your organization's policy will be verified before any runtime executable is launched. Files will be placed under %LOCALAPPDATA%\\ATOF\\runtime.":"ATOF registration exists, but its runtime executable is missing. Repair it from the approved plugin bundle? Existing runtime identity, analytics and configuration will be preserved.","ATOF Runtime Provisioning",Messages.getQuestionIcon())!=Messages.YES)return;
         run("start",()->{
             ManagedRuntime.Install install;
-            try{install=ManagedRuntime.discover();}catch(Exception e){return "Runtime manifest is invalid · repair Team Edition";}
-            if(install==null){try{install=ManagedRuntime.provision(ManagedRuntime.bundledRuntime());}catch(Exception e){return "Runtime provisioning blocked · "+e.getMessage();}}
+            try{install=ManagedRuntime.discover();}catch(Exception e){return "Runtime discovery failed · "+e.getMessage();}
+            if(install==null||"INCOMPLETE".equals(install.state())){try{install=ManagedRuntime.provision(ManagedRuntime.bundledRuntime());}catch(Exception e){return "Runtime provisioning blocked · "+e.getMessage();}}
             try{ManagedRuntime.ensure(true);return "Runtime connected · ID "+install.id()+" · port "+install.port();}
             catch(Exception e){return "Runtime could not start · "+e.getMessage();}
         });
@@ -97,8 +99,10 @@ final class Phase18Actions implements Disposable {
             Path versionFile=Path.of(System.getenv("LOCALAPPDATA"),"ATOF","runtime","runtime-distribution.json");
             if(Files.isRegularFile(versionFile))installed=com.google.gson.JsonParser.parseString(Files.readString(versionFile)).getAsJsonObject().get("runtime_version").getAsString();
         }catch(Exception e){Messages.showErrorDialog(project,"Cannot inspect bundled runtime metadata: "+e.getMessage(),"ATOF Runtime Update");return;}
-        if(installed.equals(bundled)){Messages.showInfoMessage(project,"Runtime is current ("+installed+")","ATOF Runtime Update");return;}
-        if(Messages.showYesNoDialog(project,"Update shared ATOF runtime from "+installed+" to "+bundled+"? Publisher approval is checked before execution. A failed health check restores the previous runtime.","ATOF Runtime Update",Messages.getQuestionIcon())!=Messages.YES)return;
+        ManagedRuntime.Install existing;try{existing=ManagedRuntime.discover();}catch(Exception e){Messages.showErrorDialog(project,e.getMessage(),"ATOF Runtime Update");return;}
+        if(installed.equals(bundled)&&(existing==null||!"INCOMPLETE".equals(existing.state()))){Messages.showInfoMessage(project,"Runtime is current ("+installed+")","ATOF Runtime Update");return;}
+        String updatePrompt=existing!=null&&"INCOMPLETE".equals(existing.state())?"The registered ATOF runtime executable is missing. Repair it using the approved bundled version "+bundled+"? Existing identity and user data will be preserved.":"Update shared ATOF runtime from "+installed+" to "+bundled+"? Publisher approval is checked before execution. A failed health check restores the previous runtime.";
+        if(Messages.showYesNoDialog(project,updatePrompt,"ATOF Runtime Update",Messages.getQuestionIcon())!=Messages.YES)return;
         String targetVersion=bundled;
         run("start",()->{try{ManagedRuntime.Install result=ManagedRuntime.provision(bundle);return "Runtime updated and connected · "+targetVersion+" · ID "+result.id()+" · port "+result.port();}catch(Exception e){return "Runtime update blocked or rolled back · "+e.getMessage();}});
     }

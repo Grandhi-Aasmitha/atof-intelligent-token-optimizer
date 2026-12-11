@@ -175,9 +175,10 @@ function activate(ctx) {
   const centerProvider=createProvider(vscode,async()=>{
     let m=null,runtime;
     try{m=managed.discover();runtime=m?{installed:true,port:m.port,suspended:!m.autostart}:{installed:false};}
-    catch(_){runtime={installed:true,reason:'Installation invalid · repair with ATOF-Windows-Setup.exe'};}
+    catch(error){runtime={installed:true,state:error.state||'corrupted',reason:String(error.message||'ATOF runtime discovery failed').slice(0,180)};}
     let control=null,latest=null,agents=null,agentCapabilities=null,copilot={installed:universal.copilotDetected(),registered:false,discovered:false,unavailable:false,toolAvailable:Boolean(vscode.lm?.registerTool)};
-    if(m&&m.autostart&&vscode.workspace.isTrusted&&!vscode.env.remoteName){
+    if(m?.state==='incomplete')runtime={installed:true,state:'incomplete',reason:'Registered runtime is missing its executable · choose ATOF: Start or Resume Runtime to repair'};
+    else if(m&&m.autostart&&vscode.workspace.isTrusted&&!vscode.env.remoteName){
       try{
         await managed.ensure();
         const status=await request(m.origin,'/v1/runtime/status');
@@ -205,14 +206,17 @@ function activate(ctx) {
   const centerView=vscode.window.createTreeView('atof.controlCenter',{treeDataProvider:centerProvider,showCollapseAll:false});
   ctx.subscriptions.push(centerView);
   const refreshCenter=()=>centerProvider.refresh();
+  const offerRuntimeProvision=async installed=>managed.provision({bundle:path.join(ctx.extensionPath,'runtime','windows-x64'),confirm:async()=>{
+    const action=installed?'Repair and Start':'Install and Start';
+    return await vscode.window.showInformationMessage(installed?'ATOF registration exists, but its runtime executable is missing. Repair it from the approved bundled runtime?':'ATOF runtime is not installed. Install the organization-approved shared runtime under your local Windows profile and start it now?',action)===action;
+  }});
   if(vscode.workspace.isTrusted&&!vscode.env.remoteName){
     try{
       const installed=managed.discover();
-      if(installed?.autostart)managed.ensure().then(()=>{status.text='$(shield) ATOF · connected';refreshCenter()}).catch(error=>{status.text='$(shield) ATOF · disconnected';output.appendLine('Managed runtime startup deferred: '+String(error.message||'unavailable'));refreshCenter()});
+      if(installed?.state==='incomplete')offerRuntimeProvision(true).then(runtime=>{status.text=runtime?.state==='healthy'?'$(shield) ATOF · connected':runtime?.state==='suspended'?'$(shield) ATOF · suspended':'$(shield) ATOF · runtime repaired';refreshCenter()}).catch(error=>{status.text='$(shield) ATOF · repair blocked';output.appendLine('Runtime repair blocked: '+String(error.message||error));refreshCenter()});
+      else if(installed?.autostart)managed.ensure().then(()=>{status.text='$(shield) ATOF · connected';refreshCenter()}).catch(error=>{status.text='$(shield) ATOF · disconnected';output.appendLine('Managed runtime startup deferred: '+String(error.message||'unavailable'));refreshCenter()});
       else if(installed)status.text='$(shield) ATOF · suspended';
-      else if(!installed)managed.provision({bundle:path.join(ctx.extensionPath,'runtime','windows-x64'),confirm:async()=>{
-        const answer=await vscode.window.showInformationMessage('ATOF runtime is not installed. Install the organization-approved shared runtime under your local Windows profile and start it now?','Install and Start');return answer==='Install and Start';
-      }}).then(()=>{refreshCenter();status.text='$(shield) ATOF · connected';}).catch(error=>{status.text='$(shield) ATOF · runtime blocked';output.appendLine('Runtime provisioning blocked: '+String(error.message||error));refreshCenter();});
+      else if(!installed)offerRuntimeProvision(false).then(runtime=>{refreshCenter();status.text=runtime?.state==='healthy'?'$(shield) ATOF · connected':runtime?'$(shield) ATOF · runtime ready':'$(shield) ATOF · setup declined';}).catch(error=>{status.text='$(shield) ATOF · runtime blocked';output.appendLine('Runtime provisioning blocked: '+String(error.message||error));refreshCenter();});
     }catch(error){output.appendLine('Managed runtime discovery failed: '+String(error.message||'invalid installation'));}
   }
   vscode.commands.executeCommand('setContext','atof.universalConfigured',Boolean(ctx.workspaceState.get(universal.KEY)));
@@ -476,7 +480,7 @@ function activate(ctx) {
   };
   const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
   const provisionRuntime=async()=>{try{trustedLocal();const runtime=await managed.provision({bundle:path.join(ctx.extensionPath,'runtime','windows-x64'),confirm:async()=>await vscode.window.showInformationMessage('Install or safely update the organization-approved ATOF runtime and start it?','Continue')==='Continue'});if(!runtime)throw Error('Provisioning cancelled');if(runtime.autostart){await managed.ensure();status.text='$(shield) ATOF · connected';await controlStatus(status)}else status.text='$(shield) ATOF · suspended';refreshCenter()}catch(error){safeError('ATOF runtime provisioning failed: '+String(error.message||'check publisher approval, package integrity and runtime diagnostics'));}};
-  const commands={'atof.startRuntime':async()=>{try{trustedLocal();let runtime=managed.discover();if(!runtime)runtime=await managed.provision({bundle:path.join(ctx.extensionPath,'runtime','windows-x64'),confirm:async()=>await vscode.window.showInformationMessage('Install the organization-approved ATOF runtime and start it?','Install and Start')==='Install and Start'});if(!runtime)throw Error('Runtime provisioning was cancelled');await managed.ensure({resume:true});await controlStatus(status);refreshCenter()}catch(error){safeError('ATOF runtime could not connect: '+String(error.message||'check organization publisher approval and runtime diagnostics'));}},'atof.updateRuntime':provisionRuntime,'atof.teamReporting':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#team-reporting')),'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.connectCodex':()=>connectAgent(['codex_cli','codex_ide']),'atof.connectClaudeCode':()=>connectAgent(['claude_code_cli','claude_code_ide']),'atof.disconnectAgent':disconnectAgent,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
+  const commands={'atof.startRuntime':async()=>{try{trustedLocal();let runtime=managed.discover();if(!runtime||runtime.state==='incomplete')runtime=await offerRuntimeProvision(Boolean(runtime));if(!runtime)throw Error('Runtime installation or repair was cancelled');await managed.ensure({resume:true});status.text='$(shield) ATOF · connected';await controlStatus(status);refreshCenter()}catch(error){safeError('ATOF runtime could not connect: '+String(error.message||'check organization publisher approval, folder permissions and runtime diagnostics'));}},'atof.updateRuntime':provisionRuntime,'atof.teamReporting':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#team-reporting')),'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.connectCodex':()=>connectAgent(['codex_cli','codex_ide']),'atof.connectClaudeCode':()=>connectAgent(['claude_code_cli','claude_code_ide']),'atof.disconnectAgent':disconnectAgent,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
     'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,'atof.cloudSelection':()=>cloudSelection(ctx),'atof.clearCloudCredential':async()=>{try{const url=require('./cloud-client').origin(config().get('cloudUrl','')||await vscode.window.showInputBox({prompt:'Cloud origin to forget'}));await ctx.secrets.delete('atof.cloud.'+url)}catch(_){safeError('Invalid cloud origin.')}},
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));

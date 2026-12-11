@@ -126,12 +126,14 @@ def test_unsigned_or_unapproved_bundle_is_never_executed(tmp_path):
     with pytest.raises(ValueError,match="not approved"):
         runtime.validate_bundle(bundle,**kwargs)
 
-def test_provision_registers_shared_runtime_and_preserves_existing_identity(tmp_path,monkeypatch):
+def test_incomplete_runtime_repair_preserves_identity_and_shared_user_data(tmp_path,monkeypatch):
     directory=tmp_path/"runtime";directory.mkdir()
     directory.chmod(0o700)
     existing={"schema":runtime.SCHEMA,"id":"d"*32,"port":8123,"autostart":True}
     runtime.write(directory,existing)
     (directory/"runtime-distribution.json").write_text('{"schema":"atof-runtime-installed/1","runtime_version":"0.17.9"}',encoding="utf-8")
+    analytics=directory.parent/"analytics-v1.sqlite3";analytics.write_bytes(b"existing analytics")
+    agents=directory.parent/"universal"/"clients.sqlite3";agents.parent.mkdir();agents.write_bytes(b"compatible agent registrations")
     bundle=_trusted_bundle(tmp_path/"bundle")
     monkeypatch.setattr(runtime,"stop",lambda *a,**k:None)
     monkeypatch.setattr(runtime,"ensure",lambda d,**k:runtime.read(d))
@@ -140,6 +142,7 @@ def test_provision_registers_shared_runtime_and_preserves_existing_identity(tmp_
     assert result["running"] and result["config"]["id"]==existing["id"]
     assert result["config"]["port"]==existing["port"]
     assert (directory/"ATOF-Runtime.exe").read_bytes()==b"controlled test executable"
+    assert analytics.read_bytes()==b"existing analytics" and agents.read_bytes()==b"compatible agent registrations"
 
 def test_provision_rolls_back_failed_health_check(tmp_path,monkeypatch):
     directory=tmp_path/"runtime";directory.mkdir()

@@ -25,4 +25,6 @@ To add local Codex CLI/IDE or Claude Code CLI/IDE support, use **Connect Codex**
 
 The runtime chooses its port during installation. The IDE discovers that port; do not enter a URL or start a Python process. Use **ATOF: Check for Runtime Updates** in VS Code or **Check for Runtime Updates** in IntelliJ to review and approve a compatible runtime update. A failed health check restores the previous runtime. Missing publisher approval, invalid checksums, or incompatible packages produce an actionable block message; contact IT to resolve trust configuration.
 
+If the runtime registration remains but its executable is missing, ATOF reports an incomplete installation and offers **Repair Runtime** (VS Code) or **Start or Resume Runtime** (IntelliJ). Repair verifies the bundled publisher and checksums again, then preserves the registered runtime identity and existing user data. Permission errors and unsafe paths stop repair with separate diagnostics.
+
 To disconnect, use **ATOF: Disconnect Copilot Integration** and select the integration to remove. ATOF removes only its exact entry or hook and preserves unrelated Copilot configuration. Uninstalling the extension does not uninstall the shared runtime or erase reports.

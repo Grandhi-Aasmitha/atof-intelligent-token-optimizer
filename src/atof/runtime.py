@@ -309,12 +309,13 @@ def provision(bundle, directory=None, *, validator=validate_bundle):
         current=read(directory)
         version_file=directory/"runtime-distribution.json"
         previous_version=json.loads(version_file.read_text()) if version_file.is_file() else None
+        incomplete=current is not None and not interpreter(directory).is_file()
         old_status=_installed_status(current) if current and not previous_version else None
         old_version=(previous_version.get("runtime_version") if previous_version else old_status.get("version") if old_status else None)
-        if current and not old_version:raise ValueError("Cannot verify installed runtime version; start it before attempting an update")
+        if current and not old_version and not incomplete:raise ValueError("Cannot verify installed runtime version; start it before attempting an update")
         if old_version and tuple(map(int,manifest["runtime_version"].split("."))) < tuple(map(int,old_version.split("."))):
             raise ValueError("Runtime downgrade refused")
-        was_running=bool(current and (probe(current) or old_status))
+        was_running=bool(current and not incomplete and (probe(current) or old_status))
         files=manifest["files"]
         same_files=bool(previous_version and previous_version.get("runtime_version")==manifest["runtime_version"] and current)
         if same_files:
