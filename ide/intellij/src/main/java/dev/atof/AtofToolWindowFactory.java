@@ -28,7 +28,7 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         JLabel agent=new JLabel("GitHub Copilot");
         for(JComponent item:new JComponent[]{title,agent,runtime,state,note,agents,outcome,candidate,features,activityMetrics,verification,toggle,connect,guidance,remove,refresh}){item.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(item);panel.add(Box.createVerticalStrut(8));}
         class Control {
-            boolean busy=false, disposed=false, restorationChecked=false;Boolean active=null;
+            boolean busy=false, disposed=false, restorationChecked=false;Boolean active=null;String lastStatus="";
             void load(Boolean enabled){
                 if(busy||disposed||project.isDisposed())return;
                 busy=true;toggle.setEnabled(false);refresh.setEnabled(false);
@@ -38,25 +38,35 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
                         ApplicationManager.getApplication().invokeLater(()->{if(!disposed&&!project.isDisposed()){busy=false;refresh.setEnabled(true);runtime.setText("Project is untrusted; ATOF did not connect");note.setText("Copilot integration unavailable");state.setText("Service offline");toggle.setText("Optimization unavailable");}});
                         return;
                     }
-                    try{if(com.intellij.ide.impl.TrustedProjects.isTrusted(project)){ManagedRuntime.Install install=ManagedRuntime.discover();if(install!=null&&"INCOMPLETE".equals(install.state()))runtimeText="Runtime incomplete · choose Start or Resume Runtime to repair";else if(install!=null&&"SUSPENDED".equals(install.state()))runtimeText="Runtime suspended · choose Start or Resume Runtime";else if(install!=null){ManagedRuntime.Install healthy=ManagedRuntime.ensure(false);JsonObject s=UniversalSetup.client().runtimeStatus();ManagedRuntime.validateService(s,healthy);runtimeText="Runtime "+s.get("version").getAsString()+" · port "+healthy.port();}else runtimeText="Runtime not installed · choose Start or Resume Runtime";}AtofClient client=UniversalSetup.client();result=enabled==null?client.control():client.enabled(enabled);
+                    try{
+                        ManagedRuntime.Install install=ManagedRuntime.discover();
+                        if(install==null)throw new IllegalStateException("Runtime not installed · choose Start or Resume Runtime");
+                        ManagedRuntime.Install healthy=ManagedRuntime.ensure(false);
+                        AtofClient client=new AtofClient(new LocalTransport(healthy.origin()));
+                        JsonObject s=client.runtimeStatus();ManagedRuntime.validateService(s,healthy);
+                        runtimeText="Runtime "+s.get("version").getAsString()+" · port "+healthy.port();
+                        result=enabled==null?client.control():ControlState.change(client,enabled);
                         agentStatus=client.universalStatus();
                         capabilities=client.agentCapabilities();
                         String id=com.intellij.ide.util.PropertiesComponent.getInstance(project).getValue("atof.universal.client","");
                         if(!restorationChecked){restorationChecked=true;String restored=UniversalSetup.restore(project);if(restored!=null){id=restored;com.intellij.ide.util.PropertiesComponent.getInstance(project).setValue("atof.universal.client",restored);}}
                         activity=UniversalSetup.activity(project);
                         connection=CopilotActivity.connection(activity);
-                    }catch(Exception ignored){}
+                    }catch(Exception error){if(result==null)runtimeText=error.getMessage()==null?"Runtime or policy unavailable":error.getMessage();}
                     JsonObject data=result,metrics=activity,registeredAgents=agentStatus,agentCapabilities=capabilities;String connectionState=connection,installedRuntime=runtimeText;
                     ApplicationManager.getApplication().invokeLater(()->{
                         if(disposed||project.isDisposed())return;
                         busy=false;refresh.setEnabled(true);note.setText(connectionState);runtime.setText(installedRuntime);agents.setText(AgentSummary.render(registeredAgents,agentCapabilities));
                         outcome.setText(CopilotActivity.outcome(metrics));candidate.setText(CopilotActivity.candidate(metrics));features.setText(CopilotActivity.features(metrics));
                         activityMetrics.setText(ActivitySummary.metrics(metrics));
-                        if(data==null||!data.has("available")||!data.get("available").getAsBoolean()){
-                            active=null;toggle.setText("Optimization unavailable");state.setText("Service offline");return;
-                        }
-                        active=data.getAsJsonObject("settings").get("enabled").getAsBoolean();
-                        state.setText("Service running · "+(active?"ON":"OFF"));toggle.setText(active?"Turn OFF":"Turn ON");toggle.setEnabled(true);
+                        ControlState effective=ControlState.from(data);
+                        active=effective.locked()?null:effective.enabled();
+                        state.setText("ATOF "+effective.label()+" · "+effective.reason());
+                        toggle.setText(active==null?"Optimization unavailable":active?"Turn OFF":"Turn ON");
+                        toggle.setEnabled(active!=null);
+                        String statusLine="ATOF Status: "+effective.label()+" · "+effective.reason()+" · "+installedRuntime;
+                        if(!statusLine.equals(lastStatus)){lastStatus=statusLine;com.intellij.openapi.diagnostic.Logger.getInstance(AtofToolWindowFactory.class).info(statusLine);}
+
                     });
                 });
             }

@@ -65,3 +65,15 @@ test('explicit original-only bypass never manufactures engine estimates or recei
  assert.deepEqual(seen,[[{content:original}]]);assert.equal(reports[0].original_engine_estimate,null);
  assert.equal(reports[0].policy,'unavailable');assert.equal(reports[0].sent_message_tokens_saved,0);
 });
+
+test('OFF selected after preparation sends unchanged original, not stale optimized content',async()=>{
+ const seen=[],reports=[],receipts=[];
+ await dispatch({model:model([200,20],seen),makeMessage,task,text,result:result(),readPolicy:async()=>({label:'OFF'}),emit:r=>reports.push(r),receipt:async v=>receipts.push(v)});
+ assert.deepEqual(seen,[[{content:original}]]);assert.equal(reports[0].atof_status,'OFF');assert.equal(reports[0].sent_message_tokens_saved,0);
+ assert.deepEqual(reports[0].features_applied_to_confirmed_dispatch,[]);assert.deepEqual(receipts,['submission_unconfirmed']);
+});
+test('unavailable effective policy prevents optimized dispatch',async()=>{
+ const seen=[],reports=[];
+ await dispatch({model:model([200,20],seen),makeMessage,task,text,result:result(),readPolicy:async()=>{throw Error('offline')},emit:r=>reports.push(r)});
+ assert.deepEqual(seen,[[{content:original}]]);assert.equal(reports[0].atof_status,'UNAVAILABLE');assert.equal(reports[0].optimized_prompt_sent_to_model_api,false);
+});

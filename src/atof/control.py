@@ -79,7 +79,8 @@ def snapshot():
         # Central OFF is an additional gate; central ON never overrides local OFF.
         effective_settings = settings.model_dump()
         effective_settings["enabled"] = settings.enabled and enterprise["enabled"]
-        return {"settings":effective_settings, "available":True, "error":None,
+        return {"settings":effective_settings, "local_enabled":settings.enabled,
+                "available":True, "error":None,
                 "enterprise_policy":enterprise,
                 "connection_verified":False, "scope":"updated local HTTP and MCP request paths"}
     except (OSError, sqlite3.Error, ValueError):

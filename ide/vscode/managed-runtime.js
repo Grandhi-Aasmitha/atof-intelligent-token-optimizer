@@ -51,8 +51,10 @@ async function ensure({resume=false,runCommand=run,requestRuntime=request}={}){
   if(m.state==='incomplete')throw discoveryError('incomplete','ATOF runtime registration exists, but both managed executables are missing. Choose Repair Runtime to restore the bundled runtime safely.');
   if(m.state==='incompatible')throw discoveryError('incompatible','The installed ATOF runtime is incompatible with this IDE. Use Check for Runtime Updates to install the approved matching version.');
   if(!m.autostart&&!resume)throw Error('ATOF runtime suspended');
-  if(!resume&&last?.id===m.id&&Date.now()-last.at<3000)return {...m,state:'healthy'};
   if(pending)return pending;
+  if(!resume&&last?.id===m.id&&last.port===m.port&&Date.now()-last.at<3000){
+    try{const status=await requestRuntime(m.origin,'/v1/runtime/status');if(status.schema!=='atof-local-runtime/1'||status.id!==m.id||status.port!==m.port||!compatibleVersion(status.version))throw Error('Managed runtime identity check failed');return {...m,state:'healthy'};}catch(_){last=null;}
+  }
   pending=(async()=>{
     let failure;
     for(let attempt=0;attempt<2;attempt++){
@@ -64,7 +66,7 @@ async function ensure({resume=false,runCommand=run,requestRuntime=request}={}){
         const status=await requestRuntime(m.origin,'/v1/runtime/status');
         if(status.schema!=='atof-local-runtime/1'||status.id!==m.id||status.port!==m.port)throw Error('Managed runtime identity check failed');
         if(!compatibleVersion(status.version))throw Error('Installed ATOF runtime version '+String(status.version||'unknown')+' is incompatible with extension '+extensionVersion+'. Install the matching Team Edition runtime.');
-        last={id:m.id,at:Date.now()};return {...discover(),state:'healthy'};
+        last={id:m.id,port:m.port,at:Date.now()};return {...discover(),state:'healthy'};
       }catch(error){
         failure=error.code==='ENOENT'?discoveryError('incomplete','The registered ATOF runtime executable disappeared. Choose Repair Runtime to restore the approved bundled runtime.',error):error;
         if(/incompatible with extension|identity check failed|identity did not match/.test(String(error.message)))break;

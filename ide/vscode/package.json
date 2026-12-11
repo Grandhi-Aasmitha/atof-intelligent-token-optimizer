@@ -233,7 +233,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check console-validation.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check console-validation.js && node --check control-state.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },

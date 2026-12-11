@@ -13,21 +13,21 @@ function canonicalPrepared(result,task,text){
   const parsed=JSON.parse(acceptPrepared(result,task,text));
   return JSON.stringify({task:parsed.task,evidence:parsed.evidence});
 }
-function makeReport({task,text,prepared,result,counts,agent='copilot',model=null,dispatch='not_attempted',showSynthetic=false,selected=prepared}){
+function makeReport({task,text,prepared,result,counts,agent='copilot',model=null,dispatch='not_attempted',showSynthetic=false,selected=prepared,dispatchPolicy=null}){
   const original=JSON.stringify({task,evidence:text});
   const changed=prepared!==original;
   const sent=dispatch==='model_response_returned';
   const countValid=goodCount(counts?.before)&&goodCount(counts?.after)&&counts.difference===counts.before-counts.after;
   const estimateValid=goodCount(result?.original_prompt_estimate)&&goodCount(result?.prepared_prompt_estimate)&&
     result.original_prompt_estimate-result.prepared_prompt_estimate===result.prompt_estimated_reduction;
-  const atofStatus=result?.report?.control_policy==='enabled'?'ON':
-    ['disabled','request_disabled'].includes(result?.report?.control_policy)?'OFF':'UNAVAILABLE';
+  const atofStatus=dispatchPolicy?.label||(result?.report?.control_policy==='enabled'?'ON':
+    ['disabled','request_disabled'].includes(result?.report?.control_policy)?'OFF':'UNAVAILABLE');
   const before=countValid?counts.before:null, after=countValid?counts.after:null;
   const actualSelected=selected===original?before:selected===prepared?after:null;
   const applied=changed&&result?.report?.control_policy==='enabled'&&result.report.fidelity_status==='passed'?features(result.report):[];
   return {
     schema:'atof-console-validation/1',atof_status:atofStatus,agent,model,request_id:result?.report?.request_id||null,
-    policy:result?.report?.control_policy||'unavailable',
+    policy:result?.report?.control_policy||'unavailable',dispatch_policy:dispatchPolicy?.label||'not_checked',dispatch_policy_reason:dispatchPolicy?.reason||null,
     original_prompt:showSynthetic?original:'[not logged: use the synthetic validation command]',
     optimized_prompt:showSynthetic?prepared:'[not logged: use the synthetic validation command]',
     count_source:countValid?'selected_model_message_tokenizer':'unavailable',
@@ -52,16 +52,23 @@ function makeReport({task,text,prepared,result,counts,agent='copilot',model=null
 }
 // Only send exactly the validated payload once. A known non-reducing message
 // falls back to the unchanged original; no automatic retry of a failed call.
-async function dispatch({model,makeMessage,task,text,result,token,emit=()=>{},receipt=async()=>{},showSynthetic=false}){
+async function dispatch({model,makeMessage,task,text,result,token,emit=()=>{},receipt=async()=>{},readPolicy=null,showSynthetic=false}){
   const prepared=canonicalPrepared(result,task,text);
   const original=JSON.stringify({task,evidence:text});
   let counts=null,selected=prepared;
-  let status='not_attempted';
-  const finish=()=>emit(makeReport({task,text,prepared,result,counts,agent:'copilot',model:model.id||model.name||null,dispatch:status,selected,showSynthetic}));
+  let status='not_attempted',dispatchPolicy=null;
+  const finish=()=>emit(makeReport({task,text,prepared,result,counts,agent:'copilot',model:model.id||model.name||null,dispatch:status,selected,showSynthetic,dispatchPolicy}));
   try{
     counts=await compareInput(model,makeMessage,task,text,prepared,token);
     if(token?.isCancellationRequested){finish();return null;}
     if(counts&&counts.after>=counts.before&&prepared!==original)selected=original;
+    // The user can turn OFF during model token counting. Recheck just before
+    // dispatch; a failed read also prevents the prepared candidate being used.
+    if(readPolicy){
+      try{dispatchPolicy=await readPolicy();}catch(_){dispatchPolicy={label:'UNAVAILABLE',reason:'Effective policy could not be rechecked'};}
+      if(dispatchPolicy?.label!=='ON')selected=original;
+    }
+    if(token?.isCancellationRequested){finish();return null;}
     status='submission_unconfirmed';
     const answer=await sendOne(model,makeMessage(selected),token);
     if(answer===null){await receipt('submission_unconfirmed');finish();return null;}

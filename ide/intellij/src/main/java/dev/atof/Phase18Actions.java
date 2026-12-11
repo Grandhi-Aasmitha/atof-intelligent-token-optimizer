@@ -127,7 +127,8 @@ final class Phase18Actions implements Disposable {
             if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project))return "Untrusted project; no validation data read";
             ManagedRuntime.ensure(false);
             JsonObject activity=UniversalSetup.activity(project);
-            return "ATOF native integration (local metadata only)\n"+ActivityNotifications.describe(activity)+
+            ControlState current=ControlState.from(UniversalSetup.client().control());
+            return "ATOF Status: "+current.label()+" (current effective policy; not historical dispatch)\n"+"Agent Used: Copilot (workspace report; Codex/Claude events in idea.log)\n"+"ATOF native integration (local metadata only)\n"+ActivityNotifications.describe(activity)+
                 "\nOriginal/optimized prompt: unavailable through native MCP observation"+
                 "\nOptimized user prompt sent: NOT VERIFIED"+
                 "\nProvider usage and billed savings: NOT VERIFIED";
@@ -172,7 +173,7 @@ final class Phase18Actions implements Disposable {
     private void showCandidate(JsonObject activity,String requestId,String agent){
         var notification=NotificationGroupManager.getInstance().getNotificationGroup("ATOF Activity")
                 .createNotification("ATOF · "+agent+" optimization candidate prepared",ActivityNotifications.describe(activity),NotificationType.INFORMATION);
-        com.intellij.openapi.diagnostic.Logger.getInstance(Phase18Actions.class).info("ATOF validation · "+agent+" · "+requestId+" · "+ActivityNotifications.describe(activity)+" · Native prompt dispatch not verified");
+        com.intellij.openapi.diagnostic.Logger.getInstance(Phase18Actions.class).info("ATOF Status: UNVERIFIED_AT_DISPATCH · Agent Used: "+agent+" · "+requestId+" · "+ActivityNotifications.describe(activity)+" · Native prompt dispatch not verified");
         notification.notify(project);
     }
     private void showNewAgentCandidates(JsonObject status,PropertiesComponent settings){

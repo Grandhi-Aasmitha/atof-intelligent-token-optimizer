@@ -25,7 +25,7 @@ test('status bar opens the usage menu and its validation console action',async()
   };
   const client=require('../client'),originalRequest=client.request,originalLoad=Module._load;
   const managed=require('../managed-runtime'),originalDiscover=managed.discover;managed.discover=()=>null;
-  client.request=async(_origin,route)=>route==='/v1/control'
+  client.request=async(_origin,route)=>route==='/health'?{status:'ok'}:route==='/v1/control'
     ?{available:true,settings:{enabled:true}}
     :{service:{analytics_enabled:true},history:[]};
   Module._load=function(name,...args){return name==='vscode'?vscode:originalLoad.call(this,name,...args)};

@@ -48,3 +48,12 @@ test('Control Center provider returns refreshed, actionable tree items',async()=
   await provider.getChildren();
   assert.equal(calls,2);
 });
+
+test('disconnected runtime cannot present enabled policy as ON',()=>{
+ const row=buildRows({runtime:{connected:false},control:{available:true,settings:{enabled:true}}}).find(r=>r.id==='policy');
+ assert.match(row.description,/UNAVAILABLE/);assert.equal(row.command,undefined);
+});
+test('enterprise OFF is distinct from local OFF',()=>{
+ const row=buildRows({runtime:{connected:true},control:{available:true,settings:{enabled:false},enterprise_policy:{managed:true,enabled:false,reason:'lease_unavailable'}}}).find(r=>r.id==='policy');
+ assert.match(row.description,/BLOCKED.*lease unavailable/);assert.equal(row.command,undefined);
+});

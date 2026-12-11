@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const {localOrigin,request}=require('./client');
 const {buildRequest,acceptPrepared}=require('./owned');
 const validation=require('./console-validation');
+const policy=require('./control-state');
 const {readContext,TOOL_NAME}=require('./chat-tool');
 const native=require('./native-setup');
 const universal=require('./universal-setup');
@@ -15,7 +16,7 @@ const {claim:claimNotification}=require('./notification-dedupe');
 const config=()=>vscode.workspace.getConfiguration('atof');
 // The old default was http://127.0.0.1:8081. The new wizard saves the selected port.
 const origin=()=>managed.discover()?.origin||localOrigin(config().get('apiUrl','http://127.0.0.1:8080'));
-const api=async(route,method,payload,headers)=>{if(managed.discover()){trustedLocal();await managed.ensure()}return request(origin(),route,method,payload,headers)};
+const api=async(route,method,payload,headers)=>{trustedLocal();const found=managed.discover();const ready=found?await managed.ensure():null;if(found&&!ready)throw Error('Managed runtime disappeared');return request(ready?ready.origin:origin(),route,method,payload,headers)};
 const budget=()=>config().get('tokenBudget',1600);
 function trustedLocal() {
   if (!vscode.workspace.isTrusted || vscode.env.remoteName) throw Error('ATOF requires a trusted local VS Code workspace');
@@ -36,11 +37,11 @@ function runtimeFailure(error){
 }
 function emitValidation(report,show=false){if(validationOutput){validationOutput.appendLine(JSON.stringify(report,null,2));if(show)validationOutput.show(true);}}
 async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
-function usageTooltip(enabled,s){
+function usageTooltip(enabled,s,label){
   const md=new vscode.MarkdownString();
   md.isTrusted={enabledCommands:['atof.showValidation','atof.connectUniversal','atof.toggleOptimization']};
   md.appendMarkdown('**ATOF · Token Optimization**\n\n');
-  md.appendText('GitHub Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'));
+  md.appendText('Local engine · '+(label||(enabled===null?'Service unavailable':enabled?'ON':'OFF'))+' · agent delivery verified separately');
   md.appendMarkdown('\n\n---\n\n');
   md.appendText('5-hour estimated savings: '+s.five+'\n7-day estimated savings: '+s.week+'\nLatest context: '+s.latest+'\nLatest reduction: '+s.reduction);
   md.appendMarkdown('\n\n---\n\n');
@@ -51,7 +52,7 @@ function usageTooltip(enabled,s){
 }
 async function showUsage(status){
   const s=await readUsage();
-  let enabled=null;try{const c=await api('/v1/control');if(c.available)enabled=c.settings.enabled}catch(_){}
+  let enabled=null,label='Service unavailable';try{const c=await policy.readControl(api);if(!c.locked)enabled=c.enabled;label=c.label;}catch(_){}
   const items=[
     {label:'5-hour estimated savings',description:s.five},
     {label:'7-day estimated savings',description:s.week},
@@ -63,34 +64,44 @@ async function showUsage(status){
     {label:'$(zap) Enable automatic optimization',action:'atof.configureNative'}
   ];
   if(enabled!==null)items.push({label:'$(shield) Turn '+(enabled?'OFF':'ON'),action:'atof.toggleOptimization'});
-  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'),placeHolder:s.note});
+  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · Copilot · '+label,placeHolder:s.note});
   if(picked?.action)await vscode.commands.executeCommand(picked.action);
 }
+let statusEpoch=0,toggling=false;
 async function controlStatus(status) {
+  const epoch=++statusEpoch;
   try {
-    const c=await api('/v1/control');
-    await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',Boolean(c.available&&c.settings.enabled&&vscode.workspace.isTrusted&&!vscode.env.remoteName));
-    status.text=c.available?'$(shield) ATOF '+(c.settings.enabled?'ON':'OFF'):'$(warning) ATOF unavailable';
-    noteStatus('ATOF Status: '+(c.available?(c.settings.enabled?'ON':'OFF'):'UNAVAILABLE')+' (local engine connected)');
-    status.tooltip=usageTooltip(c.available?c.settings.enabled:null,await readUsage());
+    const c=await policy.readControl(api);
+    if(epoch!==statusEpoch)return;
+    await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',c.label==='ON');
+    if(epoch!==statusEpoch)return;
+    status.text=c.label==='ON'||c.label==='OFF'?'$(shield) ATOF '+c.label:'$(warning) ATOF '+c.label.toLowerCase();
+    noteStatus('ATOF Status: '+c.label+' (local engine connected; '+c.reason+'; live agent delivery separate)');
+    status.tooltip=usageTooltip(c.locked?null:c.enabled,{...usageSummary(null),note:c.reason},c.label);
   } catch (error) {
+    if(epoch!==statusEpoch)return;
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',false);
+    if(epoch!==statusEpoch)return;
     const reason=runtimeFailure(error);
     status.text=reason.startsWith('Managed runtime is registered but')?'$(warning) ATOF setup required':reason.startsWith('Managed runtime is suspended')?'$(warning) ATOF suspended':'$(debug-disconnect) ATOF offline';
-    status.tooltip=usageTooltip(null,{...usageSummary(null),note:reason});
+    status.tooltip=usageTooltip(null,{...usageSummary(null),note:reason},'UNAVAILABLE');
     noteStatus('ATOF Status: UNAVAILABLE ('+reason+')');
   }
 }
 async function toggle(status) {
+  if(toggling)return;
+  toggling=true;++statusEpoch;
   try {
     trustedLocal();
-    const c=await api('/v1/control');
-    if(!c.available) throw Error('Settings unavailable');
-    const updated=await api('/v1/control/enabled','PUT',{enabled:!c.settings.enabled},{'X-ATOF-Control':'1'});
-    if(!updated.available) throw Error('Change unconfirmed');
+    const updated=await policy.changeControl(api);
     await controlStatus(status);
-    vscode.window.showInformationMessage('ATOF '+(updated.settings.enabled?'enabled':'disabled')+' for supported request paths.');
-  } catch (error) { const reason=runtimeFailure(error);noteStatus('ATOF toggle failed: '+reason);safeError('Could not change policy. '+reason); }
+    vscode.window.showInformationMessage('ATOF '+updated.label+' confirmed by local engine. Supported agent paths only.');
+  } catch (error) {
+    const reason=runtimeFailure(error);
+    noteStatus('ATOF toggle failed: '+reason);
+    await controlStatus(status);
+    safeError('Could not change policy. '+reason);
+  } finally {toggling=false;}
 }
 async function askAI(syntheticMode=false) {
   try {
@@ -125,7 +136,7 @@ async function askAI(syntheticMode=false) {
     let lastReport;
     const receipt=async outcome=>{if(requestId)try{await api('/v1/integrations/vscode-owned/receipt','POST',{request_id:requestId,outcome},{'X-ATOF-Adapter':'1'});}catch(_){/* advisory only */}};
     const answer=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'ATOF — waiting for AI response',cancellable:true},async(_,token)=>{
-      return validation.dispatch({model:picked.model,makeMessage:value=>vscode.LanguageModelChatMessage.User(value),task,text,result:preparedResult,token,receipt,showSynthetic:syntheticMode,emit:report=>{lastReport=report;emitValidation(report,syntheticMode);}});
+      return validation.dispatch({model:picked.model,makeMessage:value=>vscode.LanguageModelChatMessage.User(value),task,text,result:preparedResult,token,receipt,readPolicy:()=>policy.readControl(api),showSynthetic:syntheticMode,emit:report=>{lastReport=report;emitValidation(report,syntheticMode);}});
     });
     if(answer===null)return;
     const doc=await vscode.workspace.openTextDocument({language:'markdown',content:answer});
@@ -240,11 +251,11 @@ function activate(ctx) {
   vscode.commands.executeCommand('setContext','atof.universalConfigured',Boolean(ctx.workspaceState.get(universal.KEY)));
   const roots=()=> (vscode.workspace.workspaceFolders||[]).filter(f=>f.uri.scheme==='file').map(f=>f.uri.fsPath);
   async function notify(before,after,ids,requestId,source,clientId='',agent='Copilot'){
-    if(!config().get('notificationsEnabled',true))return;
     if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after>=before)return;
     if(!await claimNotification(ctx,requestId,source,clientId))return;
     const saved=before-after;
-    emitValidation({schema:'atof-console-validation/1',agent,request_id:requestId,source,original_engine_estimate:before,optimized_engine_estimate:after,estimated_context_reduction:saved,executed_features:ids,dispatch_status:'candidate_observed',optimized_prompt_sent_to_model_api:false,model_consumption_independently_verified:false,provider_savings_verified:false,note:'Native tool or hook candidate only. Original prompt and actual provider counts unavailable.'});
+    emitValidation({schema:'atof-console-validation/1',atof_status:'UNVERIFIED_AT_DISPATCH',agent,request_id:requestId,source,original_token_count:null,optimized_token_count:null,sent_message_tokens_saved:null,original_engine_estimate:before,optimized_engine_estimate:after,estimated_context_reduction:saved,executed_features:ids,features_applied_to_confirmed_dispatch:[],dispatch_status:'candidate_observed',optimized_prompt_sent_to_model_api:false,model_consumption_independently_verified:false,provider_savings_verified:false,note:'Native tool or hook candidate only. Original prompt and actual provider counts unavailable.'});
+    if(!config().get('notificationsEnabled',true))return;
     vscode.window.showInformationMessage('ATOF · '+agent+' optimization candidate prepared: '+before+' → '+after+' estimated tokens ('+saved+' estimated removed); '+ids.join(', ')+'. Model use and billed savings unverified.','View Console').then(action=>{if(action==='View Console')validationOutput?.show(true)});
   }
   function nativeTarget(){
@@ -347,7 +358,7 @@ function activate(ctx) {
     }));
   }
   let refreshing=false;
-  const refresh=async()=>{if(refreshing)return;refreshing=true;try{await controlStatus(status)}finally{refreshing=false}};
+  const refresh=async()=>{if(refreshing||toggling)return;refreshing=true;try{await controlStatus(status)}finally{refreshing=false}};
   const timer=setInterval(refresh,10000);ctx.subscriptions.push({dispose:()=>clearInterval(timer)});refresh();
   const centerTimer=setInterval(refreshCenter,10000);ctx.subscriptions.push({dispose:()=>clearInterval(centerTimer)});refreshCenter();
   const event=new vscode.EventEmitter();ctx.subscriptions.push(event);

@@ -1,4 +1,5 @@
 'use strict';
+const {state:controlState}=require('./control-state');
 
 function buildRows(state = {}) {
   const rows = [];
@@ -29,9 +30,9 @@ function buildRows(state = {}) {
         : hostAvailable ? 'Available · setup required' : surfaces.length ? 'Not installed or host CLI not detected' : 'Unsupported or capability status unavailable',
       agent === 'codex' ? 'atof.connectCodex' : 'atof.connectClaudeCode');
   }
-  const enabled = state.control?.available ? Boolean(state.control.settings?.enabled) : null;
+  const policy=runtime?.connected===true?controlState(state.control):{label:'UNAVAILABLE',reason:'Runtime connection not verified',locked:true};
   if(!runtime?.connected)push('python-setup','Set Up Approved Python Runtime','Optional separately authorized CPython 3.11 deployment','atof.setupApprovedPython');
-  push('policy', 'Optimization', enabled === null ? 'Runtime policy unavailable' : enabled ? 'ON · supported paths are eligible' : 'OFF · transformations disabled', 'atof.toggleOptimization');
+  push('policy', 'Optimization', policy.label==='ON'?'ON · supported paths are eligible':policy.label==='OFF'?'OFF · transformations disabled':policy.label+' · '+policy.reason, policy.locked?undefined:'atof.toggleOptimization');
 
   const latest = state.latest;
   push('tokens', 'Latest context estimate', latest && Number.isSafeInteger(latest.before_estimate) && Number.isSafeInteger(latest.after_estimate)

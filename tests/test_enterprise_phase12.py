@@ -55,11 +55,13 @@ def test_managed_lease_and_local_off(tmp_path, monkeypatch):
     path = tmp_path / "lease.json"
     monkeypatch.setenv("ATOF_ENTERPRISE_POLICY_FILE", str(path))
     assert not policy_enabled()
+    assert snapshot()["local_enabled"] is True and snapshot()["settings"]["enabled"] is False
     lease = {"revision": 2, "enabled": True, "telemetry": False, "expires_at": time.time()+60}
     store_lease(path, lease)
     assert policy_enabled() and snapshot()["enterprise_policy"]["managed"]
     set_enabled(False)
     assert not policy_enabled()
+    assert snapshot()["local_enabled"] is False and snapshot()["settings"]["enabled"] is False
     set_enabled(True)
     store_lease(path, {**lease, "enabled": False})
     assert not policy_enabled()
