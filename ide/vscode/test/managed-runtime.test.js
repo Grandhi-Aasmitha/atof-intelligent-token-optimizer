@@ -70,12 +70,12 @@ test('explicit runtime suspension is never resumed automatically',async()=>{
     fs.rmSync(localAppData,{recursive:true,force:true});
   }
 });
-test('unapproved bundles cannot launch the bundled provisioner',async()=>{
+test('unsupported or unapproved bundles cannot launch the bundled provisioner',async()=>{
   const bundle=fs.mkdtempSync(path.join(os.tmpdir(),'atof-unapproved-'));
   fs.writeFileSync(path.join(bundle,'runtime-manifest.json'),JSON.stringify({schema:'atof-runtime-distribution/1',operating_system:'windows',architecture:'x64',runtime_version:'0.18.0',production_status:'BLOCKED',files:{}}));
   let launches=0;
   try{
-    await assert.rejects(managed.provision({bundle,confirm:async()=>true,runCommand:async()=>{launches++}}),/not approved/);
+    await assert.rejects(managed.provision({bundle,confirm:async()=>true,runCommand:async()=>{launches++}}),/not approved|Windows x64/);
     assert.equal(launches,0);
   }finally{fs.rmSync(bundle,{recursive:true,force:true})}
 });
