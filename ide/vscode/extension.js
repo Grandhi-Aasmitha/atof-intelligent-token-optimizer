@@ -31,7 +31,7 @@ function runtimeFailure(error){
     if(runtime?.state==='incomplete')return 'Managed runtime is registered but its executable is missing. Run ATOF: Start or Resume Runtime to repair it, or Set Up Approved Python Runtime when administrator policy is configured.';
     if(runtime?.state==='suspended')return 'Managed runtime is suspended. Run ATOF: Start or Resume Runtime.';
     if(runtime?.state==='incompatible')return 'Managed runtime version is incompatible. Run ATOF: Check for Runtime Updates.';
-    if(!runtime)return 'No managed runtime is registered; the local optimization engine is unavailable.';
+    if(!runtime)return String(error?.message||'No managed runtime is registered; check the configured local engine.');
   }catch(discoveryError){return String(discoveryError.message||'Managed runtime discovery failed.');}
   return String(error?.message||'Local optimization engine is unavailable.');
 }
@@ -78,6 +78,7 @@ async function controlStatus(status) {
     status.text=c.label==='ON'||c.label==='OFF'?'$(shield) ATOF '+c.label:'$(warning) ATOF '+c.label.toLowerCase();
     noteStatus('ATOF Status: '+c.label+' (local engine connected; '+c.reason+'; live agent delivery separate)');
     status.tooltip=usageTooltip(c.locked?null:c.enabled,{...usageSummary(null),note:c.reason},c.label);
+    const usage=await readUsage();if(epoch===statusEpoch)status.tooltip=usageTooltip(c.locked?null:c.enabled,{...usage,note:c.reason+' · '+usage.note},c.label);
   } catch (error) {
     if(epoch!==statusEpoch)return;
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',false);

@@ -37,13 +37,14 @@ final class AtofClient {
     JsonObject candidate(String task,String text) throws Exception {
         return call("/v1/optimize","POST",payload(task,text),Map.of());
     }
-    String prepare(String adapter,String task,String text) throws Exception {
+    record Prepared(String prompt, JsonObject report, long originalEstimate, long optimizedEstimate) {}
+    Prepared prepare(String adapter,String task,String text) throws Exception {
         if(!adapter.equals("eclipse_openai")&&!adapter.equals("eclipse_gemini"))
             throw new IllegalArgumentException("Unsupported adapter");
         JsonObject result=call("/v1/adapters/"+adapter+"/prepare","POST",payload(task,text),Map.of("X-ATOF-Adapter","1"));
         return accept(result,adapter,task,text);
     }
-    static String accept(JsonObject r,String adapter,String task,String original) {
+    static Prepared accept(JsonObject r,String adapter,String task,String original) {
         String agent=adapter.equals("eclipse_openai")?"chatgpt":"gemini";
         JsonObject report=r.getAsJsonObject("report");
         String prompt=r.get("prompt").getAsString();
@@ -63,6 +64,6 @@ final class AtofClient {
             !"passed".equals(report.get("fidelity_status").getAsString()) || report.getAsJsonArray("executed_features").isEmpty()))
             throw new IllegalArgumentException("Unverified reduction");
         if(original.equals(evidence)&&after!=before)throw new IllegalArgumentException("Inconsistent estimates");
-        return prompt;
+        return new Prepared(prompt,report,before,after);
     }
 }

@@ -131,7 +131,7 @@ public final class ControlView extends ViewPart {
             @Override protected IStatus run(IProgressMonitor monitor){
                 try{
                     if(monitor.isCanceled()||disposed)return Status.CANCEL_STATUS;
-                    String prompt=UniversalSetup.client().prepare(provider.adapter,task,evidence);
+                    String prompt=UniversalSetup.client().prepare(provider.adapter,task,evidence).prompt();
                     if(monitor.isCanceled()||disposed)return Status.CANCEL_STATUS;
                     String answer=ProviderSender.send(provider,model,prompt,key);
                     if(monitor.isCanceled()||disposed)return Status.CANCEL_STATUS;
