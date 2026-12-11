@@ -99,7 +99,8 @@ final class Phase18Actions implements Disposable {
         }catch(Exception e){Messages.showErrorDialog(project,"Cannot inspect bundled runtime metadata: "+e.getMessage(),"ATOF Runtime Update");return;}
         if(installed.equals(bundled)){Messages.showInfoMessage(project,"Runtime is current ("+installed+")","ATOF Runtime Update");return;}
         if(Messages.showYesNoDialog(project,"Update shared ATOF runtime from "+installed+" to "+bundled+"? Publisher approval is checked before execution. A failed health check restores the previous runtime.","ATOF Runtime Update",Messages.getQuestionIcon())!=Messages.YES)return;
-        run("start",()->{try{ManagedRuntime.Install result=ManagedRuntime.provision(bundle);return "Runtime updated and connected · "+bundled+" · ID "+result.id()+" · port "+result.port();}catch(Exception e){return "Runtime update blocked or rolled back · "+e.getMessage();}});
+        String targetVersion=bundled;
+        run("start",()->{try{ManagedRuntime.Install result=ManagedRuntime.provision(bundle);return "Runtime updated and connected · "+targetVersion+" · ID "+result.id()+" · port "+result.port();}catch(Exception e){return "Runtime update blocked or rolled back · "+e.getMessage();}});
     }
     private void verify(){
         verification.setText("Verification: running local Phase 13 checks");
