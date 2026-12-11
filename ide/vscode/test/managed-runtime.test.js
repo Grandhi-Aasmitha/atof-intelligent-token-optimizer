@@ -20,9 +20,9 @@ test('fixed discovery, no workspace executable path',()=>{
   }finally{if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;fs.rmSync(home,{recursive:true,force:true})}
 });
 test('registered runtime with both executables missing is incomplete and repairable, not ENOENT',async()=>{
-  const home=fs.mkdtempSync(path.join(os.tmpdir(),'atof-incomplete-')),previous=process.env.LOCALAPPDATA;
-  process.env.LOCALAPPDATA=home;
-  const root=path.join(home,'ATOF','runtime');fs.mkdirSync(root,{recursive:true});
+  const home=fs.mkdtempSync(path.join(os.tmpdir(),'atof-incomplete-')),envName=process.platform==='win32'?'LOCALAPPDATA':'HOME',previous=process.env[envName];
+  process.env[envName]=home;
+  const root=process.platform==='win32'?path.join(home,'ATOF','runtime'):path.join(home,'.atof','runtime');fs.mkdirSync(root,{recursive:true});
   fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify({schema:'atof-local-runtime/1',id:'f'.repeat(32),port:8222,autostart:true}));
   const installed=JSON.parse(fs.readFileSync(path.join(root,'runtime.json'),'utf8'));
   try{
@@ -30,17 +30,17 @@ test('registered runtime with both executables missing is incomplete and repaira
     let launches=0;await assert.rejects(managed.ensure({runCommand:async()=>{launches++}}),/both managed executables are missing/);assert.equal(launches,0);
     await assert.rejects(managed.provision({bundle:root,confirm:async()=>true,runCommand:async()=>{launches++}}),/BLOCKED|Windows x64/);
     assert.equal(launches,0);assert.equal(JSON.parse(fs.readFileSync(path.join(root,'runtime.json'),'utf8')).id,installed.id);
-  }finally{if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;fs.rmSync(home,{recursive:true,force:true})}
+  }finally{if(previous===undefined)delete process.env[envName];else process.env[envName]=previous;fs.rmSync(home,{recursive:true,force:true})}
 });
 test('corrupted manifest and unsafe executable are distinct from missing executable',()=>{
-  const home=fs.mkdtempSync(path.join(os.tmpdir(),'atof-stale-')),previous=process.env.LOCALAPPDATA;process.env.LOCALAPPDATA=home;
-  const root=path.join(home,'ATOF','runtime');fs.mkdirSync(root,{recursive:true});const config=path.join(root,'runtime.json');
+  const home=fs.mkdtempSync(path.join(os.tmpdir(),'atof-stale-')),envName=process.platform==='win32'?'LOCALAPPDATA':'HOME',previous=process.env[envName];process.env[envName]=home;
+  const root=process.platform==='win32'?path.join(home,'ATOF','runtime'):path.join(home,'.atof','runtime');fs.mkdirSync(root,{recursive:true});const config=path.join(root,'runtime.json');
   try{
     fs.writeFileSync(config,'{broken');assert.throws(()=>discover(home),e=>e.state==='corrupted');
     fs.writeFileSync(config,JSON.stringify({schema:'atof-local-runtime/1',id:'1'.repeat(32),port:8123,autostart:true}));
     const exe=path.join(root,'ATOF-Runtime.exe');fs.mkdirSync(exe);
     assert.throws(()=>discover(home),e=>e.state==='unsafe');
-  }finally{if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;fs.rmSync(home,{recursive:true,force:true})}
+  }finally{if(previous===undefined)delete process.env[envName];else process.env[envName]=previous;fs.rmSync(home,{recursive:true,force:true})}
 });
 test('runtime startup is shared across windows and validates the service identity',async()=>{
   const localAppData=fs.mkdtempSync(path.join(os.tmpdir(),'atof-managed-start-'));
