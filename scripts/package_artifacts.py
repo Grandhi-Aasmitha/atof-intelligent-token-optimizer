@@ -57,7 +57,8 @@ def verify_intellij(path):
                 "Self-contained IntelliJ runtime missing")
         prefix = "atof-intellij/runtime/windows-x64/"
         bundle = {name[len(prefix):]: outer.read(name) for name in names
-                  if name.startswith(prefix) and name != prefix + "runtime-manifest.json"}
+                  if name.startswith(prefix) and not name.endswith("/")
+                  and name != prefix + "runtime-manifest.json"}
         verify_bundled_runtime(bundle, outer.read(prefix + "runtime-manifest.json"))
 
 
@@ -82,7 +83,8 @@ def verify_vscode(path):
                 "Self-contained VSIX runtime missing")
         prefix = "extension/runtime/windows-x64/"
         bundle = {name[len(prefix):]: z.read(name) for name in names
-                  if name.startswith(prefix) and name != prefix + "runtime-manifest.json"}
+                  if name.startswith(prefix) and not name.endswith("/")
+                  and name != prefix + "runtime-manifest.json"}
         verify_bundled_runtime(bundle, z.read(prefix + "runtime-manifest.json"))
 
 

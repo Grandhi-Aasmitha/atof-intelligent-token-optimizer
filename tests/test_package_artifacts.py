@@ -68,6 +68,7 @@ def test_intellij_rejects_source_zip_and_accepts_expected_archive_shape(tmp_path
         z.writestr("dev/atof/AtofToolWindowFactory.class",b"fixture")
     prefix="atof-intellij/runtime/windows-x64/"
     archive(path,{"atof/lib/plugin.jar":jar.getvalue(),
+                  prefix:b"",
                   **{prefix+name:data for name,data in RUNTIME_FILES.items()},
                   prefix+"runtime-manifest.json":RUNTIME_MANIFEST})
     staged=pack.stage("intellij",tmp_path)
