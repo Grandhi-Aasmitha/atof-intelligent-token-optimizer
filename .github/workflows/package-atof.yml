@@ -257,7 +257,7 @@ jobs:
           $smokeRoot = Join-Path $env:RUNNER_TEMP "atof-runtime-smoke"
           $runtimeDirectory = Join-Path $smokeRoot "ATOF\runtime"
           New-Item -ItemType Directory -Force $runtimeDirectory | Out-Null
-          Copy-Item packaging/windows/runtime/ATOF-Runtime.exe (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
+          Copy-Item packaging/windows/runtime/* $runtimeDirectory -Recurse -Force
           $env:LOCALAPPDATA = $smokeRoot
           $env:ATOF_RUNTIME_STARTUP_DIAGNOSTICS = "1"
           $runtime = Resolve-Path (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
