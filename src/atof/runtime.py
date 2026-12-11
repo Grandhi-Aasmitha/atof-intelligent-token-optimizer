@@ -5,14 +5,17 @@ contains an executable path. Only the installed interpreter can launch this
 runtime. A port occupied by an unrelated process is never adopted or killed.
 """
 import argparse
+import hashlib
 from contextlib import contextmanager
 from http.client import HTTPException
 from importlib.metadata import PackageNotFoundError, version
 import json
 import os
 from pathlib import Path
+from pathlib import PurePosixPath
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -139,6 +142,16 @@ def validate_registration(directory):
         raise ValueError("Managed port occupied; stop previous service")
     return config
 
+def _installed_status(config):
+    if not config:return None
+    try:
+        with opener().open(Request("http://127.0.0.1:"+str(config["port"])+"/v1/runtime/status"),timeout=1) as response:
+            value=json.loads(response.read(4097))
+        if value.get("schema")==SCHEMA and value.get("id")==config["id"] and value.get("port")==config["port"]:
+            return value
+    except (OSError,ValueError,HTTPException,AttributeError):pass
+    return None
+
 def register(directory,port=DEFAULT_PORT,*,allow_alternate=False):
     from .app_paths import migrate_legacy
     migrate_legacy()
@@ -212,6 +225,149 @@ def stop(directory,*,unregister=False):
             if unregister:(directory/"runtime.json").unlink()
         return
 
+def _publisher_policy():
+    """Return enterprise-approved signer thumbprints from machine policy."""
+    if os.name != "nt": raise ValueError("Runtime provisioning is supported only on Windows")
+    import winreg
+    key = r"Software\Policies\ATOF"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as policy:
+            value, _ = winreg.QueryValueEx(policy, "ApprovedRuntimePublisherThumbprints")
+    except OSError as exc:
+        raise ValueError("ATOF runtime publisher trust is not configured by your organization") from exc
+    values = value if isinstance(value, (list, tuple)) else str(value).replace(",", ";").split(";")
+    approved = {re.sub(r"\s", "", str(item)).upper() for item in values}
+    approved.discard("")
+    if not approved or any(not re.fullmatch(r"[0-9A-F]{40}", item) for item in approved):
+        raise ValueError("ATOF runtime publisher policy is invalid; contact your administrator")
+    return approved
+
+def _verify_publisher(executable, manifest, *, policy_reader=_publisher_policy, signature_reader=None, system=None):
+    if system is None: system=("windows","x64") if os.name=="nt" else ("unsupported","unsupported")
+    if tuple(system)!=("windows","x64"): raise ValueError("Runtime provisioning is supported only on Windows x64")
+    approved = policy_reader()
+    if signature_reader is None:
+        script = "$s=Get-AuthenticodeSignature -LiteralPath $args[0]; [pscustomobject]@{status=$s.Status.ToString();thumbprint=$s.SignerCertificate.Thumbprint}|ConvertTo-Json -Compress"
+        result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script, str(executable)],
+                                capture_output=True, text=True, timeout=15, check=False)
+        if result.returncode: raise ValueError("Could not verify the runtime publisher signature")
+        try: signature = json.loads(result.stdout)
+        except json.JSONDecodeError as exc: raise ValueError("Could not verify the runtime publisher signature") from exc
+    else: signature = signature_reader(executable)
+    thumb = re.sub(r"\s", "", str(signature.get("thumbprint") or "")).upper()
+    if signature.get("status") != "Valid" or not re.fullmatch(r"[0-9A-F]{40}", thumb):
+        raise ValueError("Runtime Authenticode signature is not valid")
+    if thumb not in approved or thumb != re.sub(r"\s", "", str(manifest.get("publisher_thumbprint") or "")).upper():
+        raise ValueError("Runtime publisher is not approved by organizational policy")
+    return thumb
+
+def validate_bundle(bundle, *, system=None, policy_reader=_publisher_policy, signature_reader=None):
+    """Validate every bundled byte and enterprise signer before execution/copy."""
+    bundle=Path(bundle).absolute()
+    if system is None: system=("windows", "x64") if os.name=="nt" else ("unsupported", "unsupported")
+    if tuple(system)!=("windows", "x64"): raise ValueError("Runtime bundle requires Windows x64")
+    manifest_path=bundle/"runtime-manifest.json"
+    if not manifest_path.is_file() or manifest_path.is_symlink() or manifest_path.stat().st_size>65536:
+        raise ValueError("Runtime distribution manifest is missing or unsafe")
+    manifest=json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (manifest.get("schema")!="atof-runtime-distribution/1" or manifest.get("operating_system")!="windows"
+        or manifest.get("architecture")!="x64" or not re.fullmatch(r"\d+\.\d+\.\d+",str(manifest.get("runtime_version","")))):
+        raise ValueError("Runtime distribution manifest has incompatible platform or version")
+    files=manifest.get("files")
+    if not isinstance(files,dict) or "ATOF-Runtime.exe" not in files or len(files)>1000:
+        raise ValueError("Runtime distribution manifest has an invalid file list")
+    listed=set()
+    for relative, expected in files.items():
+        if not isinstance(relative,str) or not isinstance(expected,dict):
+            raise ValueError("Runtime distribution contains invalid file metadata")
+        rel=PurePosixPath(relative)
+        if not relative or rel.is_absolute() or ":" in relative or ".." in rel.parts or "\\" in relative or "." in rel.parts:
+            raise ValueError("Runtime distribution contains an unsafe path")
+        target=bundle/Path(*rel.parts)
+        if target.is_symlink() or not target.is_file() or target.resolve()!=target.absolute():
+            raise ValueError("Runtime distribution contains a missing or linked file")
+        if target.stat().st_size!=expected.get("size") or not re.fullmatch(r"[0-9a-f]{64}",str(expected.get("sha256",""))):
+            raise ValueError("Runtime distribution file metadata is invalid")
+        if hashlib.sha256(target.read_bytes()).hexdigest()!=expected["sha256"]:
+            raise ValueError("Runtime distribution checksum failed: "+relative)
+        listed.add(relative)
+    actual={p.relative_to(bundle).as_posix() for p in bundle.rglob("*") if p.is_file() and p.name!="runtime-manifest.json"}
+    if actual!=listed: raise ValueError("Runtime distribution has unmanifested or missing files")
+    _verify_publisher(bundle/"ATOF-Runtime.exe",manifest,policy_reader=policy_reader,signature_reader=signature_reader,system=system)
+    if manifest.get("production_status")!="APPROVED":
+        raise ValueError("This runtime package is not approved for production execution")
+    return manifest
+
+def provision(bundle, directory=None, *, validator=validate_bundle):
+    """Install a trusted bundle transactionally, preserving runtime identity."""
+    directory=Path(directory or root()).absolute(); bundle=Path(bundle).absolute()
+    private(directory)
+    # Serialize IDEs using the same per-user lock; admin.lock excludes service
+    # startup while files are swapped, and rollback restores the prior bytes.
+    with lock(directory,"provision.lock"):
+        manifest=validator(bundle)
+        current=read(directory)
+        version_file=directory/"runtime-distribution.json"
+        previous_version=json.loads(version_file.read_text()) if version_file.is_file() else None
+        old_status=_installed_status(current) if current and not previous_version else None
+        old_version=(previous_version.get("runtime_version") if previous_version else old_status.get("version") if old_status else None)
+        if current and not old_version:raise ValueError("Cannot verify installed runtime version; start it before attempting an update")
+        if old_version and tuple(map(int,manifest["runtime_version"].split("."))) < tuple(map(int,old_version.split("."))):
+            raise ValueError("Runtime downgrade refused")
+        was_running=bool(current and (probe(current) or old_status))
+        files=manifest["files"]
+        same_files=bool(previous_version and previous_version.get("runtime_version")==manifest["runtime_version"] and current)
+        if same_files:
+            for relative,metadata in files.items():
+                target=directory/relative
+                if not target.is_file() or target.stat().st_size!=metadata["size"] or hashlib.sha256(target.read_bytes()).hexdigest()!=metadata["sha256"]:
+                    same_files=False;break
+        if same_files:
+            ready=ensure(directory) if current["autostart"] else current
+            return {"installed":True,"config":ready,"running":bool(ready and probe(ready)),"version":manifest["runtime_version"]}
+        staging=Path(tempfile.mkdtemp(prefix=".provision-",dir=directory))
+        backup=Path(tempfile.mkdtemp(prefix=".rollback-",dir=directory))
+        swapped=False
+        try:
+            for relative in files:
+                target=staging/relative;target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(bundle/relative,target)
+            if current: stop(directory)
+            with lock(directory):
+                swapped=True
+                for relative in files:
+                    target=directory/relative; target.parent.mkdir(parents=True,exist_ok=True)
+                    if target.exists():
+                        old=backup/relative;old.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(target,old)
+                    os.replace(staging/relative,target)
+                write(directory,current or {"schema":SCHEMA,"id":secrets.token_hex(16),"port":DEFAULT_PORT,"autostart":True})
+                (directory/"runtime-distribution.json").write_text(json.dumps({"schema":"atof-runtime-installed/1","runtime_version":manifest["runtime_version"]}),encoding="utf-8")
+            if current is None:
+                register(directory,DEFAULT_PORT,allow_alternate=True)
+            result=read(directory)
+            if result and result["autostart"]:
+                result=ensure(directory)
+                if not probe(result):raise RuntimeError("Provisioned runtime health check failed")
+            return {"installed":True,"config":result,"running":bool(result and probe(result)),"version":manifest["runtime_version"]}
+        except BaseException:
+            # A startup failure after replacement is rolled back under lock.
+            if swapped:
+                with lock(directory):
+                    for relative in files:
+                        target=directory/relative;old=backup/relative
+                        if old.exists():os.replace(old,target)
+                        elif target.exists():target.unlink()
+                    if current:write(directory,current)
+                    else:(directory/"runtime.json").unlink(missing_ok=True)
+                    if previous_version:version_file.write_text(json.dumps(previous_version),encoding="utf-8")
+                    else:version_file.unlink(missing_ok=True)
+            if was_running and current:
+                try:ensure(directory)
+                except Exception:pass
+            raise
+        finally:
+            shutil.rmtree(staging,ignore_errors=True);shutil.rmtree(backup,ignore_errors=True)
+
 def serve(directory):
     with lock(directory,"service.lock",timeout=1):
         config=read(directory)
@@ -243,6 +399,7 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="command",required=True)
     r=sub.add_parser("register");r.add_argument("--port",type=int);r.add_argument("--allow-alternate",action="store_true")
+    provision_parser=sub.add_parser("provision");provision_parser.add_argument("--bundle",required=True)
     for name in ("ensure","start","stop","unregister","status","serve","validate"):sub.add_parser(name)
     sub.add_parser("verify",help="Run isolated offline Phase 13 verification")
     a=p.parse_args(argv);directory=root()
@@ -251,10 +408,11 @@ def main(argv=None):
             from .phase13_verify import main as verify_main
             return verify_main([])
         # Do not register or launch from an untrusted workspace interpreter.
-        if Path(sys.executable).absolute()!=interpreter(directory).absolute():
+        if a.command!="provision" and Path(sys.executable).absolute()!=interpreter(directory).absolute():
             raise ValueError("Use the installed managed runtime interpreter")
         private(directory)
-        if a.command=="register":
+        if a.command=="provision":result=provision(a.bundle,directory)
+        elif a.command=="register":
             old=read(directory)
             result=register(directory,a.port if a.port is not None else old["port"] if old else DEFAULT_PORT,
                             allow_alternate=a.allow_alternate)

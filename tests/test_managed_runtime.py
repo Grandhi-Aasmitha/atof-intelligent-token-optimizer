@@ -1,4 +1,7 @@
 import socket
+import hashlib
+import json
+from concurrent.futures import ThreadPoolExecutor
 from http.client import BadStatusLine
 from pathlib import Path
 import pytest
@@ -99,3 +102,81 @@ def test_probe_treats_malformed_foreign_http_as_unmanaged(monkeypatch):
             raise BadStatusLine("malformed response")
     monkeypatch.setattr(runtime, "opener", lambda: Broken())
     assert runtime.probe({"port": 54321}) is False
+
+def _trusted_bundle(path, thumb="A"*40):
+    path.mkdir()
+    exe=path/"ATOF-Runtime.exe";exe.write_bytes(b"controlled test executable")
+    files={"ATOF-Runtime.exe":{"sha256":hashlib.sha256(exe.read_bytes()).hexdigest(),"size":exe.stat().st_size}}
+    (path/"runtime-manifest.json").write_text(json.dumps({"schema":"atof-runtime-distribution/1","runtime_version":"0.18.0","operating_system":"windows","architecture":"x64","files":files,"publisher_thumbprint":thumb,"production_status":"APPROVED"}),encoding="utf-8")
+    return path
+
+def test_bundle_validation_checks_platform_checksums_and_enterprise_publisher(tmp_path):
+    bundle=_trusted_bundle(tmp_path/"bundle")
+    kwargs={"system":("windows","x64"),"policy_reader":lambda:{"A"*40},"signature_reader":lambda _:{"status":"Valid","thumbprint":"A"*40}}
+    assert runtime.validate_bundle(bundle,**kwargs)["runtime_version"]=="0.18.0"
+    (bundle/"ATOF-Runtime.exe").write_bytes(b"tampered")
+    with pytest.raises(ValueError,match="metadata|checksum"):
+        runtime.validate_bundle(bundle,**kwargs)
+    with pytest.raises(ValueError,match="Windows x64"):
+        runtime.validate_bundle(bundle,system=("windows","arm64"),policy_reader=lambda:set(),signature_reader=lambda _:{})
+
+def test_unsigned_or_unapproved_bundle_is_never_executed(tmp_path):
+    bundle=_trusted_bundle(tmp_path/"bundle")
+    kwargs={"system":("windows","x64"),"policy_reader":lambda:{"B"*40},"signature_reader":lambda _:{"status":"Valid","thumbprint":"A"*40}}
+    with pytest.raises(ValueError,match="not approved"):
+        runtime.validate_bundle(bundle,**kwargs)
+
+def test_provision_registers_shared_runtime_and_preserves_existing_identity(tmp_path,monkeypatch):
+    directory=tmp_path/"runtime";directory.mkdir()
+    existing={"schema":runtime.SCHEMA,"id":"d"*32,"port":8123,"autostart":True}
+    runtime.write(directory,existing)
+    (directory/"runtime-distribution.json").write_text('{"schema":"atof-runtime-installed/1","runtime_version":"0.17.9"}',encoding="utf-8")
+    bundle=_trusted_bundle(tmp_path/"bundle")
+    monkeypatch.setattr(runtime,"stop",lambda *a,**k:None)
+    monkeypatch.setattr(runtime,"ensure",lambda d,**k:runtime.read(d))
+    monkeypatch.setattr(runtime,"probe",lambda c:True)
+    result=runtime.provision(bundle,directory,validator=lambda b:runtime.validate_bundle(b,system=("windows","x64"),policy_reader=lambda:{"A"*40},signature_reader=lambda _:{"status":"Valid","thumbprint":"A"*40}))
+    assert result["running"] and result["config"]["id"]==existing["id"]
+    assert result["config"]["port"]==existing["port"]
+    assert (directory/"ATOF-Runtime.exe").read_bytes()==b"controlled test executable"
+
+def test_provision_rolls_back_failed_health_check(tmp_path,monkeypatch):
+    directory=tmp_path/"runtime";directory.mkdir()
+    old=directory/"ATOF-Runtime.exe";old.write_bytes(b"old approved runtime")
+    config={"schema":runtime.SCHEMA,"id":"e"*32,"port":8124,"autostart":True};runtime.write(directory,config)
+    (directory/"runtime-distribution.json").write_text('{"schema":"atof-runtime-installed/1","runtime_version":"0.18.0"}')
+    bundle=_trusted_bundle(tmp_path/"bundle")
+    monkeypatch.setattr(runtime,"stop",lambda *a,**k:None)
+    monkeypatch.setattr(runtime,"ensure",lambda d,**k:config)
+    monkeypatch.setattr(runtime,"probe",lambda _c:False)
+    with pytest.raises(RuntimeError,match="health check"):
+        runtime.provision(bundle,directory,validator=lambda b:runtime.validate_bundle(b,system=("windows","x64"),policy_reader=lambda:{"A"*40},signature_reader=lambda _:{"status":"Valid","thumbprint":"A"*40}))
+    assert old.read_bytes()==b"old approved runtime"
+    assert runtime.read(directory)==config
+    assert json.loads((directory/"runtime-distribution.json").read_text())["runtime_version"]=="0.18.0"
+
+def test_concurrent_provisioning_serializes_and_reuses_first_install(tmp_path,monkeypatch):
+    directory=tmp_path/"runtime";bundle=_trusted_bundle(tmp_path/"bundle")
+    calls=[]
+    monkeypatch.setattr(runtime,"ensure",lambda d,**k:runtime.read(d))
+    monkeypatch.setattr(runtime,"probe",lambda _c:True)
+    monkeypatch.setattr(runtime,"stop",lambda *a,**k:calls.append("stop"))
+    validator=lambda b:runtime.validate_bundle(b,system=("windows","x64"),policy_reader=lambda:{"A"*40},signature_reader=lambda _:{"status":"Valid","thumbprint":"A"*40})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results=list(pool.map(lambda _:runtime.provision(bundle,directory,validator=validator),range(2)))
+    assert len(results)==2 and all(result["running"] for result in results)
+    assert len(calls)==0
+    assert results[0]["config"]["id"]==results[1]["config"]["id"]
+
+def test_controlled_clean_first_install_registers_without_system_python(tmp_path,monkeypatch):
+    import atof.app_paths
+    monkeypatch.setattr(atof.app_paths,"migrate_legacy",lambda:[])
+    bundle=_trusted_bundle(tmp_path/"bundle");directory=tmp_path/"fresh-localappdata"/"ATOF"/"runtime"
+    monkeypatch.setattr(runtime,"ensure",lambda d,**k:runtime.read(d))
+    monkeypatch.setattr(runtime,"probe",lambda _c:True)
+    validator=lambda b:runtime.validate_bundle(b,system=("windows","x64"),policy_reader=lambda:{"A"*40},signature_reader=lambda _:{"status":"Valid","thumbprint":"A"*40})
+    result=runtime.provision(bundle,directory,validator=validator)
+    assert result["installed"] and result["running"]
+    assert result["config"]["autostart"] is True
+    assert (directory/"runtime.json").is_file()
+    assert (directory/"ATOF-Runtime.exe").is_file()

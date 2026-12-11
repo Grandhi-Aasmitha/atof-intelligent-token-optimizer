@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import os
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,7 @@ def main():
     )
     status = signature.stdout.strip() if signature.returncode == 0 else "Unknown"
     publisher = None
+    publisher_thumbprint = None
     if status == "Valid":
         subject = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command",
@@ -48,6 +50,17 @@ def main():
              str(built)], capture_output=True, text=True, check=False,
         )
         publisher = subject.stdout.strip() or None
+        thumb = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "(Get-AuthenticodeSignature -LiteralPath $args[0]).SignerCertificate.Thumbprint",
+             str(built)], capture_output=True, text=True, check=False,
+        )
+        publisher_thumbprint = thumb.stdout.strip().replace(" ", "").upper() or None
+    approved_thumbprint = os.environ.get("ATOF_APPROVED_RUNTIME_PUBLISHER_THUMBPRINT", "").replace(" ", "").upper()
+    production_approved = bool(
+        status == "Valid" and publisher_thumbprint and approved_thumbprint
+        and publisher_thumbprint == approved_thumbprint
+    )
     manifest = {
         "schema": "atof-runtime-distribution/1",
         "runtime_version": __import__("tomllib").loads(
@@ -65,8 +78,9 @@ def main():
         },
         "authenticode_status": status,
         "publisher": publisher,
-        "release_class": "signed-unapproved" if status == "Valid" else "unsigned-development",
-        "production_status": "BLOCKED",
+        "publisher_thumbprint": publisher_thumbprint,
+        "release_class": "approved-production" if production_approved else "signed-unapproved" if status == "Valid" else "unsigned-development",
+        "production_status": "APPROVED" if production_approved else "BLOCKED",
     }
     (output / "runtime-manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"

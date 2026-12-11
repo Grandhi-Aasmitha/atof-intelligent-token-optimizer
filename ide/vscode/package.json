@@ -80,6 +80,10 @@
         "title": "ATOF: Start or Resume Runtime"
       },
       {
+        "command": "atof.updateRuntime",
+        "title": "ATOF: Check for Runtime Updates"
+      },
+      {
         "command": "atof.verify",
         "title": "ATOF: Verify ATOF"
       },

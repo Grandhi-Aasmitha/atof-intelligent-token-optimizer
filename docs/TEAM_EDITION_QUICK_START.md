@@ -3,11 +3,11 @@
 ## Install once
 
 1. Download the approved **ATOF-VSCode.vsix** or compatible IntelliJ ZIP and verify its SHA-256 against the approved release manifest.
-2. Install the IDE package using the IDE's normal Extensions/Plugins UI. Approved packages carry the shared Windows runtime; system Python is not required.
-3. Follow the explicit runtime approval prompt, if enabled by your organization, and open a trusted local workspace. The ATOF Control Center/tool window reports actual runtime health and port.
+2. Install the IDE package using the IDE's normal Extensions/Plugins UI. Packages carry the shared Windows runtime; system Python and a separate setup executable are not required.
+3. On first start, approve provisioning when prompted. ATOF verifies every bundled SHA-256, Windows x64 compatibility, Authenticode status, and the publisher thumbprint in your organization's machine policy before it starts the bundled provisioner. The runtime is installed under `%LOCALAPPDATA%\ATOF\runtime`; both IDEs reuse that installation. The Control Center/tool window reports actual health and port.
 4. Select **Connect Copilot**. Review the requested project files and approve the local Copilot integration. ATOF does not ask for Copilot credentials.
 
-**Security status:** Phase 22 package bundling is implemented, but production provisioning is blocked until IT provides an approved Authenticode publisher and trusted release channel. Unsigned development builds must not be used to bypass Windows security controls. If no approved package is available, contact IT; do not disable SmartScreen, Defender, WDAC, or AppLocker. See [Phase 22 distribution](UNIVERSAL_PHASE_22_SELF_CONTAINED_DISTRIBUTION.md).
+**Security status:** Provisioning is fail-closed. Production builds stay blocked until IT signs the runtime and configures the approved publisher thumbprint in `HKLM\Software\Policies\ATOF\ApprovedRuntimePublisherThumbprints`. Unsigned development builds cannot provision. Contact IT if approval is missing; do not disable SmartScreen, Defender, WDAC, or AppLocker. See [Phase 22 distribution](UNIVERSAL_PHASE_22_SELF_CONTAINED_DISTRIBUTION.md).
 5. Confirm the supported tool appears in Copilot Chat. Tool availability does not guarantee that Copilot will select it for every request.
 
 For IntelliJ IDEA, install **ATOF-IntelliJ-252.zip** on 252.* or **ATOF-IntelliJ-263.zip** on 263.* using **Settings > Plugins > gear > Install Plugin from Disk**. Restart if requested, then open **View > Tool Windows > ATOF** and use the same **Connect Copilot** and shared ON/OFF controls. Use the ZIP matching your IDE build. See [Phase 18 IntelliJ integration](UNIVERSAL_PHASE_18_INTELLIJ_INTEGRATION.md).
@@ -23,6 +23,6 @@ To add local Codex CLI/IDE or Claude Code CLI/IDE support, use **Connect Codex**
 - Use **Team Reporting** only when your organization wants team aggregates. It is disabled until you opt in. Generate and review the metadata-only JSON or CSV ZIP, then upload it manually using your normal SharePoint access. Automatic SharePoint upload is blocked without approved Microsoft Graph authorization. The release `Team-Reporting` folder includes the schema, sample, import instructions, and Excel dashboard. See [Phase 21 SharePoint reporting](UNIVERSAL_PHASE_21_SHAREPOINT_REPORTING.md).
 - ATOF starts the installed runtime only when its manifest permits autostart. A runtime you explicitly suspended stays stopped until you choose **Start or Resume Runtime**.
 
-The runtime chooses its port during installation. The extension discovers that port; do not enter a URL or start a Python process. If the runtime is missing or incompatible, reinstall or repair it with the Windows installer. The Team Edition bundle includes checksums and build metadata; follow organization policy for unsigned packages.
+The runtime chooses its port during installation. The IDE discovers that port; do not enter a URL or start a Python process. Use **ATOF: Check for Runtime Updates** in VS Code or **Check for Runtime Updates** in IntelliJ to review and approve a compatible runtime update. A failed health check restores the previous runtime. Missing publisher approval, invalid checksums, or incompatible packages produce an actionable block message; contact IT to resolve trust configuration.
 
 To disconnect, use **ATOF: Disconnect Copilot Integration** and select the integration to remove. ATOF removes only its exact entry or hook and preserves unrelated Copilot configuration. Uninstalling the extension does not uninstall the shared runtime or erase reports.

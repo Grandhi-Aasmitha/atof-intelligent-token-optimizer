@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const crypto=require('node:crypto');
 const {execFile}=require('node:child_process'),{promisify}=require('node:util');
 const {request}=require('./client');
 const run=promisify(execFile);
@@ -57,4 +58,36 @@ async function ensure({resume=false,runCommand=run,requestRuntime=request}={}){
   })();
   try{return await pending}finally{pending=null}
 }
-module.exports={discover,ensure,compatibleVersion};
+function verifyBundle(bundle,runCommand=run){
+  if(process.platform!=='win32'||process.arch!=='x64')throw Error('Bundled runtime provisioning requires Windows x64.');
+  const manifest=JSON.parse(fs.readFileSync(path.join(bundle,'runtime-manifest.json'),'utf8'));
+  if(manifest.schema!=='atof-runtime-distribution/1'||manifest.operating_system!=='windows'||manifest.architecture!=='x64'||!compatibleVersion(manifest.runtime_version)||manifest.production_status!=='APPROVED')throw Error('The bundled runtime is not approved or compatible. Contact your ATOF administrator.');
+  const entries=Object.entries(manifest.files||{});if(!entries.some(([relative])=>relative==='ATOF-Runtime.exe'))throw Error('Runtime manifest omits executable');
+  for(const [relative,expected] of entries){
+    const file=path.resolve(bundle,relative),rel=path.relative(bundle,file);
+    if(path.isAbsolute(rel)||rel==='..'||rel.startsWith('..'+path.sep)||fs.lstatSync(file).isSymbolicLink()||!fs.statSync(file).isFile())throw Error('Unsafe runtime bundle file: '+relative);
+    const bytes=fs.readFileSync(file);
+    if(bytes.length!==expected.size||crypto.createHash('sha256').update(bytes).digest('hex')!==expected.sha256)throw Error('Runtime bundle checksum failed: '+relative);
+  }
+  const actual=[];const walk=dir=>{for(const entry of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,entry.name);if(entry.isSymbolicLink())throw Error('Linked runtime bundle entries are forbidden');if(entry.isDirectory())walk(file);else if(entry.isFile()&&entry.name!=='runtime-manifest.json')actual.push(path.relative(bundle,file).split(path.sep).join('/'));}};walk(bundle);
+  if(actual.sort().join('\n')!==entries.map(([name])=>name).sort().join('\n'))throw Error('Runtime bundle file set differs from its manifest');
+  return runCommand('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+    "$ErrorActionPreference='Stop'; $p=Get-ItemProperty -LiteralPath 'HKLM:\\Software\\Policies\\ATOF'; $s=Get-AuthenticodeSignature -LiteralPath $args[0]; $a=@($p.ApprovedRuntimePublisherThumbprints -split '[;, ]+' | ForEach-Object {$_.Trim().ToUpper()}); if($s.Status -ne 'Valid' -or -not $s.SignerCertificate -or $s.SignerCertificate.Thumbprint.ToUpper() -notin $a -or $s.SignerCertificate.Thumbprint.ToUpper() -ne $args[1]){exit 19}; 'approved'",
+    path.join(bundle,'ATOF-Runtime.exe'),String(manifest.publisher_thumbprint||'')],{windowsHide:true,timeout:20000}).then(()=>manifest).catch(()=>{throw Error('Runtime publisher is not approved by your organization. Contact IT; provisioning was blocked.')});
+}
+async function provision({bundle,confirm,runCommand=run,requestRuntime=request}={}){
+  const manifest=await verifyBundle(bundle,runCommand),installed=discover();
+  if(installed){
+    const versionFile=path.join(path.dirname(installed.python),'runtime-distribution.json');
+    if(fs.existsSync(versionFile)){
+      const current=JSON.parse(fs.readFileSync(versionFile,'utf8'));
+      if(current.runtime_version===manifest.runtime_version)return ensure({runCommand,requestRuntime});
+    }
+  }
+  if(typeof confirm!=='function'||!await confirm())return null;
+  const exe=path.join(bundle,'ATOF-Runtime.exe');
+  await runCommand(exe,['provision','--bundle',bundle],{cwd:os.homedir(),windowsHide:true,timeout:120000,maxBuffer:16384});
+  const installedNow=discover();
+  return installedNow?.autostart?ensure({runCommand,requestRuntime}):installedNow;
+}
+module.exports={discover,ensure,compatibleVersion,verifyBundle,provision};

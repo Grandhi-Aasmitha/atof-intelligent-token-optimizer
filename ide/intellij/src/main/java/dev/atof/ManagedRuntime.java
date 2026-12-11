@@ -6,6 +6,8 @@ import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 
 /** Fixed user installation, never an executable path supplied by a project. */
 final class ManagedRuntime {
@@ -28,6 +30,39 @@ final class ManagedRuntime {
                !compatibleVersion(status.get("version").getAsString()))
                 throw new IllegalStateException("Installed runtime identity, API or version is incompatible");
         }catch(RuntimeException e){throw new IllegalStateException("Installed runtime identity, API or version is incompatible");}
+    }
+    static Path bundledRuntime(){
+        try{
+            Path jar=Path.of(ManagedRuntime.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath();
+            Path plugin=Files.isDirectory(jar)?jar:jar.getParent().getParent();
+            return plugin.resolve("runtime/windows-x64").normalize();
+        }catch(Exception e){throw new IllegalStateException("Cannot locate bundled ATOF runtime");}
+    }
+    static void verifyBundle(Path bundle) throws Exception{
+        String arch=System.getProperty("os.arch").toLowerCase();
+        if(!System.getProperty("os.name").toLowerCase().contains("windows")||!(arch.equals("amd64")||arch.equals("x86_64")))throw new IllegalStateException("Runtime provisioning requires Windows x64");
+        var manifest=JsonParser.parseString(Files.readString(bundle.resolve("runtime-manifest.json"))).getAsJsonObject();
+        if(!"atof-runtime-distribution/1".equals(manifest.get("schema").getAsString())||!"windows".equals(manifest.get("operating_system").getAsString())||!"x64".equals(manifest.get("architecture").getAsString())||!compatibleVersion(manifest.get("runtime_version").getAsString())||!"APPROVED".equals(manifest.get("production_status").getAsString()))throw new IllegalStateException("Bundled runtime is not approved or compatible");
+        var files=manifest.getAsJsonObject("files");
+        if(!files.has("ATOF-Runtime.exe"))throw new IllegalStateException("Runtime manifest omits executable");
+        java.util.Set<String> actual=new java.util.HashSet<>();
+        for(var entry:files.entrySet()){
+            Path file=bundle.resolve(entry.getKey()).normalize();if(!file.startsWith(bundle)||Files.isSymbolicLink(file)||!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||!file.toRealPath().equals(file.toAbsolutePath()))throw new IllegalStateException("Unsafe or missing bundle file: "+entry.getKey());
+            byte[] bytes=Files.readAllBytes(file);var meta=entry.getValue().getAsJsonObject();if(bytes.length!=meta.get("size").getAsLong()||!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(meta.get("sha256").getAsString()))throw new IllegalStateException("Runtime checksum failed: "+entry.getKey());
+            actual.add(entry.getKey().replace('\\','/'));
+        }
+        try(var walk=Files.walk(bundle)){var present=walk.filter(Files::isRegularFile).map(p->bundle.relativize(p).toString().replace('\\','/')).filter(p->!p.equals("runtime-manifest.json")).collect(java.util.stream.Collectors.toSet());if(!present.equals(actual))throw new IllegalStateException("Runtime bundle file list differs from manifest");}
+        String thumb=manifest.has("publisher_thumbprint")&&!manifest.get("publisher_thumbprint").isJsonNull()?manifest.get("publisher_thumbprint").getAsString().replaceAll("\\s","").toUpperCase():"";
+        String script="$ErrorActionPreference='Stop'; $p=Get-ItemProperty -LiteralPath 'HKLM:\\Software\\Policies\\ATOF'; $s=Get-AuthenticodeSignature -LiteralPath $args[0]; $a=@($p.ApprovedRuntimePublisherThumbprints -split '[;, ]+' | ForEach-Object {$_.Trim().ToUpper()}); if($s.Status -ne 'Valid' -or -not $s.SignerCertificate -or $s.SignerCertificate.Thumbprint.ToUpper() -notin $a -or $s.SignerCertificate.Thumbprint.ToUpper() -ne $args[1]){exit 19}; 'approved'";
+        Process check=new ProcessBuilder("powershell.exe","-NoProfile","-NonInteractive","-Command",script,bundle.resolve("ATOF-Runtime.exe").toString(),thumb).redirectErrorStream(true).start();if(!check.waitFor(20,TimeUnit.SECONDS)||check.exitValue()!=0)throw new IllegalStateException("Runtime publisher is not approved by organization policy; contact IT");
+    }
+    static Install provision(Path bundle) throws Exception{
+        verifyBundle(bundle);
+        Path local=Path.of(System.getenv("LOCALAPPDATA"),"ATOF","runtime").toAbsolutePath().normalize();Files.createDirectories(local);
+        Process p=new ProcessBuilder(bundle.resolve("ATOF-Runtime.exe").toString(),"provision","--bundle",bundle.toString()).redirectErrorStream(true).start();
+        if(!p.waitFor(120,TimeUnit.SECONDS)||p.exitValue()!=0)throw new IllegalStateException("Runtime provisioning failed: "+new String(p.getInputStream().readNBytes(4096),StandardCharsets.UTF_8));
+        Install installed=discover();
+        return installed!=null&&installed.autostart()?ensure(false):installed;
     }
     static Install discover(){
         Path installed=System.getenv("LOCALAPPDATA")==null

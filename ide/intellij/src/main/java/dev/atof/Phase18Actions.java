@@ -12,6 +12,8 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import javax.swing.*;
 import java.awt.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.Future;
 
 /** Background actions and project-scoped activity polling for the IntelliJ Control Center. */
@@ -35,6 +37,7 @@ final class Phase18Actions implements Disposable {
     }
     void install(){
         add("Start or Resume Runtime",this::startRuntime);
+        add("Check for Runtime Updates",this::updateRuntime);
         add("Verify ATOF",this::verify);
         add("View Diagnostics",this::diagnostics);
         add("Disconnect Copilot",()->UniversalSetup.disconnect(project,panel,refresh));
@@ -76,13 +79,27 @@ final class Phase18Actions implements Disposable {
         });
     }
     private void startRuntime(){
+        boolean provisioningConsent;
+        try{provisioningConsent=ManagedRuntime.discover()==null;}catch(Exception e){Messages.showErrorDialog(project,"ATOF runtime installation is invalid. Check the runtime manifest and contact IT for repair.","ATOF Runtime");return;}
+        if(provisioningConsent&&Messages.showYesNoDialog(project,"Install and start the ATOF runtime bundled with this plugin? Windows publisher approval and your organization's policy will be verified before any runtime executable is launched. Files will be placed under %LOCALAPPDATA%\\ATOF\\runtime.","ATOF Runtime Provisioning",Messages.getQuestionIcon())!=Messages.YES)return;
         run("start",()->{
             ManagedRuntime.Install install;
             try{install=ManagedRuntime.discover();}catch(Exception e){return "Runtime manifest is invalid · repair Team Edition";}
-            if(install==null)return "Runtime not installed · install Team Edition runtime";
+            if(install==null){try{install=ManagedRuntime.provision(ManagedRuntime.bundledRuntime());}catch(Exception e){return "Runtime provisioning blocked · "+e.getMessage();}}
             try{ManagedRuntime.ensure(true);return "Runtime connected · ID "+install.id()+" · port "+install.port();}
             catch(Exception e){return "Runtime could not start · "+e.getMessage();}
         });
+    }
+    private void updateRuntime(){
+        Path bundle=ManagedRuntime.bundledRuntime();String bundled="unknown",installed="not installed";
+        try{
+            bundled=com.google.gson.JsonParser.parseString(Files.readString(bundle.resolve("runtime-manifest.json"))).getAsJsonObject().get("runtime_version").getAsString();
+            Path versionFile=Path.of(System.getenv("LOCALAPPDATA"),"ATOF","runtime","runtime-distribution.json");
+            if(Files.isRegularFile(versionFile))installed=com.google.gson.JsonParser.parseString(Files.readString(versionFile)).getAsJsonObject().get("runtime_version").getAsString();
+        }catch(Exception e){Messages.showErrorDialog(project,"Cannot inspect bundled runtime metadata: "+e.getMessage(),"ATOF Runtime Update");return;}
+        if(installed.equals(bundled)){Messages.showInfoMessage(project,"Runtime is current ("+installed+")","ATOF Runtime Update");return;}
+        if(Messages.showYesNoDialog(project,"Update shared ATOF runtime from "+installed+" to "+bundled+"? Publisher approval is checked before execution. A failed health check restores the previous runtime.","ATOF Runtime Update",Messages.getQuestionIcon())!=Messages.YES)return;
+        run("start",()->{try{ManagedRuntime.Install result=ManagedRuntime.provision(bundle);return "Runtime updated and connected · "+bundled+" · ID "+result.id()+" · port "+result.port();}catch(Exception e){return "Runtime update blocked or rolled back · "+e.getMessage();}});
     }
     private void verify(){
         verification.setText("Verification: running local Phase 13 checks");

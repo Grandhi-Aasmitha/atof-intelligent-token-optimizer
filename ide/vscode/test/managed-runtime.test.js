@@ -10,13 +10,14 @@ test('runtime version must match the compatible extension release line',()=>{
 });
 test('fixed discovery, no workspace executable path',()=>{
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'atof-runtime-'));
+  const previous=process.env.LOCALAPPDATA;process.env.LOCALAPPDATA='';
   try{
     assert.equal(discover(home),null);
     const root=path.join(home,'.atof','runtime'),python=path.join(root,'venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
     fs.mkdirSync(path.dirname(python),{recursive:true});fs.writeFileSync(python,'fixture');
     fs.writeFileSync(path.join(root,'runtime.json'),JSON.stringify({schema:'atof-local-runtime/1',id:'a'.repeat(32),port:8082,autostart:true,python:'untrusted.exe'}));
     assert.equal(discover(home).python,python);assert.equal(discover(home).origin,'http://127.0.0.1:8082');
-  }finally{fs.rmSync(home,{recursive:true,force:true})}
+  }finally{if(previous===undefined)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=previous;fs.rmSync(home,{recursive:true,force:true})}
 });
 test('runtime startup is shared across windows and validates the service identity',async()=>{
   const localAppData=fs.mkdtempSync(path.join(os.tmpdir(),'atof-managed-start-'));
@@ -68,4 +69,13 @@ test('explicit runtime suspension is never resumed automatically',async()=>{
     if(previous===undefined)delete process.env[envName];else process.env[envName]=previous;
     fs.rmSync(localAppData,{recursive:true,force:true});
   }
+});
+test('unapproved bundles cannot launch the bundled provisioner',async()=>{
+  const bundle=fs.mkdtempSync(path.join(os.tmpdir(),'atof-unapproved-'));
+  fs.writeFileSync(path.join(bundle,'runtime-manifest.json'),JSON.stringify({schema:'atof-runtime-distribution/1',operating_system:'windows',architecture:'x64',runtime_version:'0.18.0',production_status:'BLOCKED',files:{}}));
+  let launches=0;
+  try{
+    await assert.rejects(managed.provision({bundle,confirm:async()=>true,runCommand:async()=>{launches++}}),/not approved/);
+    assert.equal(launches,0);
+  }finally{fs.rmSync(bundle,{recursive:true,force:true})}
 });
