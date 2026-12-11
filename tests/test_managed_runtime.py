@@ -128,6 +128,7 @@ def test_unsigned_or_unapproved_bundle_is_never_executed(tmp_path):
 
 def test_provision_registers_shared_runtime_and_preserves_existing_identity(tmp_path,monkeypatch):
     directory=tmp_path/"runtime";directory.mkdir()
+    directory.chmod(0o700)
     existing={"schema":runtime.SCHEMA,"id":"d"*32,"port":8123,"autostart":True}
     runtime.write(directory,existing)
     (directory/"runtime-distribution.json").write_text('{"schema":"atof-runtime-installed/1","runtime_version":"0.17.9"}',encoding="utf-8")
@@ -142,6 +143,7 @@ def test_provision_registers_shared_runtime_and_preserves_existing_identity(tmp_
 
 def test_provision_rolls_back_failed_health_check(tmp_path,monkeypatch):
     directory=tmp_path/"runtime";directory.mkdir()
+    directory.chmod(0o700)
     old=directory/"ATOF-Runtime.exe";old.write_bytes(b"old approved runtime")
     config={"schema":runtime.SCHEMA,"id":"e"*32,"port":8124,"autostart":True};runtime.write(directory,config)
     (directory/"runtime-distribution.json").write_text('{"schema":"atof-runtime-installed/1","runtime_version":"0.18.0"}')
