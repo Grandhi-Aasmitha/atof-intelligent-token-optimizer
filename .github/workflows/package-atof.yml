@@ -16,6 +16,7 @@ on:
       - 'scripts/package_artifacts.py'
       - 'scripts/smoke_managed_windows.py'
       - 'scripts/build_windows_runtime.py'
+      - 'scripts/build_python_runtime.py'
       - 'scripts/phase16_windows_acceptance.py'
       - 'scripts/create_phase16_release.py'
       - 'tests/**'
@@ -43,6 +44,13 @@ jobs:
           python -m pip install --disable-pip-version-check -e .
       - name: Build standalone runtime and observed integrity metadata
         run: python scripts/build_windows_runtime.py --output packaging/windows/runtime
+      - name: Build separately approved offline Python bundle
+        run: python scripts/build_python_runtime.py --output packaging/windows/python-runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Runtime-Bundle
@@ -79,6 +87,10 @@ jobs:
         with:
           name: ATOF-Runtime-Bundle
           path: packaging/windows/runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime
       - name: Test and build plugin with Maven
         working-directory: ide/intellij
         shell: bash
@@ -128,6 +140,10 @@ jobs:
         with:
           name: ATOF-Runtime-Bundle
           path: packaging/windows/runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime
       - name: Compile and test against IntelliJ 263
         working-directory: ide/intellij
         run: mvn --batch-mode --no-transfer-progress -Pidea263 -Didea.home="$RUNNER_TEMP/atof-idea263" clean verify
@@ -161,6 +177,10 @@ jobs:
         with:
           name: ATOF-Runtime-Bundle
           path: ide/vscode/runtime/windows-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: ide/vscode/runtime/windows-python-x64
       - name: Validate extension
         working-directory: ide/vscode
         run: |
@@ -244,6 +264,10 @@ jobs:
         with:
           name: ATOF-Runtime-Bundle
           path: packaging/windows/runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime
       - name: Install pinned build tools
         run: |
           python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"

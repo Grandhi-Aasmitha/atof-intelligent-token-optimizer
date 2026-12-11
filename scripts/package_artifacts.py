@@ -60,6 +60,7 @@ def verify_intellij(path):
                   if name.startswith(prefix) and not name.endswith("/")
                   and name != prefix + "runtime-manifest.json"}
         verify_bundled_runtime(bundle, outer.read(prefix + "runtime-manifest.json"))
+        verify_python_bundle(outer, names, "atof-intellij/runtime/windows-python-x64/")
 
 
 def verify_vscode(path):
@@ -86,6 +87,26 @@ def verify_vscode(path):
                   if name.startswith(prefix) and not name.endswith("/")
                   and name != prefix + "runtime-manifest.json"}
         verify_bundled_runtime(bundle, z.read(prefix + "runtime-manifest.json"))
+        verify_python_bundle(z, names, "extension/runtime/windows-python-x64/")
+
+
+def verify_python_bundle(archive, names, prefix):
+    manifest_name = prefix + "python-manifest.json"
+    require(manifest_name in names, "Offline Python runtime manifest missing")
+    m = json.loads(archive.read(manifest_name))
+    expected = __import__("tomllib").loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    require(m.get("schema") == "atof-python-bundle/1" and m.get("runtime_version") == expected
+            and m.get("python") == "3.11" and m.get("architecture") == "windows-x64",
+            "Offline Python bundle compatibility mismatch")
+    entries = m.get("files")
+    actual = {n[len(prefix):] for n in names if n.startswith(prefix) and not n.endswith("/") and n != manifest_name}
+    require(isinstance(entries, dict) and set(entries) == actual and "bootstrap.py" in actual
+            and any(n.startswith("wheelhouse/atof_intelligent_token_optimizer-") and n.endswith(".whl") for n in actual),
+            "Offline Python bundle file list mismatch")
+    for name, metadata in entries.items():
+        data = archive.read(prefix + name)
+        require(metadata.get("size") == len(data) and metadata.get("sha256") == hashlib.sha256(data).hexdigest(),
+                "Offline Python bundle integrity failed: " + name)
 
 
 def verify_bundled_runtime(files, raw_manifest):

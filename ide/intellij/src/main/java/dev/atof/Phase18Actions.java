@@ -37,6 +37,7 @@ final class Phase18Actions implements Disposable {
     }
     void install(){
         add("Start or Resume Runtime",this::startRuntime);
+        add("Set Up Approved Python Runtime",this::setupApprovedPython);
         add("Check for Runtime Updates",this::updateRuntime);
         add("Verify ATOF",this::verify);
         add("View Diagnostics",this::diagnostics);
@@ -77,6 +78,11 @@ final class Phase18Actions implements Disposable {
                 if(label.equals("start"))refresh.run();
             });
         });
+    }
+    private void setupApprovedPython(){
+        if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project)){Messages.showErrorDialog(project,"Open a trusted local project first.","ATOF Python Setup");return;}
+        if(Messages.showYesNoDialog(project,"Set up the separately approved CPython 3.11 runtime from the offline wheel bundle? This is not a fallback from an executable denial.","ATOF Python Setup",Messages.getQuestionIcon())!=Messages.YES)return;
+        run("start",()->{var installed=ApprovedPythonRuntime.setup();return installed.autostart()?"Approved Python runtime connected · port "+installed.port():"Python runtime registered · suspended";});
     }
     private void startRuntime(){
         boolean provisioningConsent;

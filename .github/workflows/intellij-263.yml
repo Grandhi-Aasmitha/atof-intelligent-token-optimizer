@@ -25,6 +25,13 @@ jobs:
           python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"
           python -m pip install --disable-pip-version-check -e .
           python scripts/build_windows_runtime.py --output packaging/windows/runtime
+      - name: Build separately approved offline Python bundle
+        run: python scripts/build_python_runtime.py --output packaging/windows/python-runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Runtime-Bundle
@@ -51,6 +58,10 @@ jobs:
         with:
           name: ATOF-Runtime-Bundle
           path: packaging/windows/runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime
       - name: Download exact IntelliJ 2026.3 SDK
         run: |
           mkdir -p "$RUNNER_TEMP/atof-idea263"

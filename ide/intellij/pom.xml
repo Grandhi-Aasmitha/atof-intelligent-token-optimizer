@@ -29,6 +29,7 @@
             <zipfileset file="${project.build.directory}/${project.build.finalName}.jar" prefix="atof-intellij/lib"/>
             <zipfileset dir="${project.build.directory}/plugin-dependencies" includes="gson-*.jar" prefix="atof-intellij/lib"/>
             <zipfileset dir="${atof.runtime.bundle}" includes="**/*" prefix="atof-intellij/runtime/windows-x64"/>
+            <zipfileset dir="${project.basedir}/../../packaging/windows/python-runtime" includes="**/*" prefix="atof-intellij/runtime/windows-python-x64"/>
           </zip>
         </target></configuration></execution>
       </executions>

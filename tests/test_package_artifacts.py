@@ -31,6 +31,13 @@ RUNTIME_MANIFEST=json.dumps({"schema":"atof-runtime-distribution/1","runtime_ver
     "production_status":"BLOCKED"})
 
 
+def python_fixture(prefix):
+    entries = {"bootstrap.py": b"fixture", "wheelhouse/atof_intelligent_token_optimizer-0.18.0-py3-none-any.whl": b"wheel"}
+    manifest = {"schema":"atof-python-bundle/1","runtime_version":"0.18.0","python":"3.11","architecture":"windows-x64",
+                "files":{n:{"sha256":hashlib.sha256(b).hexdigest(),"size":len(b)} for n,b in entries.items()}}
+    return {**{prefix+n:b for n,b in entries.items()},prefix+"python-manifest.json":json.dumps(manifest)}
+
+
 def test_browser_build_and_digest(tmp_path,monkeypatch):
     import shutil
     shutil.copytree(ROOT/"ide/browser",tmp_path/"ide/browser")
@@ -70,7 +77,8 @@ def test_intellij_rejects_source_zip_and_accepts_expected_archive_shape(tmp_path
     archive(path,{"atof/lib/plugin.jar":jar.getvalue(),
                   prefix:b"",
                   **{prefix+name:data for name,data in RUNTIME_FILES.items()},
-                  prefix+"runtime-manifest.json":RUNTIME_MANIFEST})
+                  prefix+"runtime-manifest.json":RUNTIME_MANIFEST,
+                  **python_fixture("atof-intellij/runtime/windows-python-x64/")})
     staged=pack.stage("intellij",tmp_path)
     assert staged.name=="ATOF-IntelliJ-252.zip"
     assert staged.read_bytes()==path.read_bytes()
@@ -101,7 +109,8 @@ def test_vscode_archive_structure(tmp_path):
                   "extension/extension.js":"fixture","extension/client.js":"fixture","extension/owned.js":"fixture",
                   "extension/control-center.js":"fixture","extension/resources/atof.svg":"fixture",
                   **{prefix+name:data for name,data in RUNTIME_FILES.items()},
-                  prefix+"runtime-manifest.json":RUNTIME_MANIFEST})
+                  prefix+"runtime-manifest.json":RUNTIME_MANIFEST,
+                  **python_fixture("extension/runtime/windows-python-x64/")})
     assert pack.stage("vscode",tmp_path).read_bytes()==path.read_bytes()
 
 

@@ -30,6 +30,7 @@ function buildRows(state = {}) {
       agent === 'codex' ? 'atof.connectCodex' : 'atof.connectClaudeCode');
   }
   const enabled = state.control?.available ? Boolean(state.control.settings?.enabled) : null;
+  if(!runtime?.connected)push('python-setup','Set Up Approved Python Runtime','Optional separately authorized CPython 3.11 deployment','atof.setupApprovedPython');
   push('policy', 'Optimization', enabled === null ? 'Runtime policy unavailable' : enabled ? 'ON · supported paths are eligible' : 'OFF · transformations disabled', 'atof.toggleOptimization');
 
   const latest = state.latest;
