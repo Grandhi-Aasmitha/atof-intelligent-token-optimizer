@@ -19,6 +19,14 @@ def archive(path, entries):
             z.writestr(name,data)
 
 
+RUNTIME=b"synthetic runtime bytes"
+RUNTIME_MANIFEST=json.dumps({"schema":"atof-runtime-distribution/1","runtime_version":"0.18.0",
+    "operating_system":"windows","architecture":"x64",
+    "files":{"ATOF-Runtime.exe":{"sha256":hashlib.sha256(RUNTIME).hexdigest(),"size":len(RUNTIME)}},
+    "authenticode_status":"NotSigned","publisher":None,"release_class":"unsigned-development",
+    "production_status":"BLOCKED"})
+
+
 def test_browser_build_and_digest(tmp_path,monkeypatch):
     import shutil
     shutil.copytree(ROOT/"ide/browser",tmp_path/"ide/browser")
@@ -54,7 +62,9 @@ def test_intellij_rejects_source_zip_and_accepts_expected_archive_shape(tmp_path
         z.writestr("META-INF/plugin.xml","<idea-plugin><id>dev.atof.intellij.selection</id></idea-plugin>")
         # This tests archive structure only, not Java compilation.
         z.writestr("dev/atof/AtofToolWindowFactory.class",b"fixture")
-    archive(path,{"atof/lib/plugin.jar":jar.getvalue()})
+    archive(path,{"atof/lib/plugin.jar":jar.getvalue(),
+                  "atof-intellij/runtime/windows-x64/ATOF-Runtime.exe":RUNTIME,
+                  "atof-intellij/runtime/windows-x64/runtime-manifest.json":RUNTIME_MANIFEST})
     staged=pack.stage("intellij",tmp_path)
     assert staged.name=="ATOF-IntelliJ-252.zip"
     assert staged.read_bytes()==path.read_bytes()
@@ -68,6 +78,11 @@ def test_reject_unsafe_paths(tmp_path):
             pack.inspect_archive(z)
 
 
+def test_runtime_integrity_manifest_rejects_tampered_executable():
+    with pytest.raises(ValueError, match="integrity check failed"):
+        pack.verify_bundled_runtime(RUNTIME + b"changed", RUNTIME_MANIFEST)
+
+
 def test_vscode_archive_structure(tmp_path):
     path=tmp_path/"ide/vscode/ATOF-VSCode.vsix"
     archive(path,{"extension/package.json":"{}"})
@@ -77,7 +92,9 @@ def test_vscode_archive_structure(tmp_path):
     archive(path,{"extension/package.json":json.dumps({"name":"atof-selection-optimizer","publisher":"atof-local","version":version,"engines":{"vscode":"^1.105.0"}}),
                   "extension.vsixmanifest":"fixture","[Content_Types].xml":"fixture",
                   "extension/extension.js":"fixture","extension/client.js":"fixture","extension/owned.js":"fixture",
-                  "extension/control-center.js":"fixture","extension/resources/atof.svg":"fixture"})
+                  "extension/control-center.js":"fixture","extension/resources/atof.svg":"fixture",
+                  "extension/runtime/windows-x64/ATOF-Runtime.exe":RUNTIME,
+                  "extension/runtime/windows-x64/runtime-manifest.json":RUNTIME_MANIFEST})
     assert pack.stage("vscode",tmp_path).read_bytes()==path.read_bytes()
 
 

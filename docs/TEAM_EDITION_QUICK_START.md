@@ -2,13 +2,15 @@
 
 ## Install once
 
-1. Install **ATOF-Windows-Setup.exe** for your Windows account. It installs the shared local runtime; system Python is not required.
-2. In VS Code, open **Extensions**, choose **Install from VSIX**, and select **ATOF-VSCode.vsix**.
-3. Open a trusted local workspace. Select the ATOF icon in the Activity Bar. The Control Center shows the discovered runtime and its actual port.
+1. Download the approved **ATOF-VSCode.vsix** or compatible IntelliJ ZIP and verify its SHA-256 against the approved release manifest.
+2. Install the IDE package using the IDE's normal Extensions/Plugins UI. Approved packages carry the shared Windows runtime; system Python is not required.
+3. Follow the explicit runtime approval prompt, if enabled by your organization, and open a trusted local workspace. The ATOF Control Center/tool window reports actual runtime health and port.
 4. Select **Connect Copilot**. Review the requested project files and approve the local Copilot integration. ATOF does not ask for Copilot credentials.
+
+**Security status:** Phase 22 package bundling is implemented, but production provisioning is blocked until IT provides an approved Authenticode publisher and trusted release channel. Unsigned development builds must not be used to bypass Windows security controls. If no approved package is available, contact IT; do not disable SmartScreen, Defender, WDAC, or AppLocker. See [Phase 22 distribution](UNIVERSAL_PHASE_22_SELF_CONTAINED_DISTRIBUTION.md).
 5. Confirm the supported tool appears in Copilot Chat. Tool availability does not guarantee that Copilot will select it for every request.
 
-For IntelliJ IDEA, install **ATOF-IntelliJ-252.zip** on 252.* or **ATOF-IntelliJ-263.zip** on 263.* using **Settings > Plugins > gear > Install Plugin from Disk**. Restart if requested, then open **View > Tool Windows > ATOF** and use the same **Connect Copilot** and shared ON/OFF controls. Use the ZIP matching your IDE build; the plugin requires the Team Edition Windows runtime above. See [Phase 18 IntelliJ integration](UNIVERSAL_PHASE_18_INTELLIJ_INTEGRATION.md).
+For IntelliJ IDEA, install **ATOF-IntelliJ-252.zip** on 252.* or **ATOF-IntelliJ-263.zip** on 263.* using **Settings > Plugins > gear > Install Plugin from Disk**. Restart if requested, then open **View > Tool Windows > ATOF** and use the same **Connect Copilot** and shared ON/OFF controls. Use the ZIP matching your IDE build. See [Phase 18 IntelliJ integration](UNIVERSAL_PHASE_18_INTELLIJ_INTEGRATION.md).
 
 To add local Codex CLI/IDE or Claude Code CLI/IDE support, use **Connect Codex** or **Connect Claude Code** in the same ATOF Control Center/tool window. Select the specific host surface and explicitly approve project files. This uses the packaged runtime and the agent's documented MCP CLI; your existing agent sign-in remains with that agent. The Control Center reports registration and observed tool discovery separately. Host discovery, tool invocation, model consumption, and provider usage require separate evidence. See [Phase 19 multi-agent integration](UNIVERSAL_PHASE_19_MULTI_AGENT_INTEGRATION.md).
 

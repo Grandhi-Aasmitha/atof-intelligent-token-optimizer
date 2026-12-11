@@ -1,7 +1,8 @@
 """Build the standalone ATOF Windows runtime with PyInstaller."""
 import argparse
+import hashlib
+import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
@@ -24,16 +25,39 @@ def main():
     built = output / "ATOF-Runtime.exe"
     if not built.is_file():
         raise RuntimeError("PyInstaller did not produce ATOF-Runtime.exe")
-    for relative in (
-        "catalog/features.json",
-        "ui/browser.html",
-        "ui/browser.js",
-        "ui/dashboard.html",
-    ):
-        source = ROOT / "src" / "atof" / relative
-        destination = output / "atof" / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
+    # The spec embeds application resources in the one-file executable. Do not
+    # create loose sidecars that IDE package verification could overlook.
+    digest = hashlib.sha256(built.read_bytes()).hexdigest()
+    signature = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+         "(Get-AuthenticodeSignature -LiteralPath $args[0]).Status.ToString()",
+         str(built)], capture_output=True, text=True, check=False,
+    )
+    status = signature.stdout.strip() if signature.returncode == 0 else "Unknown"
+    publisher = None
+    if status == "Valid":
+        subject = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "(Get-AuthenticodeSignature -LiteralPath $args[0]).SignerCertificate.Subject",
+             str(built)], capture_output=True, text=True, check=False,
+        )
+        publisher = subject.stdout.strip() or None
+    manifest = {
+        "schema": "atof-runtime-distribution/1",
+        "runtime_version": __import__("tomllib").loads(
+            (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        )["project"]["version"],
+        "operating_system": "windows",
+        "architecture": "x64",
+        "files": {"ATOF-Runtime.exe": {"sha256": digest, "size": built.stat().st_size}},
+        "authenticode_status": status,
+        "publisher": publisher,
+        "release_class": "signed-unapproved" if status == "Valid" else "unsigned-development",
+        "production_status": "BLOCKED",
+    }
+    (output / "runtime-manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
     print(built)
 
 

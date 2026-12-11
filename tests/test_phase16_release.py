@@ -39,6 +39,15 @@ def acceptance_report():
 
 
 def make_release_input(root):
+    runtime = b"synthetic runtime bytes"
+    runtime_manifest = json.dumps({
+        "schema": "atof-runtime-distribution/1", "runtime_version": "0.18.0",
+        "operating_system": "windows", "architecture": "x64",
+        "files": {"ATOF-Runtime.exe": {"sha256": __import__("hashlib").sha256(runtime).hexdigest(),
+                                           "size": len(runtime)}},
+        "authenticode_status": "NotSigned", "publisher": None,
+        "release_class": "unsigned-development", "production_status": "BLOCKED",
+    })
     installer = root / "installer/ATOF-Windows-Setup.exe"
     installer.parent.mkdir(parents=True)
     image = bytearray(b"MZ" + b"\0" * 2046)
@@ -58,6 +67,8 @@ def make_release_input(root):
         "extension/owned.js": "code",
         "extension/control-center.js": "code",
         "extension/resources/atof.svg": "icon",
+        "extension/runtime/windows-x64/ATOF-Runtime.exe": runtime,
+        "extension/runtime/windows-x64/runtime-manifest.json": runtime_manifest,
     })
     for variant in ("252", "263"):
         jar = io.BytesIO()
@@ -65,7 +76,9 @@ def make_release_input(root):
             archive.writestr("META-INF/plugin.xml", "<idea-plugin><id>dev.atof.intellij.selection</id></idea-plugin>")
             archive.writestr("dev/atof/AtofToolWindowFactory.class", b"class")
         write_zip(root / f"intellij-{variant}/ATOF-IntelliJ-{variant}.zip",
-                  {"atof/lib/plugin.jar": jar.getvalue()})
+                  {"atof/lib/plugin.jar": jar.getvalue(),
+                   "atof-intellij/runtime/windows-x64/ATOF-Runtime.exe": runtime,
+                   "atof-intellij/runtime/windows-x64/runtime-manifest.json": runtime_manifest})
     report = root / "windows/phase16-acceptance.json"
     report.parent.mkdir(parents=True)
     report.write_text(json.dumps(acceptance_report()), encoding="utf-8")
@@ -88,6 +101,9 @@ def test_release_bundle_collects_actual_outputs_and_writes_manifests(tmp_path, m
     manifest = json.loads((output / "version.json").read_text())
     assert set(manifest["package_filenames"]) == set(release.PACKAGE_FILES)
     assert manifest["git_commit_sha"] == "test-sha"
+    assert manifest["production_status"] == "BLOCKED"
+    assert manifest["signing_status"] == "NotSigned"
+    assert manifest["release_class"] == "unsigned-development"
     assert (output / "SHA256SUMS.txt").is_file()
     team_reporting = output / "Team-Reporting"
     assert {"ATOF-Team-Dashboard.xlsx", "SharePoint-Import-Instructions.md",
@@ -95,9 +111,13 @@ def test_release_bundle_collects_actual_outputs_and_writes_manifests(tmp_path, m
                 path.name for path in team_reporting.iterdir()
             }
     assert (team_reporting / "ATOF-Team-Dashboard.xlsx").stat().st_size > 10_000
+    assert (output / "Latest/version.json").is_file()
+    assert (output / "Releases/0.18.0/ATOF-VSCode.vsix").is_file()
+    assert (output / "Documentation/UNIVERSAL_PHASE_22_SELF_CONTAINED_DISTRIBUTION.md").is_file()
     assert "Team-Reporting/ATOF-Team-Dashboard.xlsx" in (output / "SHA256SUMS.txt").read_text()
     verification = json.loads((output / "Verification-Report.json").read_text())
     assert verification["overall_status"] == "PASS"
+    assert verification["phase22_production_status"] == "BLOCKED"
     assert verification["live_ai_agent_verification"]["status"] == "NOT_TESTED"
     assert next(item for item in verification["criteria"]
                 if item["id"] == "release_artifact_collection")["evidence"]["identical_duplicate_copies_collapsed"]["ATOF-Windows-Setup.exe"] == 2

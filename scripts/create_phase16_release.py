@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,6 +70,14 @@ def validate_artifact(path):
         PACKAGER.verify_intellij(path)
 
 
+def runtime_metadata(path):
+    manifest_path = ("extension/runtime/windows-x64/runtime-manifest.json"
+                     if path.name == "ATOF-VSCode.vsix"
+                     else "atof-intellij/runtime/windows-x64/runtime-manifest.json")
+    with zipfile.ZipFile(path) as archive:
+        return json.loads(archive.read(manifest_path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True,
@@ -125,6 +134,20 @@ def main():
     )):
         raise RuntimeError("Required installed-runtime acceptance criteria did not pass")
 
+    bundled_runtime = {name: runtime_metadata(output / name) for name in
+                       ("ATOF-VSCode.vsix", "ATOF-IntelliJ-252.zip", "ATOF-IntelliJ-263.zip")}
+    runtime_hashes = {value["files"]["ATOF-Runtime.exe"]["sha256"] for value in bundled_runtime.values()}
+    if len(runtime_hashes) != 1:
+        raise RuntimeError("IDE packages do not contain the same common runtime build")
+    authenticode_states = {value.get("authenticode_status") for value in bundled_runtime.values()}
+    if not authenticode_states.issubset({"Valid", "NotSigned", "Unknown", "HashMismatch",
+            "NotTrusted", "NotSupported", "UnknownError"}):
+        raise RuntimeError("Invalid observed signing state")
+    signing_status = next(iter(authenticode_states)) if len(authenticode_states) == 1 else "inconsistent"
+    release_class = ("unsigned-development" if signing_status == "NotSigned" else
+                     "signed-unapproved" if signing_status == "Valid" else "verification-failed")
+    production_status = "BLOCKED"
+
     quick_start = ROOT / "docs" / "TEAM_EDITION_QUICK_START.md"
     if not quick_start.is_file():
         raise RuntimeError("Team Edition quick-start guide is missing")
@@ -163,7 +186,10 @@ def main():
         "package_filenames": list(packages),
         "package_checksums": packages,
         "team_reporting_checksums": reporting_checksums,
-        "signing_status": os.environ.get("ATOF_SIGNING_STATUS", "unsigned"),
+        "signing_status": signing_status,
+        "release_class": release_class,
+        "production_status": production_status,
+        "runtime_sha256": next(iter(runtime_hashes)),
         "minimum_compatible_runtime_version": args.version,
     }
     (output / "version.json").write_text(
@@ -173,7 +199,9 @@ def main():
         "release_version": args.version,
         "git_commit_sha": version_manifest["git_commit_sha"],
         "workflow_run": os.environ.get("GITHUB_RUN_ID"),
-        "signing_status": version_manifest["signing_status"],
+        "signing_status": signing_status,
+        "release_class": release_class,
+        "production_status": production_status,
         "package_checksums": packages,
         "team_reporting_checksums": reporting_checksums,
         "runtime_acceptance": acceptance.get("overall_status"),
@@ -185,6 +213,10 @@ def main():
         "schema": "atof-phase16-acceptance/1",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "overall_status": "PASS",
+        "phase22_production_status": production_status,
+        "phase22_signing_status": signing_status,
+        "phase22_runtime_bundle_consistency": "PASS",
+        "phase22_live_installation_acceptance": "NOT_TESTED",
         "criteria": list(checks.values()),
         "live_ai_agent_verification": {
             "status": "NOT_TESTED",
@@ -198,6 +230,38 @@ def main():
     (output / "Verification-Report.json").write_text(
         json.dumps(consolidated, indent=2) + "\n", encoding="utf-8"
     )
+
+    # SharePoint-ready layout. Keep the historic top-level files as a simple
+    # download surface while also publishing an immutable version directory.
+    release_root = output / "Releases" / args.version
+    release_root.mkdir(parents=True)
+    for name in (*PACKAGE_FILES, "Quick-Start.md", "Release-Notes.md", "version.json",
+                 "SHA256SUMS.txt", "BUILD-INFO.json", "Verification-Report.json"):
+        shutil.copy2(output / name, release_root / name)
+    documentation = output / "Documentation"
+    documentation.mkdir()
+    for name in ("UNIVERSAL_PHASE_22_SELF_CONTAINED_DISTRIBUTION.md",
+                 "UNIVERSAL_PHASE_21_SHAREPOINT_REPORTING.md",
+                 "PHASE21_IMPORT_INSTRUCTIONS.md"):
+        source_doc = ROOT / "docs" / name
+        if source_doc.is_file():
+            shutil.copy2(source_doc, documentation / name)
+    notes = output / "Release-Notes"
+    notes.mkdir()
+    shutil.copy2(output / "Release-Notes.md", notes / f"{args.version}.md")
+    dashboard = output / "Team-Dashboard"
+    dashboard.mkdir()
+    for name in ("ATOF-Team-Dashboard.xlsx", "team-report.schema.json", "sample-report.json",
+                 "SharePoint-Import-Instructions.md"):
+        shutil.copy2(team_reporting / name, dashboard / name)
+    latest = output / "Latest"
+    latest.mkdir()
+    (latest / "version.json").write_text(json.dumps({
+        "release_version": args.version,
+        "release_manifest": f"../Releases/{args.version}/version.json",
+        "production_status": production_status,
+        "signing_status": signing_status,
+    }, indent=2) + "\n", encoding="utf-8")
     print(output)
 
 

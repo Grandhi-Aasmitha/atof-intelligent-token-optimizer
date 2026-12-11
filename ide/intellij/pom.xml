@@ -1,7 +1,7 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>dev.atof</groupId><artifactId>atof-intellij</artifactId><version>0.18.0</version>
-  <properties><maven.compiler.release>21</maven.compiler.release><idea.build.branch>252</idea.build.branch><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
+  <properties><maven.compiler.release>21</maven.compiler.release><idea.build.branch>252</idea.build.branch><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><atof.runtime.bundle>${project.basedir}/../../packaging/windows/runtime</atof.runtime.bundle></properties>
   <dependencies>
     <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.11.0</version></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.11.4</version><scope>test</scope></dependency>
@@ -28,6 +28,7 @@
           <zip destfile="${project.build.directory}/atof-intellij-${project.version}-plugin.zip">
             <zipfileset file="${project.build.directory}/${project.build.finalName}.jar" prefix="atof-intellij/lib"/>
             <zipfileset dir="${project.build.directory}/plugin-dependencies" includes="gson-*.jar" prefix="atof-intellij/lib"/>
+            <zipfileset dir="${atof.runtime.bundle}" includes="ATOF-Runtime.exe,runtime-manifest.json" prefix="atof-intellij/runtime/windows-x64"/>
           </zip>
         </target></configuration></execution>
       </executions>

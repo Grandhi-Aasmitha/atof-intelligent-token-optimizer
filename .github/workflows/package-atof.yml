@@ -28,6 +28,7 @@ jobs:
   intellij:
     name: IntelliJ ZIP
     runs-on: ubuntu-24.04
+    needs: windows-installer
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +50,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: packaging/windows/runtime
       - name: Test and build plugin with Maven
         working-directory: ide/intellij
         shell: bash
@@ -73,6 +78,7 @@ jobs:
   intellij-263:
     name: IntelliJ 263 ZIP
     runs-on: ubuntu-24.04
+    needs: windows-installer
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -93,6 +99,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: packaging/windows/runtime
       - name: Compile and test against IntelliJ 263
         working-directory: ide/intellij
         run: mvn --batch-mode --no-transfer-progress -Pidea263 -Didea.home="$RUNNER_TEMP/atof-idea263" clean verify
@@ -110,6 +120,7 @@ jobs:
   vscode:
     name: VS Code VSIX
     runs-on: ubuntu-24.04
+    needs: windows-installer
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -121,6 +132,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: ide/vscode/runtime/windows-x64
       - name: Validate extension
         working-directory: ide/vscode
         run: |
@@ -209,6 +224,14 @@ jobs:
       - name: Build standalone runtime
         shell: pwsh
         run: python scripts/build_windows_runtime.py --output packaging/windows/runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: |
+            packaging/windows/runtime/ATOF-Runtime.exe
+            packaging/windows/runtime/runtime-manifest.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Smoke standalone runtime entry
         shell: pwsh
         run: |

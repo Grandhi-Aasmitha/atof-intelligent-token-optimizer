@@ -52,6 +52,11 @@ def verify_intellij(path):
                     require("dev/atof/AtofToolWindowFactory.class" in jar.namelist(), "Compiled IntelliJ view missing")
                     matches += 1
         require(matches == 1, "ATOF IntelliJ plugin JAR not found")
+        require({"atof-intellij/runtime/windows-x64/ATOF-Runtime.exe",
+                 "atof-intellij/runtime/windows-x64/runtime-manifest.json"}.issubset(names),
+                "Self-contained IntelliJ runtime missing")
+        verify_bundled_runtime(outer.read("atof-intellij/runtime/windows-x64/ATOF-Runtime.exe"),
+                               outer.read("atof-intellij/runtime/windows-x64/runtime-manifest.json"))
 
 
 def verify_vscode(path):
@@ -70,6 +75,31 @@ def verify_vscode(path):
             "VS Code and packaged runtime versions differ")
         require(pkg.get("engines", {}).get("vscode") == "^1.105.0",
                 "Unexpected VS Code engine compatibility declaration")
+        require({"extension/runtime/windows-x64/ATOF-Runtime.exe",
+                 "extension/runtime/windows-x64/runtime-manifest.json"}.issubset(names),
+                "Self-contained VSIX runtime missing")
+        verify_bundled_runtime(z.read("extension/runtime/windows-x64/ATOF-Runtime.exe"),
+                               z.read("extension/runtime/windows-x64/runtime-manifest.json"))
+
+
+def verify_bundled_runtime(executable, raw_manifest):
+    try:
+        manifest = json.loads(raw_manifest)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Invalid runtime integrity manifest") from exc
+    require(manifest.get("schema") == "atof-runtime-distribution/1"
+            and manifest.get("operating_system") == "windows"
+            and manifest.get("architecture") == "x64", "Unsupported runtime bundle metadata")
+    expected_version = __import__("tomllib").loads(
+        (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    )["project"]["version"]
+    require(manifest.get("runtime_version") == expected_version,
+            "Bundled runtime version does not match the Team Edition")
+    entry = manifest.get("files", {}).get("ATOF-Runtime.exe", {})
+    require(entry.get("sha256") == hashlib.sha256(executable).hexdigest()
+            and entry.get("size") == len(executable), "Bundled runtime integrity check failed")
+    require(manifest.get("authenticode_status") in ("Valid", "NotSigned", "Unknown", "HashMismatch", "NotTrusted", "NotSupported", "UnknownError"),
+            "Runtime signing status is not an observed Authenticode result")
 
 
 def verify_windows_installer(path):

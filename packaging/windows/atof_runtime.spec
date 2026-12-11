@@ -4,6 +4,7 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 hiddenimports = []
 datas = [
     ("..\\..\\src\\atof\\catalog\\features.json", "atof\\catalog"),
+    ("..\\..\\src\\atof\\ui\\browser.html", "atof\\ui"),
     ("..\\..\\src\\atof\\ui\\dashboard.html", "atof\\ui"),
     ("..\\..\\src\\atof\\ui\\browser.js", "atof\\ui"),
 ]
