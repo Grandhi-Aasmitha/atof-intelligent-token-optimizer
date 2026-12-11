@@ -18,6 +18,8 @@ def main(bundle):
     bundle = bundle.resolve()
     spec = importlib.util.spec_from_file_location("bootstrap", bundle / "bootstrap.py")
     bootstrap = importlib.util.module_from_spec(spec)
+    # The bundle is an exact file inventory; test imports must not write pyc files into it.
+    sys.dont_write_bytecode = True
     spec.loader.exec_module(bootstrap)
     policy = {
         "ApprovedPythonExecutable": sys.executable,
