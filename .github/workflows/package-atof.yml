@@ -259,7 +259,6 @@ jobs:
           New-Item -ItemType Directory -Force $runtimeDirectory | Out-Null
           Copy-Item packaging/windows/runtime/* $runtimeDirectory -Recurse -Force
           $env:LOCALAPPDATA = $smokeRoot
-          $env:ATOF_RUNTIME_STARTUP_DIAGNOSTICS = "1"
           $runtime = Resolve-Path (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
           $originalPath = $env:PATH
           $started = $false
@@ -284,7 +283,6 @@ jobs:
           } finally {
             if ($started) { & $runtime stop | Out-Null }
             $env:PATH = $originalPath
-            Remove-Item Env:ATOF_RUNTIME_STARTUP_DIAGNOSTICS -ErrorAction SilentlyContinue
           }
       - name: Build Inno Setup installer
         shell: pwsh
