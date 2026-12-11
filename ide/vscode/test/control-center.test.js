@@ -21,7 +21,8 @@ test('Control Center reports effective policy, estimates and evidence labels',()
   assert.equal(byId.verify.description,'PASS_LOCAL');
   assert.equal(byId.connect.command,'atof.connectUniversal');
   assert.equal(byId['agent-codex'].description,'Unsupported or capability status unavailable');
-  assert.equal(byId.dashboard.command,'atof.openDashboard');
+  assert.equal(byId.validation.command,'atof.showValidation');
+  assert.equal(byId.dashboard,undefined);
 });
 
 test('Agent status distinguishes registration, discovery and invocation',()=>{

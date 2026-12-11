@@ -1,6 +1,5 @@
 package dev.atof;
 
-import com.intellij.ide.BrowserUtil;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.wm.ToolWindow;
@@ -12,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
 import javax.swing.*;
 import java.awt.*;
 
-/** Control shortcuts only. Reporting remains in the single web dashboard. */
+/** Lightweight IDE controls and validation status; no dashboard launch. */
 public final class AtofToolWindowFactory implements ToolWindowFactory {
     @Override public void createToolWindowContent(@NotNull Project project,@NotNull ToolWindow toolWindow){
         JPanel panel=new JPanel();panel.setLayout(new BoxLayout(panel,BoxLayout.Y_AXIS));panel.setBorder(BorderFactory.createEmptyBorder(14,12,14,12));
@@ -24,10 +23,10 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         JLabel activityMetrics=new JLabel("Estimates, timestamp, delivery, fidelity: unavailable");
         JLabel outcome=new JLabel("No retrieval observed"),candidate=new JLabel("Last reducing candidate: —"),features=new JLabel("Features: —");
         JButton guidance=new JButton("Enable automatic retrieval"),remove=new JButton("Remove retrieval guidance");
-        JButton refresh=new JButton("Refresh"),toggle=new JButton("Optimization"),dashboard=new JButton("Open Dashboard"),teamReporting=new JButton("Team Reporting"),connect=new JButton("Connect Copilot");
+        JButton refresh=new JButton("Refresh"),toggle=new JButton("Optimization"),connect=new JButton("Connect Copilot");
         JLabel title=new JLabel("ATOF · Token Optimization");title.setFont(title.getFont().deriveFont(Font.BOLD));
         JLabel agent=new JLabel("GitHub Copilot");
-        for(JComponent item:new JComponent[]{title,agent,runtime,state,note,agents,outcome,candidate,features,activityMetrics,verification,toggle,connect,guidance,remove,dashboard,teamReporting,refresh}){item.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(item);panel.add(Box.createVerticalStrut(8));}
+        for(JComponent item:new JComponent[]{title,agent,runtime,state,note,agents,outcome,candidate,features,activityMetrics,verification,toggle,connect,guidance,remove,refresh}){item.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(item);panel.add(Box.createVerticalStrut(8));}
         class Control {
             boolean busy=false, disposed=false, restorationChecked=false;Boolean active=null;
             void load(Boolean enabled){
@@ -66,14 +65,6 @@ public final class AtofToolWindowFactory implements ToolWindowFactory {
         Phase18Actions phase18=new Phase18Actions(project,panel,()->control.load(null),verification);phase18.install();
         toggle.addActionListener(e->{if(control.active!=null)control.load(!control.active);});
         refresh.addActionListener(e->control.load(null));
-        dashboard.addActionListener(e->ApplicationManager.getApplication().executeOnPooledThread(()->{
-            try{String url=UniversalSetup.client().dashboard().toString();ApplicationManager.getApplication().invokeLater(()->{if(!control.disposed&&!project.isDisposed())BrowserUtil.browse(url);});}
-            catch(Exception ignored){ApplicationManager.getApplication().invokeLater(()->{if(!control.disposed&&!project.isDisposed())state.setText("Runtime unavailable");});}
-        }));
-        teamReporting.addActionListener(e->ApplicationManager.getApplication().executeOnPooledThread(()->{
-            try{String url=UniversalSetup.client().dashboard().resolve("/dashboard#team-reporting").toString();ApplicationManager.getApplication().invokeLater(()->{if(!control.disposed&&!project.isDisposed())BrowserUtil.browse(url);});}
-            catch(Exception ignored){ApplicationManager.getApplication().invokeLater(()->{if(!control.disposed&&!project.isDisposed())state.setText("Runtime unavailable");});}
-        }));
         connect.addActionListener(e->UniversalSetup.connect(project,panel,()->control.load(null)));
         guidance.addActionListener(e->UniversalSetup.guidance(project,panel,()->control.load(null),true));
         remove.addActionListener(e->UniversalSetup.guidance(project,panel,()->control.load(null),false));

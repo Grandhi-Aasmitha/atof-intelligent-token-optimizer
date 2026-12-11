@@ -51,7 +51,9 @@ function buildRows(state = {}) {
   push('connect-codex', 'Connect Codex', 'Local Codex CLI / IDE MCP; verify discovery separately', 'atof.connectCodex');
   push('connect-claude', 'Connect Claude Code', 'Local Claude Code CLI / IDE MCP; verify discovery separately', 'atof.connectClaudeCode');
   push('disconnect-agent', 'Disconnect Codex or Claude Code', 'Remove only the selected ATOF MCP entry and grant', 'atof.disconnectAgent');
-  push('dashboard', 'View Dashboard', 'Open the existing local dashboard', 'atof.openDashboard');
+  push('validation', 'Validation Console', 'Local evidence; model usage is not inferred', 'atof.showValidation');
+  push('local-validation', 'Validate locally', 'Synthetic fixture; no model call', 'atof.validateLocal');
+  push('copilot-validation', 'Validate Copilot dispatch', 'Synthetic fixture; one authorized model call', 'atof.validateCopilot');
   push('diagnostics', 'View Diagnostics', 'Show detailed local integration status', 'atof.diagnostics');
   return rows;
 }

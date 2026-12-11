@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const Module=require('node:module');
 
-test('status bar opens the usage menu and its dashboard action',async()=>{
+test('status bar opens the usage menu and its validation console action',async()=>{
   const commands=new Map(),executed=[],subscriptions=[];
   let menu,bar;
   const vscode={
@@ -17,8 +17,8 @@ test('status bar opens the usage menu and its dashboard action',async()=>{
     window:{
       createStatusBarItem:()=>bar={show(){},dispose(){}},
       createTreeView:()=>({dispose(){}}),
-      createOutputChannel:()=>({appendLine(){},dispose(){}}),
-      showQuickPick:async(items,options)=>{menu={items,options};return items.find(i=>i.action==='atof.openDashboard')},
+      createOutputChannel:()=>({appendLine(){},show(){},dispose(){}}),
+      showQuickPick:async(items,options)=>{menu={items,options};return items.find(i=>i.action==='atof.showValidation')},
       showErrorMessage:()=>{}
     },
     EventEmitter:class{constructor(){this.event=()=>{}}fire(){}dispose(){}}
@@ -38,7 +38,7 @@ test('status bar opens the usage menu and its dashboard action',async()=>{
     assert.deepEqual(menu.items.slice(0,4).map(i=>i.description),['—','—','—','—']);
     assert.ok(menu.items.some(i=>i.action==='atof.connectUniversal'));
     assert.ok(menu.items.some(i=>i.action==='atof.toggleOptimization'));
-    assert.ok(executed.includes('atof.openDashboard'));
+    assert.ok(executed.includes('atof.showValidation'));
   }finally{
     for(const disposable of subscriptions)disposable.dispose();
     Module._load=originalLoad;client.request=originalRequest;managed.discover=originalDiscover;

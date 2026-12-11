@@ -3,7 +3,8 @@ const vscode=require('vscode');
 const path=require('node:path');
 const fs=require('node:fs');
 const {localOrigin,request}=require('./client');
-const {buildRequest,acceptPrepared,sendOne,compareInput}=require('./owned');
+const {buildRequest,acceptPrepared}=require('./owned');
+const validation=require('./console-validation');
 const {readContext,TOOL_NAME}=require('./chat-tool');
 const native=require('./native-setup');
 const universal=require('./universal-setup');
@@ -20,21 +21,19 @@ function trustedLocal() {
   if (!vscode.workspace.isTrusted || vscode.env.remoteName) throw Error('ATOF requires a trusted local VS Code workspace');
 }
 function safeError(message) { vscode.window.showErrorMessage('ATOF: '+message); }
-async function dashboard(requestId) {
-  try { if(managed.discover()){trustedLocal();await managed.ensure()} const query=requestId?'?request_id='+encodeURIComponent(requestId):'';await vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard'+query)); }
-  catch (_) { safeError('Check the configured local service URL.'); }
-}
+let validationOutput;
+function emitValidation(report,show=false){if(validationOutput){validationOutput.appendLine(JSON.stringify(report,null,2));if(show)validationOutput.show(true);}}
 async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
 function usageTooltip(enabled,s){
   const md=new vscode.MarkdownString();
-  md.isTrusted={enabledCommands:['atof.openDashboard','atof.connectUniversal','atof.toggleOptimization']};
+  md.isTrusted={enabledCommands:['atof.showValidation','atof.connectUniversal','atof.toggleOptimization']};
   md.appendMarkdown('**ATOF · Token Optimization**\n\n');
   md.appendText('GitHub Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'));
   md.appendMarkdown('\n\n---\n\n');
   md.appendText('5-hour estimated savings: '+s.five+'\n7-day estimated savings: '+s.week+'\nLatest context: '+s.latest+'\nLatest reduction: '+s.reduction);
   md.appendMarkdown('\n\n---\n\n');
   md.appendText(s.note);
-  md.appendMarkdown('\n\n[Manage usage](command:atof.openDashboard)  ·  [Connect Copilot](command:atof.connectUniversal)');
+  md.appendMarkdown('\n\n[Validation console](command:atof.showValidation)  ·  [Connect Copilot](command:atof.connectUniversal)');
   if(enabled!==null)md.appendMarkdown('  ·  [Turn '+(enabled?'OFF':'ON')+'](command:atof.toggleOptimization)');
   return md;
 }
@@ -47,7 +46,7 @@ async function showUsage(status){
     {label:'Latest context',description:s.latest},
     {label:'Latest reduction',description:s.reduction},
     {label:'Actions',kind:vscode.QuickPickItemKind.Separator},
-    {label:'$(graph) Manage usage',action:'atof.openDashboard'},
+    {label:'$(output) Open validation console',action:'atof.showValidation'},
     {label:'$(plug) Connect Copilot',action:'atof.connectUniversal'},
     {label:'$(zap) Enable automatic optimization',action:'atof.configureNative'}
   ];
@@ -78,13 +77,14 @@ async function toggle(status) {
     vscode.window.showInformationMessage('ATOF '+(updated.settings.enabled?'enabled':'disabled')+' for supported request paths.');
   } catch (_) { safeError('Could not change policy. Start ATOF and check the Control Center.'); }
 }
-async function askAI() {
+async function askAI(syntheticMode=false) {
   try {
     trustedLocal();
     if (!vscode.lm?.selectChatModels || !vscode.LanguageModelChatMessage) return safeError('Language Model API unavailable in this VS Code version.');
     const editor=vscode.window.activeTextEditor;
-    const text=editor&&!editor.selection.isEmpty?editor.document.getText(editor.selection):'';
-    const task=await vscode.window.showInputBox({prompt:'Ask AI with ATOF (single-turn request)',ignoreFocusOut:true});
+    const fixture=syntheticMode?validation.synthetic():null;
+    const text=fixture?fixture.text:editor&&!editor.selection.isEmpty?editor.document.getText(editor.selection):'';
+    const task=fixture?fixture.task:await vscode.window.showInputBox({prompt:'Ask AI with ATOF (single-turn request)',ignoreFocusOut:true});
     if (task===undefined || !task.trim()) return;
     const payload=buildRequest(task,text,budget());
     // Never select another provider silently; selection is user-initiated and may prompt for consent.
@@ -95,36 +95,39 @@ async function askAI() {
     const permission=await vscode.window.showWarningMessage(
       'Send this task and '+text.length+' selected characters to the local ATOF service, then to '+picked.label+'? Use only authorized content.',{modal:true},'Continue');
     if(permission!=='Continue') return;
-    let prompt, requestId;
+    let prompt, requestId, preparedResult;
     try {
       const result=await api('/v1/adapters/vscode_copilot_model/prepare','POST',payload,{'X-ATOF-Adapter':'1'});
       prompt=acceptPrepared(result,task,text);
-      requestId=result.report.request_id;
+      requestId=result.report.request_id;preparedResult=result;
     } catch (_) {
       // Do not silently send raw context if the optimizer is unavailable.
+      if(syntheticMode){emitValidation({schema:'atof-console-validation/1',dispatch_status:'not_attempted',reason:'Local preparation unavailable; no model request'},true);return safeError('Synthetic validation requires successful local preparation.');}
       const bypass=await vscode.window.showWarningMessage('ATOF preparation unavailable. Send the original task and selection without optimization?',{modal:true},'Send original');
       if(bypass!=='Send original') return;
       prompt=JSON.stringify({task,evidence:text});
+      preparedResult={adapter_id:'vscode_copilot_model',prompt,original_prompt_estimate:0,prepared_prompt_estimate:0,prompt_estimated_reduction:0,report:{agent:'copilot',delivery_status:'owned_payload_prepared',control_policy:'unavailable',fidelity_status:'unavailable',executed_features:[]}};
     }
-    let answer, counts=null;
-    const receipt=async outcome=>{if(requestId)try{await api('/v1/integrations/vscode-owned/receipt','POST',{request_id:requestId,outcome},{'X-ATOF-Adapter':'1'});}catch(_){/* advisory only; never retry a model call */}};
-    try { answer=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'ATOF — waiting for AI response',cancellable:true},async(_,token)=>{
-      if (token.isCancellationRequested) return null;
-      const makeMessage=value=>vscode.LanguageModelChatMessage.User(value);
-      counts=await compareInput(picked.model,makeMessage,task,text,prompt,token);
-      if(token.isCancellationRequested)return null;
-      const message=makeMessage(prompt);
-      // Exactly one extension-owned message and one sendRequest invocation.
-      // No second original copy, no model retry, no hidden native-chat interception.
-      return sendOne(picked.model,message,token);
-    }); } catch(error) { await receipt('submission_unconfirmed'); throw error; }
-    if(answer===null) { await receipt('submission_unconfirmed'); return; }
-    await receipt('model_response_returned');
+    let lastReport;
+    const receipt=async outcome=>{if(requestId)try{await api('/v1/integrations/vscode-owned/receipt','POST',{request_id:requestId,outcome},{'X-ATOF-Adapter':'1'});}catch(_){/* advisory only */}};
+    const answer=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'ATOF — waiting for AI response',cancellable:true},async(_,token)=>{
+      return validation.dispatch({model:picked.model,makeMessage:value=>vscode.LanguageModelChatMessage.User(value),task,text,result:preparedResult,token,receipt,showSynthetic:syntheticMode,emit:report=>{lastReport=report;if(!requestId){report.original_engine_estimate=null;report.optimized_engine_estimate=null;}emitValidation(report,syntheticMode);}});
+    });
+    if(answer===null)return;
     const doc=await vscode.workspace.openTextDocument({language:'markdown',content:answer});
     await vscode.window.showTextDocument(doc,{preview:true});
-    const measurement=counts?'Selected model user-message tokens: '+counts.before+' → '+counts.after+' (difference '+counts.difference+'). ':'Selected model token count unavailable. ';
-    vscode.window.showInformationMessage('AI response received. '+measurement+'Not billed usage or whole-chat savings. View ATOF for the local request report.');
+    const measurement=lastReport?.sent_message_token_count!==null?'Selected message difference: '+lastReport.sent_message_tokens_saved+' tokens. ':'Selected model token count unavailable. ';
+    vscode.window.showInformationMessage('AI response received. '+measurement+'Not billed usage or whole-chat savings. See ATOF Validation output.');
   } catch (_) { safeError('AI request failed or permission was denied. No automatic retry was attempted.'); }
+}
+async function validateLocal(){
+  try{
+    trustedLocal();
+    const {task,text}=validation.synthetic();
+    const result=await api('/v1/adapters/vscode_copilot_model/prepare','POST',buildRequest(task,text,budget()),{'X-ATOF-Adapter':'1'});
+    const prepared=acceptPrepared(result,task,text);
+    emitValidation(validation.makeReport({task,text,prepared,result,showSynthetic:true}),true);
+  }catch(_){safeError('Local synthetic validation unavailable. No model request was made.');}
 }
 async function optimizeSelection(){
   try {
@@ -171,6 +174,7 @@ function activate(ctx) {
   status.command='atof.showUsage';status.text='$(shield) ATOF';status.show();
   ctx.subscriptions.push(status);
   const output=vscode.window.createOutputChannel('ATOF Native Integration');ctx.subscriptions.push(output);
+  validationOutput=vscode.window.createOutputChannel('ATOF Validation');ctx.subscriptions.push(validationOutput);
   let verificationLabel='Not run';
   const centerProvider=createProvider(vscode,async()=>{
     let m=null,runtime;
@@ -226,7 +230,8 @@ function activate(ctx) {
     if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after>=before)return;
     if(!await claimNotification(ctx,requestId,source,clientId))return;
     const saved=before-after;
-    vscode.window.showInformationMessage('ATOF · '+agent+' optimization candidate prepared: '+before+' → '+after+' estimated tokens ('+saved+' estimated removed); '+ids.join(', ')+'. Model use and billed savings unverified.','View Report').then(action=>{if(action==='View Report')dashboard(requestId)});
+    emitValidation({schema:'atof-console-validation/1',agent,request_id:requestId,source,original_engine_estimate:before,optimized_engine_estimate:after,estimated_context_reduction:saved,executed_features:ids,dispatch_status:'candidate_observed',optimized_prompt_sent_to_model_api:false,model_consumption_independently_verified:false,provider_savings_verified:false,note:'Native tool or hook candidate only. Original prompt and actual provider counts unavailable.'});
+    vscode.window.showInformationMessage('ATOF · '+agent+' optimization candidate prepared: '+before+' → '+after+' estimated tokens ('+saved+' estimated removed); '+ids.join(', ')+'. Model use and billed savings unverified.','View Console').then(action=>{if(action==='View Console')validationOutput?.show(true)});
   }
   function nativeTarget(){
     const m=managed.discover();
@@ -481,8 +486,8 @@ function activate(ctx) {
   const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
   const provisionRuntime=async()=>{try{trustedLocal();const runtime=await managed.provision({bundle:path.join(ctx.extensionPath,'runtime','windows-x64'),confirm:async()=>await vscode.window.showInformationMessage('Install or safely update the organization-approved ATOF runtime and start it?','Continue')==='Continue'});if(!runtime)throw Error('Provisioning cancelled');if(runtime.autostart){await managed.ensure();status.text='$(shield) ATOF · connected';await controlStatus(status)}else status.text='$(shield) ATOF · suspended';refreshCenter()}catch(error){safeError('ATOF runtime provisioning failed: '+String(error.message||'check publisher approval, package integrity and runtime diagnostics'));}};
   const setupApprovedPython=async()=>{try{trustedLocal();const runtime=await require('./approved-python').setup({bundle:path.join(ctx.extensionPath,'runtime','windows-python-x64'),confirm:async()=>await vscode.window.showWarningMessage('Set up the separately approved CPython 3.11 runtime using the offline ATOF wheel bundle? This is not a fallback from an executable denial.','Set Up Python')==='Set Up Python'});if(runtime){await controlStatus(status);refreshCenter();vscode.window.showInformationMessage(runtime.autostart?'ATOF approved Python runtime connected.':'ATOF Python runtime registered; explicitly resume when ready.')}}catch(error){safeError(String(error.message||error));refreshCenter()}};
-  const commands={'atof.setupApprovedPython':setupApprovedPython,'atof.startRuntime':async()=>{try{trustedLocal();let runtime=managed.discover();if(!runtime||runtime.state==='incomplete')runtime=await offerRuntimeProvision(Boolean(runtime));if(!runtime)throw Error('Runtime installation or repair was cancelled');await managed.ensure({resume:true});status.text='$(shield) ATOF · connected';await controlStatus(status);refreshCenter()}catch(error){safeError('ATOF runtime could not connect: '+String(error.message||'check organization publisher approval, folder permissions and runtime diagnostics'));}},'atof.updateRuntime':provisionRuntime,'atof.teamReporting':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#team-reporting')),'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.connectCodex':()=>connectAgent(['codex_cli','codex_ide']),'atof.connectClaudeCode':()=>connectAgent(['claude_code_cli','claude_code_ide']),'atof.disconnectAgent':disconnectAgent,'atof.universalDiagnostics':universalDiagnostics,'atof.openUniversal':()=>vscode.env.openExternal(vscode.Uri.parse(origin()+'/dashboard#connections')),'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.openDashboard':dashboard,'atof.toggleOptimization':()=>toggle(status),'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
-    'atof.askAI':askAI,'atof.optimizeSelection':optimizeSelection,'atof.cloudSelection':()=>cloudSelection(ctx),'atof.clearCloudCredential':async()=>{try{const url=require('./cloud-client').origin(config().get('cloudUrl','')||await vscode.window.showInputBox({prompt:'Cloud origin to forget'}));await ctx.secrets.delete('atof.cloud.'+url)}catch(_){safeError('Invalid cloud origin.')}},
+  const commands={'atof.setupApprovedPython':setupApprovedPython,'atof.startRuntime':async()=>{try{trustedLocal();let runtime=managed.discover();if(!runtime||runtime.state==='incomplete')runtime=await offerRuntimeProvision(Boolean(runtime));if(!runtime)throw Error('Runtime installation or repair was cancelled');await managed.ensure({resume:true});status.text='$(shield) ATOF · connected';await controlStatus(status);refreshCenter()}catch(error){safeError('ATOF runtime could not connect: '+String(error.message||'check organization publisher approval, folder permissions and runtime diagnostics'));}},'atof.updateRuntime':provisionRuntime,'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.connectCodex':()=>connectAgent(['codex_cli','codex_ide']),'atof.connectClaudeCode':()=>connectAgent(['claude_code_cli','claude_code_ide']),'atof.disconnectAgent':disconnectAgent,'atof.universalDiagnostics':universalDiagnostics,'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.showValidation':()=>validationOutput?.show(true),'atof.validateLocal':validateLocal,'atof.validateCopilot':()=>askAI(true),'atof.toggleOptimization':()=>toggle(status),'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
+    'atof.askAI':()=>askAI(false),'atof.optimizeSelection':optimizeSelection,'atof.cloudSelection':()=>cloudSelection(ctx),'atof.clearCloudCredential':async()=>{try{const url=require('./cloud-client').origin(config().get('cloudUrl','')||await vscode.window.showInputBox({prompt:'Cloud origin to forget'}));await ctx.secrets.delete('atof.cloud.'+url)}catch(_){safeError('Invalid cloud origin.')}},
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));
   try{

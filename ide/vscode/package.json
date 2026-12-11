@@ -12,14 +12,6 @@
   "contributes": {
     "commands": [
       {
-        "command": "atof.openDashboard",
-        "title": "ATOF: Open Control Center"
-      },
-      {
-        "command": "atof.teamReporting",
-        "title": "ATOF: Open Team Reporting"
-      },
-      {
         "command": "atof.toggleOptimization",
         "title": "ATOF: Toggle Optimization"
       },
@@ -68,10 +60,6 @@
         "title": "ATOF: Universal Connection Diagnostics"
       },
       {
-        "command": "atof.openUniversal",
-        "title": "ATOF: Open Universal Center"
-      },
-      {
         "command": "atof.showUsage",
         "title": "ATOF: Show Usage Summary"
       },
@@ -110,6 +98,18 @@
       {
         "command": "atof.setupApprovedPython",
         "title": "ATOF: Set Up Approved Python Runtime"
+      },
+      {
+        "command": "atof.showValidation",
+        "title": "ATOF: Open Validation Console"
+      },
+      {
+        "command": "atof.validateLocal",
+        "title": "ATOF: Validate Optimization Locally (Synthetic)"
+      },
+      {
+        "command": "atof.validateCopilot",
+        "title": "ATOF: Validate Copilot Dispatch (Synthetic)"
       }
     ],
     "configuration": {
@@ -233,7 +233,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check console-validation.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },

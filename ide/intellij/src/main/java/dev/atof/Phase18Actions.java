@@ -1,9 +1,7 @@
 package dev.atof;
 
 import com.google.gson.JsonObject;
-import com.intellij.ide.BrowserUtil;
 import com.intellij.ide.util.PropertiesComponent;
-import com.intellij.notification.NotificationAction;
 import com.intellij.notification.NotificationGroupManager;
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.Disposable;
@@ -41,6 +39,7 @@ final class Phase18Actions implements Disposable {
         add("Check for Runtime Updates",this::updateRuntime);
         add("Verify ATOF",this::verify);
         add("View Diagnostics",this::diagnostics);
+        add("View Validation Report",this::validationReport);
         add("Disconnect Copilot",()->UniversalSetup.disconnect(project,panel,refresh));
         add("Connect Codex",()->connectAgent(new String[]{"codex_cli","codex_ide"}));
         add("Connect Claude Code",()->connectAgent(new String[]{"claude_code_cli","claude_code_ide"}));
@@ -123,6 +122,17 @@ final class Phase18Actions implements Disposable {
             return status+" · "+count+" features · "+agents+" · no paid calls; model consumption and provider usage unverified";
         });
     }
+    private void validationReport(){
+        run("diagnostics",()->{
+            if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project))return "Untrusted project; no validation data read";
+            ManagedRuntime.ensure(false);
+            JsonObject activity=UniversalSetup.activity(project);
+            return "ATOF native integration (local metadata only)\n"+ActivityNotifications.describe(activity)+
+                "\nOriginal/optimized prompt: unavailable through native MCP observation"+
+                "\nOptimized user prompt sent: NOT VERIFIED"+
+                "\nProvider usage and billed savings: NOT VERIFIED";
+        });
+    }
     private void diagnostics(){
         run("diagnostics",()->{
             ManagedRuntime.Install install=ManagedRuntime.discover();if(install==null)return "Runtime not installed";
@@ -162,11 +172,7 @@ final class Phase18Actions implements Disposable {
     private void showCandidate(JsonObject activity,String requestId,String agent){
         var notification=NotificationGroupManager.getInstance().getNotificationGroup("ATOF Activity")
                 .createNotification("ATOF · "+agent+" optimization candidate prepared",ActivityNotifications.describe(activity),NotificationType.INFORMATION);
-        notification.addAction(NotificationAction.createSimpleExpiring("View report",()->
-                ApplicationManager.getApplication().executeOnPooledThread(()->{
-                    try{String report=UniversalSetup.client().dashboard()+"?request_id="+java.net.URLEncoder.encode(requestId,java.nio.charset.StandardCharsets.UTF_8);
-                        ApplicationManager.getApplication().invokeLater(()->BrowserUtil.browse(report));}catch(Exception ignored){}
-                })));
+        com.intellij.openapi.diagnostic.Logger.getInstance(Phase18Actions.class).info("ATOF validation · "+agent+" · "+requestId+" · "+ActivityNotifications.describe(activity)+" · Native prompt dispatch not verified");
         notification.notify(project);
     }
     private void showNewAgentCandidates(JsonObject status,PropertiesComponent settings){

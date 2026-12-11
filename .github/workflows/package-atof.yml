@@ -1,7 +1,7 @@
 name: ATOF installable packages
 on:
   push:
-    branches: [feature/phase-1-foundation, feature/universal-phase-1-consolidation]
+    branches: [feature/phase-1-foundation, feature/universal-phase-1-consolidation, feature/atof-console-validation]
     paths:
       - 'ide/**'
       - 'src/**'
