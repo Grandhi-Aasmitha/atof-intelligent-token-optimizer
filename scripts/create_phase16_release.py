@@ -141,6 +141,14 @@ def main():
                    for value in bundled_runtime.values()}
     if len(inventories) != 1:
         raise RuntimeError("IDE packages do not contain the same common runtime bundle")
+    python_manifests = set()
+    for name in ("ATOF-VSCode.vsix", "ATOF-IntelliJ-252.zip", "ATOF-IntelliJ-263.zip"):
+        prefix = "extension" if name.endswith(".vsix") else "atof-intellij"
+        with zipfile.ZipFile(output / name) as archive:
+            python_manifests.add(hashlib.sha256(archive.read(prefix + "/runtime/windows-python-x64/python-manifest.json")).hexdigest())
+    if len(python_manifests) != 1:
+        raise RuntimeError("IDE packages contain different offline Python bundles")
+    python_bundle_sha256 = next(iter(python_manifests))
     runtime_hashes = {value["files"]["ATOF-Runtime.exe"]["sha256"] for value in bundled_runtime.values()}
     authenticode_states = {value.get("authenticode_status") for value in bundled_runtime.values()}
     if not authenticode_states.issubset({"Valid", "NotSigned", "Unknown", "HashMismatch",
@@ -193,6 +201,8 @@ def main():
         "release_class": release_class,
         "production_status": production_status,
         "runtime_sha256": next(iter(runtime_hashes)),
+        "python_bundle_manifest_sha256": python_bundle_sha256,
+        "python_runtime_status": "REQUIRES_SEPARATE_ORGANIZATIONAL_APPROVAL",
         "minimum_compatible_runtime_version": args.version,
     }
     (output / "version.json").write_text(
@@ -220,6 +230,9 @@ def main():
         "phase22_signing_status": signing_status,
         "phase22_runtime_bundle_consistency": "PASS",
         "phase22_live_installation_acceptance": "NOT_TESTED",
+        "python_runtime_package_integrity": "PASS",
+        "python_runtime_organization_approval": "NOT_VERIFIED",
+        "python_runtime_live_ide_acceptance": "NOT_TESTED",
         "criteria": list(checks.values()),
         "live_ai_agent_verification": {
             "status": "NOT_TESTED",
@@ -245,7 +258,7 @@ def main():
     documentation.mkdir()
     for name in ("UNIVERSAL_PHASE_22_SELF_CONTAINED_DISTRIBUTION.md",
                  "UNIVERSAL_PHASE_21_SHAREPOINT_REPORTING.md",
-                 "PHASE21_IMPORT_INSTRUCTIONS.md"):
+                 "PHASE21_IMPORT_INSTRUCTIONS.md", "APPROVED_PYTHON_RUNTIME.md"):
         source_doc = ROOT / "docs" / name
         if source_doc.is_file():
             shutil.copy2(source_doc, documentation / name)

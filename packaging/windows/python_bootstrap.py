@@ -218,6 +218,7 @@ def provision(bundle, *, policy_reader=read_policy):
             backup = root / ("venv-incomplete-" + str(time.time_ns()))
             venv.rename(backup)
         original = (root / "runtime.json").read_bytes() if old else None
+        startup_attempted = False
         try:
             call(sys.executable, "-m", "venv", "--copies", venv, timeout=120)
             plain(python)
@@ -237,13 +238,14 @@ def provision(bundle, *, policy_reader=read_policy):
             if not current:
                 raise RuntimeError("Runtime registration failed")
             marker.write_bytes(approval_bytes(policy))
+            startup_attempted = current["autostart"]
             result = json.loads(call(python, "-m", "atof.runtime", "ensure" if current["autostart"] else "status"))
             if current["autostart"] and not result.get("running"):
                 raise RuntimeError("Managed runtime health check failed")
             return result
         except BaseException:
             # Stop only the runtime we just created, before restoring registration.
-            if python.is_file() and (root / "runtime.json").is_file():
+            if startup_attempted and python.is_file() and (root / "runtime.json").is_file():
                 try:
                     call(python, "-m", "atof.runtime", "stop")
                 except Exception:

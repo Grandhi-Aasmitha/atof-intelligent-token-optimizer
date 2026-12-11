@@ -29,3 +29,7 @@ phase11-out/
 *.pem
 *.key
 .env
+
+# Generated runtime package inputs
+packaging/windows/python-runtime/
+ide/vscode/runtime/

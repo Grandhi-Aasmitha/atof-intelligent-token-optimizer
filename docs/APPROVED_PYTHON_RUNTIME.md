@@ -10,7 +10,7 @@ or daily script is required. Python itself must already be installed.
 
 The IDE packages contain a separate offline wheelhouse, bootstrap and
 python-manifest.json (runtime/windows-python-x64). The CI build emits the
-manifest SHA256; a build is not authorization. An authorized administrator
+manifest SHA256, also available as python_bundle_manifest_sha256 in version.json; a build is not authorization. An authorized administrator
 must approve the Python deployment independently of standalone EXE deployment,
 review the bundle, and distribute the following machine policy values under
 HKLM\Software\Policies\ATOF (64-bit registry view):
@@ -42,6 +42,8 @@ support; do not delete reports or change Windows security settings.
 
 ## Acceptance
 
-Package integrity and policy fixtures are not real Windows installation,
-organizational approval or live AI-agent consumption. Real signed/approved
+The package workflow includes an isolated Windows provisioning smoke with a
+controlled policy fixture. It does not modify machine policy. Results must be
+read from the actual CI run; this is not approval or actual IDE-host acceptance.
+Package integrity and policy fixtures are not organizational approval or live AI-agent consumption. Real signed/approved
 release testing and a two-IDE installation test remain necessary.

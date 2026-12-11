@@ -38,6 +38,13 @@ def acceptance_report():
     }
 
 
+def python_fixture(prefix):
+    entries = {"bootstrap.py": b"fixture", "wheelhouse/atof_intelligent_token_optimizer-0.18.0-py3-none-any.whl": b"wheel"}
+    manifest = {"schema":"atof-python-bundle/1","runtime_version":"0.18.0","python":"3.11","architecture":"windows-x64",
+                "files":{n:{"sha256":__import__("hashlib").sha256(b).hexdigest(),"size":len(b)} for n,b in entries.items()}}
+    return {**{prefix+n:b for n,b in entries.items()},prefix+"python-manifest.json":json.dumps(manifest)}
+
+
 def make_release_input(root):
     runtime = b"synthetic runtime bytes"
     runtime_files = {"ATOF-Runtime.exe": runtime, "atof/catalog/features.json": b"registry",
@@ -74,6 +81,7 @@ def make_release_input(root):
         **{"extension/runtime/windows-x64/"+name: content for name, content in runtime_files.items()
            if name != "ATOF-Runtime.exe"},
         "extension/runtime/windows-x64/runtime-manifest.json": runtime_manifest,
+        **python_fixture("extension/runtime/windows-python-x64/"),
     })
     for variant in ("252", "263"):
         jar = io.BytesIO()
@@ -85,7 +93,8 @@ def make_release_input(root):
                    "atof-intellij/runtime/windows-x64/ATOF-Runtime.exe": runtime,
                    **{"atof-intellij/runtime/windows-x64/"+name: content for name, content in runtime_files.items()
                       if name != "ATOF-Runtime.exe"},
-                   "atof-intellij/runtime/windows-x64/runtime-manifest.json": runtime_manifest})
+                   "atof-intellij/runtime/windows-x64/runtime-manifest.json": runtime_manifest,
+                   **python_fixture("atof-intellij/runtime/windows-python-x64/")})
     report = root / "windows/phase16-acceptance.json"
     report.parent.mkdir(parents=True)
     report.write_text(json.dumps(acceptance_report()), encoding="utf-8")
@@ -109,6 +118,8 @@ def test_release_bundle_collects_actual_outputs_and_writes_manifests(tmp_path, m
     assert set(manifest["package_filenames"]) == set(release.PACKAGE_FILES)
     assert manifest["git_commit_sha"] == "test-sha"
     assert manifest["production_status"] == "BLOCKED"
+    assert len(manifest["python_bundle_manifest_sha256"]) == 64
+    assert manifest["python_runtime_status"] == "REQUIRES_SEPARATE_ORGANIZATIONAL_APPROVAL"
     assert manifest["signing_status"] == "NotSigned"
     assert manifest["release_class"] == "unsigned-development"
     assert (output / "SHA256SUMS.txt").is_file()

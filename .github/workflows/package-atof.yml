@@ -17,6 +17,7 @@ on:
       - 'scripts/smoke_managed_windows.py'
       - 'scripts/build_windows_runtime.py'
       - 'scripts/build_python_runtime.py'
+      - 'scripts/smoke_python_provision.py'
       - 'scripts/phase16_windows_acceptance.py'
       - 'scripts/create_phase16_release.py'
       - 'tests/**'
@@ -46,6 +47,8 @@ jobs:
         run: python scripts/build_windows_runtime.py --output packaging/windows/runtime
       - name: Build separately approved offline Python bundle
         run: python scripts/build_python_runtime.py --output packaging/windows/python-runtime
+      - name: Exercise offline Python provisioning in isolated Windows fixture
+        run: python scripts/smoke_python_provision.py packaging/windows/python-runtime
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Python-Bundle
