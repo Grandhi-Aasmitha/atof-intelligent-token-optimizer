@@ -20,11 +20,13 @@ function makeReport({task,text,prepared,result,counts,agent='copilot',model=null
   const countValid=goodCount(counts?.before)&&goodCount(counts?.after)&&counts.difference===counts.before-counts.after;
   const estimateValid=goodCount(result?.original_prompt_estimate)&&goodCount(result?.prepared_prompt_estimate)&&
     result.original_prompt_estimate-result.prepared_prompt_estimate===result.prompt_estimated_reduction;
+  const atofStatus=result?.report?.control_policy==='enabled'?'ON':
+    ['disabled','request_disabled'].includes(result?.report?.control_policy)?'OFF':'UNAVAILABLE';
   const before=countValid?counts.before:null, after=countValid?counts.after:null;
   const actualSelected=selected===original?before:selected===prepared?after:null;
   const applied=changed&&result?.report?.control_policy==='enabled'&&result.report.fidelity_status==='passed'?features(result.report):[];
   return {
-    schema:'atof-console-validation/1',agent,model,request_id:result?.report?.request_id||null,
+    schema:'atof-console-validation/1',atof_status:atofStatus,agent,model,request_id:result?.report?.request_id||null,
     policy:result?.report?.control_policy||'unavailable',
     original_prompt:showSynthetic?original:'[not logged: use the synthetic validation command]',
     optimized_prompt:showSynthetic?prepared:'[not logged: use the synthetic validation command]',

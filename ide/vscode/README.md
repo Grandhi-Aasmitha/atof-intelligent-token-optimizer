@@ -1,6 +1,6 @@
 # ATOF Control Center for VS Code
 
-Install the Windows Team Edition runtime and VSIX once. This extension requires a trusted local VS Code 1.105+ workspace. It discovers the managed runtime and port without system Python or manual backend startup. Use the Activity Bar Control Center for runtime status, shared ON/OFF policy, verification, reports, and diagnostics. See [the Phase 17 integration guide](../../docs/UNIVERSAL_PHASE_17_VSCODE_INTEGRATION.md) and [Team Edition quick start](../../docs/TEAM_EDITION_QUICK_START.md).
+Install the Windows Team Edition runtime and VSIX once. This extension requires a trusted local VS Code 1.105+ workspace. It discovers the managed runtime and port without system Python or manual backend startup. Use the status bar or **ATOF: Toggle Optimization** for the shared ON/OFF policy. See [the integration guide](../../docs/UNIVERSAL_PHASE_17_VSCODE_INTEGRATION.md) and [Team Edition quick start](../../docs/TEAM_EDITION_QUICK_START.md).
 
 - Status bar: click ATOF ON/OFF to open the usage menu. The status reflects the shared local policy, not an authenticated AI connection.
 - Command Palette: ATOF: Toggle Optimization changes the shared switch.
@@ -14,9 +14,9 @@ For build, use Node.js and an approved installed @vscode/vsce. In this directory
 
 Use [the prebuilt package guide](../../docs/INSTALL_PREBUILT_PACKAGES.md) and the repository's ATOF installable packages workflow. Download the artifact only after its job succeeds. Local Maven and VSCE are not necessary for installing the corresponding prebuilt plugin. The managed Windows runtime does not need system Python.
 
-## Live owned Copilot token measurement (0.9.2)
+## Prompt validation
 
-Run **ATOF: Ask AI with ATOF** with authorized selected evidence. Select and approve a Copilot language model. The extension requests the selected model's token count for the original and prepared complete user messages before submitting exactly one prepared message. After a response, the notification shows both counts and their difference if the model supports countTokens. The dashboard retains local context estimates and an advisory response receipt. These counts exclude internal system/agent context and are not provider billing receipts. No extra generation is used for counting. Ordinary Copilot native chat remains tool-selected and is not intercepted.
+Run **ATOF: Ask AI with ATOF** with authorized selected evidence. Select and approve a Copilot language model. When supported, the extension requests the selected model's token count for the original and prepared complete user messages, then submits exactly one prepared message. Details appear in **Output → ATOF Prompt Validation**. Counts exclude internal system/agent context and are not provider billing receipts. Ordinary Copilot chat is changed only when the opt-in `userPromptTransformed` hook runs and returns a candidate replacement. See [prompt validation and test steps](../../docs/PROMPT_OPTIMIZATION_VALIDATION.md).
 
 ## Guided plugin onboarding (0.10.0)
 Prefer the [one-time setup guide](../../docs/UNIVERSAL_PLUGIN_SETUP.md) for the shared backend and credential-free local bridge. The manual HTTP setup above remains optional.

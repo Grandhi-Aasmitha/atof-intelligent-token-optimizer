@@ -12,6 +12,7 @@ function model(counts,seen,fail=false){let i=0;return {id:'fixture-model',countT
 test('local-only output does not claim dispatch, real counts or provider savings',()=>{
  const r=makeReport({task,text,prepared:optimized,result:result(),showSynthetic:true});
  assert.equal(r.original_prompt,original);assert.equal(r.optimized_prompt,optimized);
+ assert.equal(r.atof_status,'ON');
  assert.equal(r.original_token_count,null);assert.equal(r.optimized_prompt_sent_to_model_api,false);
  assert.deepEqual(r.executed_features,['coding.error_context']);assert.deepEqual(r.features_applied_to_confirmed_dispatch,[]);
  assert.equal(r.provider_savings_verified,false);
@@ -29,6 +30,7 @@ test('exact optimized payload is sent once and response confirms owned API dispa
 test('OFF sends original and reports zero savings and no applied features',async()=>{
  const seen=[],reports=[];
  await dispatch({model:model([200,200],seen),makeMessage,task,text,result:result(original,'disabled'),emit:r=>reports.push(r)});
+ assert.equal(reports[0].atof_status,'OFF');
  assert.deepEqual(seen,[[{content:original}]]);assert.equal(reports[0].sent_message_tokens_saved,0);
  assert.deepEqual(reports[0].features_applied_to_confirmed_dispatch,[]);assert.equal(reports[0].optimized_prompt_sent_to_model_api,false);
  assert.match(reports[0].original_prompt,/not logged/);

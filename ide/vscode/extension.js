@@ -22,6 +22,18 @@ function trustedLocal() {
 }
 function safeError(message) { vscode.window.showErrorMessage('ATOF: '+message); }
 let validationOutput;
+let lastStatusLine=null;
+function noteStatus(line){if(line!==lastStatusLine){validationOutput?.appendLine(line);lastStatusLine=line;}}
+function runtimeFailure(error){
+  try{
+    const runtime=managed.discover();
+    if(runtime?.state==='incomplete')return 'Managed runtime is registered but its executable is missing. Run ATOF: Start or Resume Runtime to repair it, or Set Up Approved Python Runtime when administrator policy is configured.';
+    if(runtime?.state==='suspended')return 'Managed runtime is suspended. Run ATOF: Start or Resume Runtime.';
+    if(runtime?.state==='incompatible')return 'Managed runtime version is incompatible. Run ATOF: Check for Runtime Updates.';
+    if(!runtime)return 'No managed runtime is registered; the local optimization engine is unavailable.';
+  }catch(discoveryError){return String(discoveryError.message||'Managed runtime discovery failed.');}
+  return String(error?.message||'Local optimization engine is unavailable.');
+}
 function emitValidation(report,show=false){if(validationOutput){validationOutput.appendLine(JSON.stringify(report,null,2));if(show)validationOutput.show(true);}}
 async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
 function usageTooltip(enabled,s){
@@ -59,11 +71,14 @@ async function controlStatus(status) {
     const c=await api('/v1/control');
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',Boolean(c.available&&c.settings.enabled&&vscode.workspace.isTrusted&&!vscode.env.remoteName));
     status.text=c.available?'$(shield) ATOF '+(c.settings.enabled?'ON':'OFF'):'$(warning) ATOF unavailable';
+    noteStatus('ATOF Status: '+(c.available?(c.settings.enabled?'ON':'OFF'):'UNAVAILABLE')+' (local engine connected)');
     status.tooltip=usageTooltip(c.available?c.settings.enabled:null,await readUsage());
-  } catch (_) {
+  } catch (error) {
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',false);
-    status.text='$(debug-disconnect) ATOF offline';
-    status.tooltip=usageTooltip(null,usageSummary(null));
+    const reason=runtimeFailure(error);
+    status.text=reason.startsWith('Managed runtime is registered but')?'$(warning) ATOF setup required':reason.startsWith('Managed runtime is suspended')?'$(warning) ATOF suspended':'$(debug-disconnect) ATOF offline';
+    status.tooltip=usageTooltip(null,{...usageSummary(null),note:reason});
+    noteStatus('ATOF Status: UNAVAILABLE ('+reason+')');
   }
 }
 async function toggle(status) {
@@ -75,7 +90,7 @@ async function toggle(status) {
     if(!updated.available) throw Error('Change unconfirmed');
     await controlStatus(status);
     vscode.window.showInformationMessage('ATOF '+(updated.settings.enabled?'enabled':'disabled')+' for supported request paths.');
-  } catch (_) { safeError('Could not change policy. Start ATOF and check the Control Center.'); }
+  } catch (error) { const reason=runtimeFailure(error);noteStatus('ATOF toggle failed: '+reason);safeError('Could not change policy. '+reason); }
 }
 async function askAI(syntheticMode=false) {
   try {

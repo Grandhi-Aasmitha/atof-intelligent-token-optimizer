@@ -30,13 +30,13 @@ class ProtocolTest {
     @Test void originalOffAndReducedOn(){
         String response="{\"adapter_id\":\"jetbrains_openai\",\"prompt\":\"{\\\"task\\\":\\\"test\\\",\\\"evidence\\\":\\\"raw\\\"}\",\"original_prompt_estimate\":50,\"prepared_prompt_estimate\":50,\"prompt_estimated_reduction\":0,\"report\":{\"agent\":\"chatgpt\",\"delivery_status\":\"owned_payload_prepared\",\"control_policy\":\"disabled\",\"fidelity_status\":\"passed\",\"executed_features\":[]}}";
         JsonObject r=JsonParser.parseString(response).getAsJsonObject();
-        assertEquals("{\"task\":\"test\",\"evidence\":\"raw\"}",AtofClient.accept(r,"jetbrains_openai","test","raw"));
+        assertEquals("{\"task\":\"test\",\"evidence\":\"raw\"}",AtofClient.accept(r,"jetbrains_openai","test","raw").prompt());
         r.addProperty("prompt","{\"task\":\"test\",\"evidence\":\"changed\"}");
         assertThrows(IllegalArgumentException.class,()->AtofClient.accept(r,"jetbrains_openai","test","raw"));
         r.addProperty("prepared_prompt_estimate",20);r.addProperty("prompt_estimated_reduction",30);
         r.getAsJsonObject("report").addProperty("control_policy","enabled");
         r.getAsJsonObject("report").getAsJsonArray("executed_features").add("core.context");
-        assertEquals("{\"task\":\"test\",\"evidence\":\"changed\"}",AtofClient.accept(r,"jetbrains_openai","test","raw"));
+        assertEquals("{\"task\":\"test\",\"evidence\":\"changed\"}",AtofClient.accept(r,"jetbrains_openai","test","raw").prompt());
         assertThrows(IllegalArgumentException.class,()->AtofClient.accept(r,"jetbrains_openai","wrong","raw"));
     }
 }
