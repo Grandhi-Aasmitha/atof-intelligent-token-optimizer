@@ -165,7 +165,9 @@ def launch(directory,config):
     for key in ("ATOF_CONTROL_DB","ATOF_ANALYTICS_DB","ATOF_MCP_SMOKE_TEST","PYTHONPATH","PYTHONHOME"):
         env.pop(key,None)
     env["ATOF_ANALYTICS_ENABLED"]="1"
-    kwargs={"stdin":subprocess.DEVNULL,"stdout":subprocess.DEVNULL,"stderr":subprocess.DEVNULL,
+    diagnostics=env.get("ATOF_RUNTIME_STARTUP_DIAGNOSTICS")=="1"
+    kwargs={"stdin":subprocess.DEVNULL,"stdout":None if diagnostics else subprocess.DEVNULL,
+            "stderr":None if diagnostics else subprocess.DEVNULL,
             "cwd":str(directory),"env":env,"close_fds":True}
     if os.name=="nt":
         kwargs["creationflags"]=subprocess.CREATE_NEW_PROCESS_GROUP|subprocess.DETACHED_PROCESS
@@ -197,7 +199,7 @@ def ensure(directory,*,resume=False):
             child.terminate()
             try:child.wait(timeout=3)
             except subprocess.TimeoutExpired:child.kill();child.wait()
-        raise RuntimeError("Managed runtime did not become ready")
+        raise RuntimeError(f"Managed runtime did not become ready (child exit code: {child.poll()})")
 
 def stop(directory,*,unregister=False):
     with lock(directory):
