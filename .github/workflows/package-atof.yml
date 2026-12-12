@@ -20,6 +20,11 @@ on:
       - 'scripts/smoke_python_provision.py'
       - 'scripts/phase16_windows_acceptance.py'
       - 'scripts/create_phase16_release.py'
+      - 'scripts/create_sharepoint_bundle.py'
+      - 'docs/SHAREPOINT_QUICK_START.md'
+      - 'docs/CONSOLE_VALIDATION_RUNBOOK.md'
+      - 'docs/TOGGLE_VALIDATION.md'
+      - 'docs/APPROVED_PYTHON_RUNTIME.md'
       - 'tests/**'
       - '.github/workflows/package-atof.yml'
       - '.github/workflows/intellij-263.yml'
@@ -398,5 +403,42 @@ jobs:
         with:
           name: ATOF-Core-Windows
           path: package-out/core/
+          if-no-files-found: error
+          retention-days: 30
+
+  sharepoint-bundle:
+    name: Assemble one-folder console-first SharePoint package
+    runs-on: ubuntu-24.04
+    needs: [intellij, intellij-263, vscode, core-windows]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Core-Windows
+          path: sharepoint-input/ATOF-Core-Windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-VSCode
+          path: sharepoint-input/ATOF-VSCode
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-IntelliJ
+          path: sharepoint-input/ATOF-IntelliJ
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-IntelliJ-263
+          path: sharepoint-input/ATOF-IntelliJ-263
+      - name: Verify and collect same-commit packages
+        run: python scripts/create_sharepoint_bundle.py --source sharepoint-input --output package-out/sharepoint/ATOF-SharePoint
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-SharePoint
+          path: package-out/sharepoint/
           if-no-files-found: error
           retention-days: 30

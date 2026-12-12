@@ -133,3 +133,8 @@ See [integration foundation and acceptance gates](docs/PHASE1_INTEGRATION_FOUNDA
 ## Prebuilt packages (recommended for installation)
 
 Use [the prebuilt package guide](docs/INSTALL_PREBUILT_PACKAGES.md) and the repository's ATOF installable packages workflow. Download the artifact only after its job succeeds. Local Gradle, Maven and VSCE are not necessary for installing the corresponding prebuilt plugin. The local engine still needs Python. The existing developer build commands are optional for contributors.
+
+
+## Console-first SharePoint distribution
+
+Download the **ATOF-SharePoint** artifact from a successful installable-packages workflow. It contains one folder with the offline Core Windows runtime, VS Code VSIX, IntelliJ 252/263 ZIPs, checksums and console-first instructions. The existing full Team Edition artifact remains available. See [SharePoint quick start](docs/SHAREPOINT_QUICK_START.md). Distribution approval and live AI usage validation are separate from CI success.
