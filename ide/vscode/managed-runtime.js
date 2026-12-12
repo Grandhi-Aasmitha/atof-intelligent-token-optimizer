@@ -14,14 +14,8 @@ function compatibleVersion(version){
   const extension=/^(\d+)\.(\d+)\.(\d+)/.exec(extensionVersion);
   return Boolean(runtime&&extension&&runtime[1]===extension[1]&&runtime[2]===extension[2]);
 }
-function discover(home=os.homedir()){
-  const localAppData=process.env.LOCALAPPDATA;
-  const installed=process.platform==='win32'&&localAppData
-    ?path.join(localAppData,'ATOF','runtime')
-    :path.join(home,'.atof','runtime');
-  const legacyRoot=path.join(home,'.atof','runtime');
-  let root=installed,file=path.join(installed,'runtime.json');
-  let stat=lstatOrMissing(file);if(!stat&&root!==legacyRoot){root=legacyRoot;file=path.join(root,'runtime.json');stat=lstatOrMissing(file)}
+function discoverAt(root,windows=process.platform==='win32'){
+  const file=path.join(root,'runtime.json'),stat=lstatOrMissing(file);
   if(!stat)return null;
   if(!stat.isFile()||stat.isSymbolicLink()||stat.size>4096)throw discoveryError('corrupted','The managed ATOF runtime manifest is invalid. Keep the runtime folder intact and contact IT for repair.');
   let realRoot;try{realRoot=fs.realpathSync(root)}catch(error){throw discoveryError(error.code==='EACCES'||error.code==='EPERM'?'permission':'unsafe','The managed ATOF runtime folder cannot be accessed safely.',error)}
@@ -32,7 +26,7 @@ function discover(home=os.homedir()){
   const packagedStat=lstatOrMissing(packaged);
   if(packagedStat&&(!packagedStat.isFile()||packagedStat.isSymbolicLink()))throw discoveryError('unsafe','The managed ATOF runtime executable is linked or is not a regular file. Contact IT.');
   const isPackaged=Boolean(packagedStat);
-  const python=isPackaged?packaged:path.join(root,'venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
+  const python=isPackaged?packaged:path.join(root,'venv',windows?'Scripts/python.exe':'bin/python');
   let executable=packagedStat;
   if(!isPackaged)executable=lstatOrMissing(python);
   const relative=path.relative(root,python);
@@ -44,6 +38,30 @@ function discover(home=os.homedir()){
   let installedVersion=null;if(versionStat){try{installedVersion=JSON.parse(fs.readFileSync(versionFile,'utf8')).runtime_version}catch(error){const denied=error.code==='EACCES'||error.code==='EPERM';throw discoveryError(denied?'permission':'corrupted',denied?'Access to the installed runtime version record was denied.':'The installed runtime version record is corrupted. Contact IT.',error)}}
   const state=!executable?'incomplete':!m.autostart?'suspended':installedVersion&&!compatibleVersion(installedVersion)?'incompatible':'registered';
   return {python,packaged:isPackaged,port:m.port,autostart:m.autostart,id:m.id,origin:'http://127.0.0.1:'+m.port,state,installedVersion};
+}
+function discoverRoots(installed,legacyRoot,windows=process.platform==='win32'){
+  const current=discoverAt(installed,windows);
+  if(path.resolve(installed)===path.resolve(legacyRoot))return current;
+  if(!current)return discoverAt(legacyRoot,windows);
+  if(current.state!=='incomplete')return current;
+  // Recover only a manifest-only duplicate of the already registered Python
+  // installation. Never select a different identity or another deployment
+  // mode, and never skip corrupted, unsafe or denied files.
+  for(const root of [installed,legacyRoot]){
+    for(const marker of ['runtime-distribution.json','python-runtime-approval.json']){
+      if(lstatOrMissing(path.join(root,marker)))return current;
+    }
+  }
+  const old=discoverAt(legacyRoot,windows);
+  if(old&&!old.packaged&&['registered','suspended'].includes(old.state)&&
+     old.id===current.id&&old.port===current.port&&old.autostart===current.autostart)
+    return old;
+  return current;
+}
+function discover(home=os.homedir()){
+  const windows=process.platform==='win32',local=process.env.LOCALAPPDATA;
+  const legacy=path.join(home,'.atof','runtime');
+  return discoverRoots(windows&&local?path.join(local,'ATOF','runtime'):legacy,legacy,windows);
 }
 let pending=null,last=null;
 async function ensure({resume=false,runCommand=run,requestRuntime=request}={}){
@@ -68,6 +86,7 @@ async function ensure({resume=false,runCommand=run,requestRuntime=request}={}){
         if(!compatibleVersion(status.version))throw Error('Installed ATOF runtime version '+String(status.version||'unknown')+' is incompatible with extension '+extensionVersion+'. Install the matching Team Edition runtime.');
         last={id:m.id,port:m.port,at:Date.now()};return {...discover(),state:'healthy'};
       }catch(error){
+        if(String(error.stderr||error.message).includes('Use the installed managed runtime interpreter'))throw discoveryError('incompatible','Existing Python runtime needs the matching approved Core Windows maintenance update. The old engine cannot resolve its registered location.',error);
         failure=error.code==='ENOENT'?discoveryError('incomplete','The registered ATOF runtime executable disappeared. Choose Repair Runtime to restore the approved bundled runtime.',error):error;
         if(/incompatible with extension|identity check failed|identity did not match/.test(String(error.message)))break;
         if(attempt===0)await new Promise(resolve=>setTimeout(resolve,350));
@@ -113,4 +132,4 @@ async function provision({bundle,confirm,runCommand=run,requestRuntime=request}=
   const installedNow=discover();
   return installedNow?.autostart?ensure({runCommand,requestRuntime}):installedNow;
 }
-module.exports={discover,ensure,compatibleVersion,verifyBundle,provision};
+module.exports={discover,discoverRoots,ensure,compatibleVersion,verifyBundle,provision};

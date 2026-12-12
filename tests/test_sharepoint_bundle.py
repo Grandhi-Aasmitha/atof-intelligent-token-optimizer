@@ -32,7 +32,7 @@ def fixture(source):
         for name in ("atof/runtime.py", "atof/control.py", "atof/api/__init__.py", "atof/catalog/features.json"):
             wheel.writestr(name, "fixture")
     write_zip(source / "ATOF-Core-Windows/ATOF-Core-Windows.zip", {
-        **{name: "fixture" for name in ("install_atof.cmd", "run_atof.cmd", "stop_atof.cmd", "uninstall_atof.cmd", "README.txt")},
+        **{name: "fixture" for name in ("install_atof.cmd", "run_atof.cmd", "stop_atof.cmd", "uninstall_atof.cmd", "README.txt", "check_core_upgrade.py")},
         "wheelhouse/atof_intelligent_token_optimizer-0.18.0-py3-none-any.whl": own.getvalue(),
         "wheelhouse/dependency-1-py3-none-any.whl": b"fixture",
     })

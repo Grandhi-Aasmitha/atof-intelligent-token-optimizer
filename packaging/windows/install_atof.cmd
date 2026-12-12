@@ -7,12 +7,17 @@ py -3.11 -c "import struct; assert struct.calcsize('P') == 8, 'Python x64 requir
 if errorlevel 1 goto failed
 if exist "%RUNTIME%\runtime.json" (
   "%PYTHON%" -I -m atof.runtime stop
-  if errorlevel 1 goto failed
+  if errorlevel 1 (
+    "%PYTHON%" -I "%~dp0check_core_upgrade.py"
+    if errorlevel 1 goto failed
+  )
 )
 if not exist "%PYTHON%" (
   py -3.11 -m venv "%RUNTIME%\venv"
   if errorlevel 1 goto failed
 )
+"%PYTHON%" -I -m pip install --no-index --find-links "%~dp0wheelhouse" --upgrade --force-reinstall --no-deps atof-intelligent-token-optimizer
+if errorlevel 1 goto failed
 "%PYTHON%" -I -m pip install --no-index --find-links "%~dp0wheelhouse" --upgrade atof-intelligent-token-optimizer
 if errorlevel 1 goto failed
 "%PYTHON%" -I -m pip check

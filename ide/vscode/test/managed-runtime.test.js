@@ -102,3 +102,19 @@ test('unsupported or unapproved bundles cannot launch the bundled provisioner',a
     assert.equal(launches,0);
   }finally{fs.rmSync(bundle,{recursive:true,force:true})}
 });
+
+test('exact duplicate migration selects existing Python, never a different or suspended registration',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'atof-duplicate-'));
+ const current=path.join(root,'current'),old=path.join(root,'old'),python=path.join(old,'venv','Scripts','python.exe');
+ fs.mkdirSync(current);fs.mkdirSync(path.dirname(python),{recursive:true});fs.writeFileSync(python,'fixture');
+ const m={schema:'atof-local-runtime/1',id:'b'.repeat(32),port:8123,autostart:true};
+ const write=(r,v)=>fs.writeFileSync(path.join(r,'runtime.json'),JSON.stringify(v));
+ try{
+   write(current,m);write(old,m);
+   assert.equal(managed.discoverRoots(current,old,true).python,python);
+   write(current,{...m,autostart:false});assert.equal(managed.discoverRoots(current,old,true).state,'incomplete');
+   write(current,m);write(old,{...m,id:'c'.repeat(32)});assert.equal(managed.discoverRoots(current,old,true).state,'incomplete');
+   write(old,m);fs.writeFileSync(path.join(current,'python-runtime-approval.json'),'{}');
+   assert.equal(managed.discoverRoots(current,old,true).state,'incomplete');
+ }finally{fs.rmSync(root,{recursive:true,force:true})}
+});

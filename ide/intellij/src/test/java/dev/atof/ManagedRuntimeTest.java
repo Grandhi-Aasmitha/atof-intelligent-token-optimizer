@@ -30,4 +30,20 @@ class ManagedRuntimeTest {
         java.nio.file.Files.writeString(root.resolve("runtime-distribution.json"),"{\"runtime_version\":\"0.19.0\"}");
         assertEquals("INCOMPATIBLE",ManagedRuntime.discoverAt(root,true).state());
     }
+    @Test void duplicateMigrationReusesOnlyMatchingLegacyPython(@org.junit.jupiter.api.io.TempDir Path root) throws Exception{
+        var current=root.resolve("current");var old=root.resolve("old");
+        java.nio.file.Files.createDirectories(current);
+        var python=old.resolve("venv/Scripts/python.exe");
+        java.nio.file.Files.createDirectories(python.getParent());
+        java.nio.file.Files.writeString(python,"fixture");
+        String m="{\"schema\":\"atof-local-runtime/1\",\"id\":\""+"b".repeat(32)+"\",\"port\":8123,\"autostart\":true}";
+        java.nio.file.Files.writeString(current.resolve("runtime.json"),m);
+        java.nio.file.Files.writeString(old.resolve("runtime.json"),m);
+        assertEquals(python,ManagedRuntime.discoverRoots(current,old,true).python());
+        java.nio.file.Files.writeString(current.resolve("runtime.json"),m.replace("true","false"));
+        assertEquals("INCOMPLETE",ManagedRuntime.discoverRoots(current,old,true).state());
+        java.nio.file.Files.writeString(current.resolve("runtime.json"),m);
+        java.nio.file.Files.writeString(current.resolve("python-runtime-approval.json"),"{}");
+        assertEquals("INCOMPLETE",ManagedRuntime.discoverRoots(current,old,true).state());
+    }
 }

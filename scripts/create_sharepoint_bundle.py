@@ -24,7 +24,7 @@ DOCS = {
 
 def verify_core(path, version):
     scripts = {"install_atof.cmd", "run_atof.cmd", "stop_atof.cmd",
-               "uninstall_atof.cmd", "README.txt"}
+               "uninstall_atof.cmd", "README.txt", "check_core_upgrade.py"}
     with zipfile.ZipFile(path) as archive:
         names = PACKAGER.inspect_archive(archive)
         wheels = {n for n in names if n.startswith("wheelhouse/") and n.endswith(".whl")

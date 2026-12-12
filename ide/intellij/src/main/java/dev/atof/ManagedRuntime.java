@@ -103,9 +103,23 @@ final class ManagedRuntime {
             ?Path.of(System.getProperty("user.home"),".atof","runtime")
             :Path.of(System.getenv("LOCALAPPDATA"),"ATOF","runtime");
         Path legacy=Path.of(System.getProperty("user.home"),".atof","runtime");
-        Path root=installed.toAbsolutePath().normalize();Install result=discoverAt(root,System.getProperty("os.name").startsWith("Windows"));
-        if(result==null){root=legacy.toAbsolutePath().normalize();result=discoverAt(root,System.getProperty("os.name").startsWith("Windows"));}
-        return result;
+        return discoverRoots(installed,legacy,System.getProperty("os.name").startsWith("Windows"));
+    }
+    static Install discoverRoots(Path installed,Path legacy,boolean windows){
+        Install current=discoverAt(installed,windows);
+        if(installed.toAbsolutePath().normalize().equals(legacy.toAbsolutePath().normalize()))return current;
+        if(current==null)return discoverAt(legacy,windows);
+        if(!"INCOMPLETE".equals(current.state()))return current;
+        try{
+            for(Path root:new Path[]{installed,legacy})
+                for(String marker:new String[]{"runtime-distribution.json","python-runtime-approval.json"})
+                    if(attributesOrMissing(root.resolve(marker))!=null)return current;
+        }catch(Exception e){throw new IllegalStateException("Cannot safely verify runtime migration markers",e);}
+        Install old=discoverAt(legacy,windows);
+        if(old!=null&&!old.packaged()&&("REGISTERED".equals(old.state())||"SUSPENDED".equals(old.state()))
+                &&old.id().equals(current.id())&&old.port()==current.port()&&old.autostart()==current.autostart())
+            return old;
+        return current;
     }
     private static Install healthy(Install m){return new Install(m.python(),m.port(),m.id(),m.autostart(),m.packaged(),"HEALTHY");}
     static synchronized Install ensure(boolean resume) throws Exception{
@@ -130,7 +144,7 @@ final class ManagedRuntime {
             try{
                 if(!p.waitFor(50,TimeUnit.SECONDS))throw new IllegalStateException("Runtime startup timed out");
                 byte[] bytes=p.getInputStream().readNBytes(16385);
-                if(p.exitValue()!=0||bytes.length>16384)throw new IllegalStateException("Runtime unavailable");
+                if(p.exitValue()!=0||bytes.length>16384){if(new String(bytes,StandardCharsets.UTF_8).contains("Use the installed managed runtime interpreter"))throw new IllegalStateException("Existing Python runtime needs the matching approved Core Windows maintenance update");throw new IllegalStateException("Runtime unavailable");}
                 var result=JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
                 var config=result.getAsJsonObject("config");
                 if(!result.get("running").getAsBoolean()||!m.id().equals(config.get("id").getAsString())||m.port()!=config.get("port").getAsInt())throw new IllegalStateException("Runtime not verified");

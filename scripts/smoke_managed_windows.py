@@ -15,7 +15,8 @@ def main(bundle):
         base=Path(temp).resolve();home=base/"home";home.mkdir()
         extracted=base/"bundle";extracted.mkdir()
         with zipfile.ZipFile(bundle) as archive:archive.extractall(extracted)
-        env={**os.environ,"USERPROFILE":str(home),"HOME":str(home)}
+        local=base/"local";local.mkdir()
+        env={**os.environ,"USERPROFILE":str(home),"HOME":str(home),"LOCALAPPDATA":str(local)}
         with socket.socket() as s:
             s.bind(("127.0.0.1",0));port=s.getsockname()[1]
         python=home/".atof/runtime/venv/Scripts/python.exe"
@@ -35,6 +36,13 @@ def main(bundle):
             assert first["running"] and first["config"]["port"]==port
             with urlopen(f"http://127.0.0.1:{port}/v1/universal/status",timeout=5) as r:
                 assert isinstance(json.load(r)["clients"],list)
+            current=local/"ATOF/runtime";current.mkdir(parents=True,exist_ok=True)
+            assert not (current/"runtime.json").exists(), "Migration must not copy only the manifest"
+            (current/"runtime.json").write_text(json.dumps(first["config"]),encoding="utf-8")
+            assert state()==first
+            assert json.loads(runtime("ensure").stdout)==first
+            assert not (current/"runtime.json").exists()
+            assert len(list(current.glob("runtime.json.migration-backup-*")))==1
             # Concurrent IDE-like callers must all reuse the existing service.
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=3) as pool:

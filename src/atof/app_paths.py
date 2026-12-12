@@ -7,6 +7,7 @@ without overwriting unrelated files.
 import os
 from pathlib import Path
 import shutil
+import stat
 
 
 def data_root(*, windows=None, home=None):
@@ -32,11 +33,46 @@ def _contains_runtime(path):
     ))
 
 
+def _regular_or_missing(path):
+    """Missing is distinct from unsafe or inaccessible."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if (not stat.S_ISREG(info.st_mode) or path.is_symlink()
+            or getattr(info, "st_file_attributes", 0) & 0x400):
+        raise ValueError("Unsafe managed runtime file: " + path.name)
+    return True
+
+
+def _has_executable(directory):
+    return _regular_or_missing(directory / "ATOF-Runtime.exe") or _regular_or_missing(
+        directory / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+
+
 def runtime_root():
     root = data_root() / "runtime"
     previous = legacy_root() / "runtime"
-    if not _contains_runtime(root) and _contains_runtime(previous):
-        return previous
+    if root != previous:
+        # A previous release copied only the legacy manifest. Recover only
+        # an exact duplicate of an existing managed Python registration,
+        # never a different installation, a denied publisher, or a damaged
+        # installed distribution. Keep both manifests and all data intact.
+        if _regular_or_missing(root / "runtime.json") and not _has_executable(root):
+            if (_regular_or_missing(previous / "runtime.json") and _has_executable(previous)
+                    and not _regular_or_missing(previous / "ATOF-Runtime.exe")
+                    and not any(_regular_or_missing(p / marker) for p in (root, previous)
+                                for marker in ("runtime-distribution.json", "python-runtime-approval.json"))):
+                from .runtime import read, private, interpreter
+                private(root)
+                private(previous)
+                if read(root) == read(previous):
+                    candidate = interpreter(previous)
+                    if candidate.resolve() != candidate.absolute():
+                        raise ValueError("Unsafe legacy interpreter path")
+                    return previous
+        if not _contains_runtime(root) and _contains_runtime(previous):
+            return previous
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -62,15 +98,8 @@ def migrate_legacy():
         (legacy_root() / "analytics-v1.sqlite3", analytics_path()),
         (legacy_root() / "universal" / "clients.sqlite3", universal_registry_path()),
     ]
-    current_runtime = data_root() / "runtime"
-    legacy_manifest = legacy_root() / "runtime" / "runtime.json"
-    current_manifest = current_runtime / "runtime.json"
-    if not current_manifest.exists() and legacy_manifest.is_file() and not legacy_manifest.is_symlink():
-        from .runtime import read, write
-        configuration = read(legacy_manifest.parent)
-        if configuration:
-            current_runtime.mkdir(parents=True, exist_ok=True)
-            write(current_runtime, configuration)
+    # Never copy a registration without its executable. Virtual environments
+    # cannot be relocated by copying; reuse the original runtime in place.
     migrated = []
     for source, destination in migrations:
         if source.is_file() and not source.is_symlink() and not destination.exists():
@@ -78,3 +107,27 @@ def migrate_legacy():
             shutil.copy2(source, destination)
             migrated.append(destination)
     return migrated
+
+
+def retire_duplicate_registration(directory):
+    """Archive a confirmed manifest-only migration before changing its state.
+
+    Only the selected installed interpreter invokes this operation. No
+    executable is installed, no policy is changed, and no data is deleted.
+    """
+    from .runtime import read, lock
+    import uuid
+    current = data_root() / "runtime"
+    previous = legacy_root() / "runtime"
+    if current == previous or directory != previous:
+        return
+    with lock(current, "provision.lock"):
+        with lock(previous, "provision.lock"):
+            if runtime_root() != previous:
+                raise ValueError("Runtime registration changed; retry discovery")
+            manifest = current / "runtime.json"
+            if not _regular_or_missing(manifest):
+                return
+            if read(current) != read(previous) or _has_executable(current):
+                raise ValueError("Conflicting runtime registrations; contact support")
+            manifest.rename(current / ("runtime.json.migration-backup-" + uuid.uuid4().hex))

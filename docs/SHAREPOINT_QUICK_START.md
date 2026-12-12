@@ -45,6 +45,18 @@ Open a trusted local project, confirm ATOF runtime is connected, connect the
 selected installed and authenticated Copilot/Codex/Claude host using the
 ATOF onboarding command, and approve only authorized project files.
 
+## Repair a previous manifest-only migration
+
+If both IDEs report setup required and the old managed Python interpreter exists,
+install the matching updated, independently authorized Core Windows package
+once following its README (close IDEs and stop existing ATOF services first).
+The previous wheel also needs the discovery correction; updating only the IDE
+cannot repair its interpreter guard. Exact duplicate registrations can be
+archived while keeping the original runtime identity and port. Different IDs,
+suspension states, or existing distribution approval records require support;
+do not delete either runtime folder. No automatic fallback from a denied
+provisioning attempt is added.
+
 ## Daily use
 
 Toggle ATOF ON/OFF in the status bar or IntelliJ tool window. ON confirms

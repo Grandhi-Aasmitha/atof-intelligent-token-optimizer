@@ -25,3 +25,9 @@ The old source launcher remains optional for development, not concurrently
 on the managed port. Existing user-specific DB environment overrides are not
 used by the managed service. No provider credentials, separate login or paid
 requests. Copilot host approval and live optimization validation remain required.
+
+For an existing authorized legacy Python installation with a manifest-only
+migration, the maintenance preflight checks that both registrations match,
+no competing deployment is installed, and the registered port is free.
+The matching updated wheel is installed even if the package version is the same.
+Do not run this maintenance procedure for a denied or unapproved deployment.

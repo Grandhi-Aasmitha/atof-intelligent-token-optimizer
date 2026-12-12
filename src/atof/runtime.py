@@ -403,8 +403,9 @@ def main(argv=None):
     provision_parser=sub.add_parser("provision");provision_parser.add_argument("--bundle",required=True)
     for name in ("ensure","start","stop","unregister","status","serve","validate"):sub.add_parser(name)
     sub.add_parser("verify",help="Run isolated offline Phase 13 verification")
-    a=p.parse_args(argv);directory=root()
+    a=p.parse_args(argv)
     try:
+        directory=root()
         if a.command=="verify":
             from .phase13_verify import main as verify_main
             return verify_main([])
@@ -412,6 +413,9 @@ def main(argv=None):
         if a.command!="provision" and Path(sys.executable).absolute()!=interpreter(directory).absolute():
             raise ValueError("Use the installed managed runtime interpreter")
         private(directory)
+        if a.command not in ("provision", "status", "validate", "serve"):
+            from .app_paths import retire_duplicate_registration
+            retire_duplicate_registration(directory)
         if a.command=="provision":result=provision(a.bundle,directory)
         elif a.command=="register":
             old=read(directory)

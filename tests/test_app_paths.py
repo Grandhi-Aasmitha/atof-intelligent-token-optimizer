@@ -34,7 +34,7 @@ def test_legacy_managed_runtime_is_selected_until_current_runtime_exists(tmp_pat
     assert app_paths.runtime_root() == current / "runtime"
 
 
-def test_legacy_runtime_manifest_is_migrated_without_changing_identity(tmp_path, monkeypatch):
+def test_legacy_runtime_manifest_is_not_copied_without_executable(tmp_path, monkeypatch):
     current = tmp_path / "Local/ATOF"
     legacy = tmp_path / "User/.atof"
     monkeypatch.setattr(app_paths, "data_root", lambda **kwargs: current)
@@ -45,4 +45,36 @@ def test_legacy_runtime_manifest_is_migrated_without_changing_identity(tmp_path,
     config = {"schema": runtime.SCHEMA, "id": "a" * 32, "port": 8181, "autostart": True}
     runtime.write(old_runtime, config)
     app_paths.migrate_legacy()
-    assert runtime.read(current / "runtime") == config
+    assert runtime.read(current / "runtime") is None
+    assert runtime.read(old_runtime) == config
+
+
+def test_duplicate_manifest_reuses_existing_python_and_preserves_backup(tmp_path, monkeypatch):
+    from atof import runtime
+    import os
+    current, legacy = tmp_path / "Local/ATOF", tmp_path / "User/.atof"
+    monkeypatch.setattr(app_paths, "data_root", lambda **kwargs: current)
+    monkeypatch.setattr(app_paths, "legacy_root", lambda **kwargs: legacy)
+    new, old = current / "runtime", legacy / "runtime"
+    new.mkdir(parents=True, mode=0o700)
+    old.mkdir(parents=True, mode=0o700)
+    config = {"schema": runtime.SCHEMA, "id": "b"*32, "port": 8123, "autostart": True}
+    runtime.write(new, config)
+    runtime.write(old, config)
+    python = old / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    python.parent.mkdir(parents=True)
+    python.write_bytes(b"fixture")
+    assert app_paths.runtime_root() == old
+    runtime.write(new, {**config, "autostart": False})
+    assert app_paths.runtime_root() == new
+    runtime.write(new, config)
+    marker = new / "runtime-distribution.json"
+    marker.write_text("{}")
+    assert app_paths.runtime_root() == new
+    marker.unlink()
+    app_paths.retire_duplicate_registration(old)
+    assert not (new / "runtime.json").exists()
+    backups = list(new.glob("runtime.json.migration-backup-*"))
+    assert len(backups) == 1
+    assert runtime.read(old) == config
+    assert app_paths.runtime_root() == old
