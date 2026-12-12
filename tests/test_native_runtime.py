@@ -92,3 +92,30 @@ def test_suggested_short_prompt_requires_exact_host_transformation(tmp_path, mon
     assert preserved["reason"] == "native_prompt_preserved_no_safe_typed_parts"
     assert preserved["hook_output"] == {}
 
+
+
+def test_colleague_courtesy_rule_preserves_every_instruction_and_reports_only_execution(tmp_path,monkeypatch):
+    from atof.native_runtime import process, NativeEvent
+    from atof.native_prompt import compact_user_prompt
+    monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_DB",str(tmp_path/"history.db"))
+    monkeypatch.setenv("ATOF_ANALYTICS_ENABLED","1")
+    prefix="Could you please "
+    task="explain how the application validates customer orders and identifies invalid quantities, and preserve the existing calculation behavior without modifying any files."
+    prompt=prefix+task
+    wrapper="\n<current_datetime>2026-12-12T10:00:00Z</current_datetime>\n"
+    def call(p,t):
+        return process(NativeEvent(event="userPromptTransformed",session_ref="a"*64,workspace_ref="b"*64,task=p,transformed_prompt=t))
+    assert compact_user_prompt(prompt)==task
+    r=call(prompt,wrapper+prompt)
+    assert r["hook_output"]=={"modifiedTransformedPrompt":wrapper+task}
+    assert not r["model_consumption_verified"] and not r["provider_savings_verified"]
+    c=TestClient(app,base_url="http://127.0.0.1:8081")
+    row=next(x for x in c.get("/v1/analytics/history").json()["records"] if x["request_id"]==r["request_id"])
+    assert [x["id"] for x in row["features"]]==["core.prompt"]
+    assert row["before_estimate"]>row["after_estimate"]
+    for p in ("Please repeat the following text exactly: "+task, prefix+task+" maybe",prefix+task+"\n"+task):
+        assert call(p,p)["hook_output"]=={}
+    assert call(prompt,prompt+"\nHost attachment")["hook_output"]=={}
+    set_enabled(False)
+    assert call(prompt,prompt)["hook_output"]=={}

@@ -65,3 +65,9 @@ def test_agent_setup_does_not_guess_unsupported_surface(tmp_path):
     root.mkdir()
     with pytest.raises(ValueError, match="Unsupported local agent"):
         identity("claude_web", root)
+
+
+@pytest.mark.parametrize("surface",["codex_cli","codex_ide","claude_code_cli","claude_code_ide"])
+def test_python_managed_agent_registration_uses_installed_stdio_bridge(surface):
+    command=host_command(surface,"add","atof-demo","python.exe","fixture-id")
+    assert command[command.index("--")+1:]==["python.exe","-I","-m","atof.universal_bridge","--id","fixture-id"]

@@ -16,14 +16,19 @@ import java.util.concurrent.TimeUnit;
 /** Thin UI for the installed runtime's agent-specific MCP handlers. */
 final class AgentSetup {
     private AgentSetup(){}
+    static ArrayList<String> commandPrefix(ManagedRuntime.Install install){
+        ArrayList<String> command=new ArrayList<>();command.add(install.python().toString());
+        command.addAll(install.packaged()?java.util.List.of("agent-onboard"):java.util.List.of("-I","-m","atof.agent_onboard"));
+        return command;
+    }
     static void connect(Project project,JComponent parent,String surface,Runnable refresh){
         if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null){
             JOptionPane.showMessageDialog(parent,"Open a trusted local project before connecting an agent.");return;
         }
         ManagedRuntime.Install install;
         try{install=ManagedRuntime.discover();}catch(Exception e){JOptionPane.showMessageDialog(parent,"Repair the managed Team Edition runtime first.");return;}
-        if(install==null||!install.packaged()){
-            JOptionPane.showMessageDialog(parent,"Install the self-contained Team Edition runtime before connecting Codex or Claude Code.");return;
+        if(install==null){
+            JOptionPane.showMessageDialog(parent,"Install the managed ATOF runtime before connecting Codex or Claude Code.");return;
         }
         Path root=Path.of(project.getBasePath()).toAbsolutePath().normalize();
         JFileChooser chooser=new JFileChooser(root.toFile());chooser.setDialogTitle("Choose project files ATOF may read for "+surface);
@@ -46,7 +51,7 @@ final class AgentSetup {
             String message="Agent setup failed. Check that the selected agent is installed and its MCP command is available.";
             try{
                 ManagedRuntime.ensure(false);
-                ArrayList<String> command=new ArrayList<>();command.add(install.python().toString());command.add("agent-onboard");command.add("connect");
+                ArrayList<String> command=commandPrefix(install);command.add("connect");
                 command.addAll(java.util.List.of("--surface",surface,"--workspace",root.toString(),"--port",Integer.toString(install.port()),"--confirm"));
                 for(String file:files)command.addAll(java.util.List.of("--allow",file));
                 Process process=new ProcessBuilder(command).directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
@@ -66,7 +71,7 @@ final class AgentSetup {
     static void disconnect(Project project,JComponent parent,String surface,Runnable refresh){
         if(project.isDisposed()||!TrustedProjects.isTrusted(project)||project.getBasePath()==null)return;
         ManagedRuntime.Install install;
-        try{install=ManagedRuntime.discover();if(install==null||!install.packaged())throw new IllegalStateException();}
+        try{install=ManagedRuntime.discover();if(install==null)throw new IllegalStateException();}
         catch(Exception e){JOptionPane.showMessageDialog(parent,"Install or repair the managed runtime before disconnecting.");return;}
         if(JOptionPane.showConfirmDialog(parent,"Remove only this ATOF "+surface+" MCP registration and revoke its workspace grant? Other MCP servers and authentication remain unchanged.","Disconnect "+surface,JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
         String root=Path.of(project.getBasePath()).toAbsolutePath().normalize().toString();
@@ -74,7 +79,8 @@ final class AgentSetup {
             String message="Disconnect failed. The local authorization was retained.";
             try{
                 ManagedRuntime.ensure(false);
-                Process process=new ProcessBuilder(install.python().toString(),"agent-onboard","disconnect","--surface",surface,"--workspace",root)
+                ArrayList<String> command=commandPrefix(install);command.addAll(java.util.List.of("disconnect","--surface",surface,"--workspace",root));
+                Process process=new ProcessBuilder(command)
                         .directory(new File(System.getProperty("user.home"))).redirectErrorStream(true).start();
                 try{
                     if(!process.waitFor(25,TimeUnit.SECONDS))throw new IllegalStateException("Timed out");

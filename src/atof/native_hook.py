@@ -23,9 +23,9 @@ def main(event_name=None):
     if len(raw)>1500000:return {}
     event=json.loads(raw)
     if not isinstance(event,dict):return {}
-    root=Path(os.environ["ATOF_NATIVE_WORKSPACE"]).resolve(strict=True)
+    workspace=Path(os.environ["ATOF_NATIVE_WORKSPACE"]).resolve(strict=True)
     cwd=Path(event["cwd"]).resolve(strict=True)
-    if cwd!=root and root not in cwd.parents:return {}
+    if cwd!=workspace and workspace not in cwd.parents:return {}
     sid=event.get("sessionId",event.get("session_id"))
     if not isinstance(sid,str) or not sid or len(sid)>512:return {}
     base=os.environ["ATOF_NATIVE_ORIGIN"]
@@ -34,19 +34,21 @@ def main(event_name=None):
     opener=build_opener(ProxyHandler({}),NoRedirect())
     if os.environ.get("ATOF_NATIVE_MANAGED")=="1":
         # Never transmit prompt/tool text to an unrelated listener on the port.
-        root=(Path(os.environ["LOCALAPPDATA"])/"ATOF"/"runtime" if os.name=="nt" and os.environ.get("LOCALAPPDATA")
-              else Path.home()/".atof"/"runtime")
-        manifest=root/"runtime.json"
-        if manifest.is_symlink() or manifest.stat().st_size>4096:return {}
-        config=json.loads(manifest.read_text(encoding="utf-8"))
-        if config.get("schema")!="atof-local-runtime/1" or config.get("autostart") is not True or url.hostname!="127.0.0.1" or url.port!=config.get("port"):return {}
+        # Resolve the same registered runtime as the backend. The workspace
+        # identity must never be overwritten by the runtime directory.
+        from atof.runtime import root as runtime_root, interpreter, read, private
+        directory=runtime_root()
+        private(directory)
+        if Path(sys.executable).absolute()!=interpreter(directory).absolute():return {}
+        config=read(directory)
+        if not config or config["autostart"] is not True or url.hostname!="127.0.0.1" or url.port!=config["port"]:return {}
         with opener.open(base.rstrip("/")+"/v1/runtime/status",timeout=2) as res:
             identity=json.loads(res.read(4097))
         if identity.get("schema")!=config["schema"] or identity.get("id")!=config.get("id") or identity.get("port")!=config.get("port"):return {}
     with opener.open(base.rstrip("/")+"/v1/control",timeout=2) as res:
         state=json.load(res)
-    if not state.get("available") or not state.get("settings",{}).get("enabled"):return {}
-    workspace_ref=digest(os.path.normcase(str(root)))
+    if state.get("available") is not True or state.get("settings",{}).get("enabled") is not True:return {}
+    workspace_ref=digest(os.path.normcase(str(workspace)))
     out={"event":name,"session_ref":digest(workspace_ref+":"+sid),"workspace_ref":workspace_ref}
     # Only use an explicit host ID when supplied. Do not infer turn identity from time or prompt text.
     turn=event.get("turnId",event.get("turn_id"))
@@ -78,6 +80,10 @@ def main(event_name=None):
     output=response.get("hook_output",{}) if isinstance(response,dict) else {}
     def accepted(value):
         global _pending_handoff
+        # Recheck the policy immediately before emitting the replacement.
+        with opener.open(base.rstrip("/")+"/v1/control",timeout=2) as res:
+            latest=json.load(res)
+        if latest.get("available") is not True or latest.get("settings",{}).get("enabled") is not True:return {}
         receipt=response.get("handoff_receipt")
         if isinstance(receipt,dict) and set(receipt)=={"request_id","challenge"}:
             _pending_handoff=(opener,base,receipt)

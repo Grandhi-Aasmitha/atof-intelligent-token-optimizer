@@ -16,7 +16,7 @@ def main(bundle):
         extracted=base/"bundle";extracted.mkdir()
         with zipfile.ZipFile(bundle) as archive:archive.extractall(extracted)
         local=base/"local";local.mkdir()
-        env={**os.environ,"USERPROFILE":str(home),"HOME":str(home),"LOCALAPPDATA":str(local)}
+        env={**os.environ,"USERPROFILE":str(home),"HOME":str(home),"LOCALAPPDATA":str(local),"ATOF_ANALYTICS_ENABLED":"1"}
         with socket.socket() as s:
             s.bind(("127.0.0.1",0));port=s.getsockname()[1]
         python=home/".atof/runtime/venv/Scripts/python.exe"
@@ -43,6 +43,36 @@ def main(bundle):
             assert json.loads(runtime("ensure").stdout)==first
             assert not (current/"runtime.json").exists()
             assert len(list(current.glob("runtime.json.migration-backup-*")))==1
+            # Real installed Python hook and local service, no AI model call.
+            from urllib.request import Request
+            origin=f"http://127.0.0.1:{port}"
+            project=base/"project";project.mkdir()
+            project2=base/"project2";project2.mkdir()
+            prompt=("Could you please explain how the application validates customer orders and identifies invalid quantities, "
+                    "and preserve the existing calculation behavior without modifying any files.")
+            def set_policy(value):
+                with urlopen(Request(origin+"/v1/control/enabled",data=json.dumps({"enabled":value}).encode(),
+                            headers={"Content-Type":"application/json","X-ATOF-Control":"1"},method="PUT"),timeout=5) as r:
+                    assert json.load(r)["settings"]["enabled"] is value
+            def hook(workspace):
+                args=[str(python),"-I","-m","atof.native_hook","userPromptTransformed"]
+                result=subprocess.run(args,input=json.dumps({"sessionId":"fixture","cwd":str(workspace),
+                                    "prompt":prompt,"transformedPrompt":prompt}),capture_output=True,text=True,
+                                    env={**env,"ATOF_NATIVE_MANAGED":"1","ATOF_NATIVE_WORKSPACE":str(workspace),
+                                         "ATOF_NATIVE_ORIGIN":origin},timeout=20,check=True)
+                return json.loads(result.stdout)
+            set_policy(True)
+            for project_root in (project,project2):
+                assert hook(project_root)=={"modifiedTransformedPrompt":prompt[len("Could you please "):]}
+            with urlopen(origin+"/v1/analytics/history",timeout=5) as r:
+                import hashlib
+                expected={hashlib.sha256(os.path.normcase(str(p)).encode()).hexdigest() for p in (project,project2)}
+                rows=json.load(r)["records"]
+                assert expected.issubset({row.get("native_workspace_ref") for row in rows})
+            set_policy(False)
+            assert hook(project)=={}
+            set_policy(True)
+            print("PASS: installed managed Python hook ON/OFF, exact user-span replacement, independent workspace attribution.")
             # Concurrent IDE-like callers must all reuse the existing service.
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=3) as pool:

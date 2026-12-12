@@ -48,7 +48,9 @@ def host_command(surface, operation, server, executable=None, client_id=None):
     result = [binary, "mcp", "add"]
     if family == "claude":
         result.extend(["--scope", "user", "--transport", "stdio"])
-    result.extend([server, "--", executable, "mcp", "--id", client_id])
+    bridge_args = (["mcp", "--id", client_id] if Path(executable).name.lower() in ("atof-runtime.exe", "atof-runtime")
+                   else ["-I", "-m", "atof.universal_bridge", "--id", client_id])
+    result.extend([server, "--", executable, *bridge_args])
     return result
 
 
@@ -92,9 +94,16 @@ def connect(surface, workspace, files, port, *, registry=None, executable=None,
                     "model_consumption_verified": False, "provider_savings_verified": False}
         raise ValueError("An ATOF-named host entry already exists; inspect or disconnect it before connecting")
     if executable is None:
-        if not getattr(sys, "frozen", False) or Path(sys.executable).name.lower() not in ("atof-runtime.exe", "atof-runtime"):
-            raise ValueError("Connect through the installed Team Edition runtime")
-        executable = str(Path(sys.executable).resolve(strict=True))
+        from .runtime import root as runtime_root, private, interpreter, read, probe
+        directory = runtime_root()
+        private(directory)
+        installed = interpreter(directory)
+        configuration = read(directory)
+        if (Path(sys.executable).absolute() != installed.absolute() or not configuration
+                or not configuration["autostart"] or configuration["port"] != port
+                or not probe(configuration)):
+            raise ValueError("Connect through the running installed managed runtime")
+        executable = str(installed.resolve(strict=True))
     else:
         executable = str(Path(executable).resolve(strict=True))
     token = registry.approve(client_id, surface, root, files)

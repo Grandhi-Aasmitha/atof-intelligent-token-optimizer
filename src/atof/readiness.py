@@ -56,6 +56,7 @@ def readiness(*, registry=None, engines=None):
         if f.id in ("coding.code_context","coding.repository_retrieval","coding.code_diff","coding.test_log","coding.error_context"):
             native="conditional_mcp_retrieval"
             if f.id in ("coding.test_log","coding.error_context"):native="conditional_mcp_or_vscode_hook"
+        elif f.id=="core.prompt":native="conditional_vscode_hook_courtesy_opener"
         elif state=="control":native="control_or_measurement_only"
         elif state=="text_engine":native="explicit_evidence_only"
         rows.append({"id":f.id,"name":f.name,"readiness":state,"scope":scope,"owned_runtime_preview":PREVIEWS.get(f.id),

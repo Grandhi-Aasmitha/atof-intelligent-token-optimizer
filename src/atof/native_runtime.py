@@ -113,6 +113,32 @@ def process(event: NativeEvent):
         original=event.transformed_prompt
         parts=typed_prompt(event.task,original)
         if parts is None:
+            # Keep the existing typed evidence route first. For ordinary
+            # prose, use only an exact user span with a known date wrapper.
+            from .native_prompt import compact_user_prompt
+            task=event.task
+            replacement=compact_user_prompt(task)
+            if (replacement and original and original.count(task)==1
+                    and not contains_sensitive(original) and not INDIRECT.search(original)):
+                prefix,suffix=original.split(task,1)
+                if ((not prefix or _DATE.fullmatch(prefix)) and (not suffix or _DATE.fullmatch(suffix))
+                        and not (prefix and suffix)):
+                    result=optimize(OptimizeRequest(task=task,agent="copilot",execute=False,delivery_mode="observe_only"),
+                                    transport="vscode_chat_tool",source_kind="agent_tool",record_metrics=False)
+                    r=result.report
+                    feature="core.prompt"
+                    candidate=prefix+replacement+suffix
+                    r.decisions=[FeatureDecision(feature_id=feature,status="executed",reason="native_courtesy_opener_removed",
+                                                estimated_before=estimate_text(original),estimated_after=estimate_text(candidate))]
+                    r.executed_features=[feature];r.executed_feature=feature;r.engine="NativePromptCourtesyAdapter"
+                    r.fidelity_status="passed"
+                    gate=finalize(result,original,candidate,eligible=True,enabled=enabled(),
+                                  accepted_status="payload_returned_to_client",rejected_status="observed_only")
+                    if gate.accepted and not contains_sensitive(gate.payload) and not INDIRECT.search(gate.payload):
+                        return finish(result,"transformed_prompt_replacement_prepared",{"modifiedTransformedPrompt":gate.payload})
+                    from .delivery import discard
+                    discard(result,"native_prompt_guard")
+                    return finish(result,"no_safe_reducing_transformed_prompt")
             return observe("native_prompt_preserved_no_safe_typed_parts",event.task if event.task.strip() else None)
         prefix,header,body,suffix=parts
         result=optimize(OptimizeRequest(task=header.strip(),agent="copilot",error_output=body),

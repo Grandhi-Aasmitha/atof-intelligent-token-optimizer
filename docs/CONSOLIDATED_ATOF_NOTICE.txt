@@ -21,3 +21,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 Source: user-supplied ATOF_Codex_Copilot_Consolidated_2026-11-23.zip.
+
+Additional reference: user-supplied adaptive-token-optimization-framework-feature-core-token-optimization.zip, src/atof/prompt_optimizer.py (leading courtesy opener rule only).

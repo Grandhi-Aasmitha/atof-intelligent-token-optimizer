@@ -119,8 +119,9 @@ async function disconnect(ctx){
   return data;
 }
 async function agentCommand(m,args){
-  if(!m?.packaged||!['atof-runtime.exe','atof-runtime'].includes(path.basename(m.python).toLowerCase()))throw Error('Install the self-contained Team Edition runtime first.');
-  return run(m.python,['agent-onboard',...args],{timeout:30000,maxBuffer:65536,windowsHide:true,cwd:os.homedir()});
+  if(!m||!path.isAbsolute(m.python))throw Error('Install the managed ATOF runtime first.');
+  const prefix=m.packaged?['agent-onboard']:['-I','-m','atof.agent_onboard'];
+  return run(m.python,[...prefix,...args],{timeout:30000,maxBuffer:65536,windowsHide:true,cwd:os.homedir()});
 }
 async function connectAgent(ctx,surface){
   if(!vscode.workspace.isTrusted||vscode.env.remoteName||vscode.workspace.workspaceFolders?.length!==1)throw Error('Open one trusted local workspace. Cloud and remote workspaces cannot use the local runtime.');
