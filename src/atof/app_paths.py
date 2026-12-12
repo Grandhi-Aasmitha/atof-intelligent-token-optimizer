@@ -71,7 +71,9 @@ def runtime_root():
                     if candidate.resolve() != candidate.absolute():
                         raise ValueError("Unsafe legacy interpreter path")
                     return previous
-        if not _contains_runtime(root) and _contains_runtime(previous):
+        if (not _contains_runtime(root) and not any(_regular_or_missing(root / marker)
+                for marker in ("runtime-distribution.json", "python-runtime-approval.json"))
+                and _contains_runtime(previous)):
             return previous
     root.mkdir(parents=True, exist_ok=True)
     return root

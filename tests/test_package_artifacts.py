@@ -132,7 +132,7 @@ def test_core_bundle_requires_phase11_acceptance_module(tmp_path):
     windows = tmp_path / "packaging/windows"
     windows.mkdir(parents=True)
     for name in ("install_atof.cmd", "run_atof.cmd", "stop_atof.cmd",
-                 "uninstall_atof.cmd", "README.txt"):
+                 "uninstall_atof.cmd", "README.txt", "check_core_upgrade.py"):
         shutil.copy(ROOT / "packaging/windows" / name, windows / name)
     result = pack.stage("core", tmp_path)
     assert result.name == "ATOF-Core-Windows.zip"
@@ -146,7 +146,7 @@ def test_core_bundle_requires_phase11_acceptance_module(tmp_path):
     bad_windows = broken / "packaging/windows"
     bad_windows.mkdir(parents=True)
     for name in ("install_atof.cmd", "run_atof.cmd", "stop_atof.cmd",
-                 "uninstall_atof.cmd", "README.txt"):
+                 "uninstall_atof.cmd", "README.txt", "check_core_upgrade.py"):
         shutil.copy(ROOT / "packaging/windows" / name, bad_windows / name)
     with pytest.raises(ValueError, match="Engine wheel missing runtime files"):
         pack.stage("core", broken)
