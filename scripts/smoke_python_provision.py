@@ -60,5 +60,36 @@ def main(bundle):
                                timeout=60, check=False, capture_output=True)
 
 
+    # Reproduce the old manifest-only defect on a separate isolated home.
+    with tempfile.TemporaryDirectory(prefix="atof-python-repair-") as temporary:
+        base=Path(temporary).resolve();home=base/"home";local=base/"local"
+        home.mkdir();local.mkdir()
+        root=local/"ATOF/runtime";legacy=home/".atof/runtime"
+        root.mkdir(parents=True);legacy.mkdir(parents=True)
+        os.environ.update(USERPROFILE=str(home),HOME=str(home),LOCALAPPDATA=str(local))
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1",0));port=listener.getsockname()[1]
+        config={"schema":"atof-local-runtime/1","id":"b"*32,"port":port,"autostart":True}
+        for p in (root,legacy):(p/"runtime.json").write_text(json.dumps(config),encoding="utf-8")
+        # A pre-existing broken engine is never executed in the approved repair.
+        old_python=legacy/"venv/Scripts/python.exe"
+        old_python.parent.mkdir(parents=True);old_python.write_bytes(b"old engine fixture")
+        try:
+            result=bootstrap.provision(bundle,policy_reader=lambda:policy,repair=True)
+            assert result["repaired"] and result["config"]==config and not result["running"]
+            assert not (root/"runtime.json").exists()
+            assert len(list(root.glob("runtime.json.migration-backup-*")))==1
+            backups=list(legacy.glob("venv-maintenance-backup-*"))
+            assert len(backups)==1 and (backups[0]/"Scripts/python.exe").read_bytes()==b"old engine fixture"
+            running=json.loads(bootstrap.call(old_python,"-m","atof.runtime","ensure"))
+            assert running["running"] and running["config"]==config
+            with urlopen(f"http://127.0.0.1:{port}/health",timeout=10) as response:
+                assert json.load(response)["status"]=="ok"
+            print("PASS: approved exact-duplicate legacy repair, preserved identity/port, archived old engine, started replacement.")
+        finally:
+            if (legacy/"python-runtime-approval.json").exists():
+                subprocess.run([str(old_python),"-I","-m","atof.runtime","stop"],timeout=60,check=False,capture_output=True)
+
+
 if __name__ == "__main__":
     main(Path(sys.argv[1]))

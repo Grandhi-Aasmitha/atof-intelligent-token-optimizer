@@ -57,6 +57,18 @@ suspension states, or existing distribution approval records require support;
 do not delete either runtime folder. No automatic fallback from a denied
 provisioning attempt is added.
 
+VS Code also offers **ATOF: Repair Existing Approved Python Runtime** for an
+exact manifest-only duplicate. This uses the separately machine-approved
+CPython 3.11 interpreter and matching hash-approved Python bundle. Close other
+IDE windows and agent sessions, ensure the registered port is idle, and give
+explicit consent. The original environment and duplicate manifest are archived,
+not deleted. The registered identity, port, suspension state and databases are
+preserved. The fresh-install embedded runtime does not overwrite this legacy
+installation. If machine approval is missing or repair fails, no alternate
+installation is attempted; contact support. The separately authorized Core
+Windows procedure remains available for installations already approved in that
+mode, not as a bypass of a denied deployment.
+
 ## Daily use
 
 VS Code 1.106 or newer: ATOF remains in the left Activity Bar. Its compact

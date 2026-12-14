@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import time
+import uuid
 
 SCHEMA = "atof-python-bundle/1"
 PACKAGE = "atof-intelligent-token-optimizer"
@@ -119,16 +120,16 @@ def read_config(directory):
 
 
 @contextmanager
-def provision_lock(directory):
+def provision_lock(directory, name="provision.lock", timeout=120):
     import msvcrt
-    p = directory / "provision.lock"
+    p = directory / name
     if p.exists():
         plain(p)
     with p.open("a+b") as stream:
         if stream.tell() == 0:
             stream.write(b"\0")
             stream.flush()
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + timeout
         while True:
             try:
                 stream.seek(0)
@@ -160,7 +161,102 @@ def call(exe, *args, timeout=90):
     return result.stdout
 
 
-def provision(bundle, *, policy_reader=read_policy):
+def absent(path):
+    """Do not confuse an inaccessible or linked item with a missing one."""
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def legacy_repair_config(root, legacy):
+    """Read-only proof of the precise manifest-only migration defect."""
+    if root == legacy:
+        raise ValueError("Separate current and legacy runtime folders required")
+    plain(root, directory=True)
+    plain(legacy, directory=True)
+    for directory in (root, legacy):
+        for name in ("ATOF-Runtime.exe", "runtime-distribution.json", "python-runtime-approval.json"):
+            if not absent(directory / name):
+                raise ValueError("An existing deployment marker requires its own approved maintenance")
+    if not absent(root / "venv"):
+        raise ValueError("Current runtime contains a Python environment; no replacement attempted")
+    old, duplicate = read_config(legacy), read_config(root)
+    if not old or not duplicate or old != duplicate:
+        raise ValueError("Registrations are not an exact duplicate; no repair attempted")
+    plain(legacy / "venv", directory=True)
+    plain(legacy / "venv/Scripts/python.exe")
+    return old
+
+
+def repair_legacy(bundle, wheels, policy, *, policy_reader):
+    """Rebuild only an exact legacy duplicate using the approved base Python.
+
+    Existing runtime identity, venv path, port, suspension and data stay intact.
+    The previous environment and duplicate registration are archived, not
+    deleted. No old interpreter is executed during this operation.
+    """
+    root = Path(os.environ["LOCALAPPDATA"]).absolute() / "ATOF/runtime"
+    legacy = Path.home() / ".atof/runtime"
+    legacy_repair_config(root, legacy)
+    with provision_lock(root), provision_lock(legacy), provision_lock(legacy, "admin.lock", 5), provision_lock(legacy, "service.lock", 5):
+        old = legacy_repair_config(root, legacy)
+        # The legacy service must already be stopped; never kill a listener.
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                listener.bind(("127.0.0.1", old["port"]))
+            except OSError as exc:
+                raise ValueError("Registered port is occupied; close IDEs and stop the existing service safely") from exc
+        check_policy(policy_reader(), Path(sys.executable), bundle / "python-manifest.json")
+        wheels = verify_bundle(bundle, str(policy["ApprovedPythonBundleSha256"]).lower())
+        venv = legacy / "venv"
+        python = venv / "Scripts/python.exe"
+        generation = uuid.uuid4().hex
+        backup = legacy / ("venv-maintenance-backup-" + generation)
+        duplicate = root / "runtime.json"
+        archived = root / ("runtime.json.migration-backup-" + generation)
+        marker = legacy / "python-runtime-approval.json"
+        moved = marked = archived_duplicate = False
+        try:
+            venv.rename(backup)
+            moved = True
+            call(sys.executable, "-m", "venv", "--copies", venv, timeout=120)
+            plain(python)
+            call(python, "-m", "pip", "--isolated", "--disable-pip-version-check",
+                 "install", "--no-index", "--no-deps", "--no-cache-dir", *wheels, timeout=180)
+            call(python, "-m", "pip", "--isolated", "check")
+            checked = call(python, "-c", "from importlib.metadata import version; from atof.api import health; "
+                           "from atof.registry import FeatureRegistry; assert health()['status']=='ok'; "
+                           "assert len(FeatureRegistry().all())==48; print(version('atof-intelligent-token-optimizer'))")
+            if checked.strip() != VERSION:
+                raise ValueError("Repaired runtime version mismatch")
+            check_policy(policy_reader(), Path(sys.executable), bundle / "python-manifest.json")
+            if read_config(root) != old or read_config(legacy) != old:
+                raise ValueError("Registration changed during repair")
+            # The replacement has passed the local import and integrity checks.
+            # Publishing is done only now; new CLI discovery sees the original
+            # legacy path, not a new runtime identity.
+            with marker.open("xb") as stream:
+                marked = True
+                stream.write(approval_bytes(policy))
+            duplicate.rename(archived)
+            archived_duplicate = True
+        except BaseException:
+            if archived_duplicate:
+                archived.rename(duplicate)
+            if marked:
+                marker.unlink()
+            if moved:
+                if venv.exists():
+                    shutil.rmtree(venv)
+                backup.rename(venv)
+            raise
+        return {"installed": True, "config": old, "running": False, "repaired": True}
+
+
+def provision(bundle, *, policy_reader=read_policy, repair=False):
     if os.name != "nt" or sys.version_info[:2] != (3, 11) or struct.calcsize("P") != 8:
         raise ValueError("Approved CPython 3.11 x64 is required")
     if sys.prefix != sys.base_prefix:
@@ -169,6 +265,8 @@ def provision(bundle, *, policy_reader=read_policy):
     policy = policy_reader()
     check_policy(policy, Path(sys.executable), bundle / "python-manifest.json")
     wheels = verify_bundle(bundle, str(policy["ApprovedPythonBundleSha256"]).lower())
+    if repair:
+        return repair_legacy(bundle, wheels, policy, policy_reader=policy_reader)
     local = Path(os.environ["LOCALAPPDATA"]).absolute()
     plain(local, directory=True)
     root = local / "ATOF" / "runtime"
@@ -273,9 +371,10 @@ def approval_bytes(policy):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", required=True, type=Path)
+    parser.add_argument("--repair-legacy", action="store_true")
     args = parser.parse_args()
     try:
-        print(json.dumps(provision(args.bundle)))
+        print(json.dumps(provision(args.bundle, repair=args.repair_legacy)))
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print("Approved Python setup blocked: " + str(exc), file=sys.stderr)

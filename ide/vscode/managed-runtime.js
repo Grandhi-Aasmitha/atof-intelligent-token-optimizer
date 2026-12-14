@@ -86,7 +86,7 @@ async function ensure({resume=false,runCommand=run,requestRuntime=request}={}){
         if(!compatibleVersion(status.version))throw Error('Installed ATOF runtime version '+String(status.version||'unknown')+' is incompatible with extension '+extensionVersion+'. Install the matching Team Edition runtime.');
         last={id:m.id,port:m.port,at:Date.now()};return {...discover(),state:'healthy'};
       }catch(error){
-        if(String(error.stderr||error.message).includes('Use the installed managed runtime interpreter'))throw discoveryError('incompatible','Existing Python runtime needs the matching approved Core Windows maintenance update. The old engine cannot resolve its registered location.',error);
+        if(String(error.stderr||error.message).includes('Use the installed managed runtime interpreter'))throw discoveryError('legacy-maintenance','Existing Python runtime needs the matching approved Core Windows maintenance update. The old engine cannot resolve its registered location.',error);
         failure=error.code==='ENOENT'?discoveryError('incomplete','The registered ATOF runtime executable disappeared. Choose Repair Runtime to restore the approved bundled runtime.',error):error;
         if(/incompatible with extension|identity check failed|identity did not match/.test(String(error.message)))break;
         if(attempt===0)await new Promise(resolve=>setTimeout(resolve,350));

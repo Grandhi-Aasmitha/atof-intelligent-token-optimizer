@@ -45,3 +45,21 @@ def test_policy_required(tmp_path):
     manifest, _ = fixture(tmp_path)
     with pytest.raises(ValueError, match="missing or invalid"):
         bootstrap.check_policy({}, tmp_path / "python.exe", manifest)
+
+
+def test_legacy_repair_requires_exact_manifest_and_no_deployment_markers(tmp_path):
+    root=tmp_path/"current";legacy=tmp_path/"legacy"
+    root.mkdir();legacy.mkdir()
+    python=legacy/"venv/Scripts/python.exe";python.parent.mkdir(parents=True);python.write_bytes(b"fixture")
+    config={"schema":"atof-local-runtime/1","id":"a"*32,"port":8123,"autostart":True}
+    for p in (root,legacy):(p/"runtime.json").write_text(json.dumps(config))
+    assert bootstrap.legacy_repair_config(root,legacy)==config
+    (root/"runtime.json").write_text(json.dumps({**config,"port":8124}))
+    with pytest.raises(ValueError,match="not an exact duplicate"):bootstrap.legacy_repair_config(root,legacy)
+    (root/"runtime.json").write_text(json.dumps(config))
+    marker=root/"python-runtime-approval.json";marker.write_text("{}")
+    with pytest.raises(ValueError,match="deployment marker"):bootstrap.legacy_repair_config(root,legacy)
+    marker.unlink()
+    (root/"venv").mkdir()
+    with pytest.raises(ValueError,match="contains a Python environment"):bootstrap.legacy_repair_config(root,legacy)
+    assert python.read_bytes()==b"fixture"

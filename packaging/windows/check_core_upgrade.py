@@ -1,4 +1,5 @@
 """Read-only preflight for independently authorized legacy Core maintenance."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -32,13 +33,13 @@ def manifest(root):
     return m
 
 
-def check():
+def check(*, before_stop=False):
     legacy = Path.home() / ".atof" / "runtime"
     current = Path(os.environ["LOCALAPPDATA"]) / "ATOF" / "runtime"
     if Path(sys.executable).absolute() != (legacy / "venv/Scripts/python.exe").absolute():
         raise ValueError("Use the installed legacy Python interpreter")
     for root in (legacy, current):
-        for parent in (root, *root.parents):
+        for parent in (root / "venv/Scripts", root / "venv", root, *root.parents):
             if parent.exists() and (parent.is_symlink() or getattr(parent.lstat(), "st_file_attributes", 0) & 0x400):
                 raise ValueError("Linked runtime path")
         for marker in ("ATOF-Runtime.exe", "runtime-distribution.json", "python-runtime-approval.json"):
@@ -49,7 +50,7 @@ def check():
     old, new = manifest(legacy), manifest(current)
     if new is not None and old != new:
         raise ValueError("Conflicting runtime registration; contact support")
-    if old is not None:
+    if old is not None and not before_stop:
         with socket.socket() as listener:
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             listener.bind(("127.0.0.1", old["port"]))
@@ -58,7 +59,9 @@ def check():
 
 if __name__ == "__main__":
     try:
-        check()
+        parser=argparse.ArgumentParser()
+        parser.add_argument('--before-stop',action='store_true')
+        check(before_stop=parser.parse_args().before_stop)
     except (OSError, ValueError, KeyError) as error:
         print("Core maintenance blocked: " + str(error), file=sys.stderr)
         sys.exit(1)

@@ -145,6 +145,10 @@
         "command": "atof.showQuickControls",
         "title": "ATOF: Show Quick Controls",
         "icon": "$(layout-sidebar-right)"
+      },
+      {
+        "command": "atof.repairLegacyRuntime",
+        "title": "ATOF: Repair Existing Approved Python Runtime"
       }
     ],
     "configuration": {
