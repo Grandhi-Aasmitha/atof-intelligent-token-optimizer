@@ -102,3 +102,37 @@ def test_native_receipt_scope_expiry_and_disabled_analytics(local,monkeypatch):
     reply=process(NativeEvent(event="postToolUse",session_ref="a"*64,workspace_ref="b"*64,
         tool="powershell",result=RAW,successful=True))
     assert reply["hook_output"] and "handoff_receipt" not in reply
+
+
+@pytest.mark.parametrize("surface,agent",[("codex_cli","codex"),("codex_ide","codex"),("claude_code_cli","claude"),("claude_code_ide","claude")])
+def test_multiagent_receipts_are_grant_scoped_and_acknowledged_after_flush(local,surface,agent):
+    reg,client,vs,ij=local
+    from atof.universal_bridge import load_credential
+    from atof.control import set_enabled
+    root=reg.authenticate("Bearer "+vs).root
+    cid=surface+"-test"
+    token=reg.approve(cid,surface,root,["app.log"])
+    save_credential(reg,cid,load_credential(reg,"vs")["port"],token)
+    bridge=Bridge(reg,cid)
+    reply=bridge.forward(rpc())
+    record=history()["records"][0]
+    assert record["agent"]==agent and record["client_surface"]==surface
+    assert record["delivery_stage"]=="server_candidate_prepared"
+    assert "database unavailable" in reply["result"]["content"][0]["text"]
+    assert record["reduction_estimate"]>0
+    assert [f["id"] for f in record["features"]]==["coding.error_context"]
+    _,receipt=bridge.pending_handoff
+    assert receipt["request_id"]==record["request_id"]
+    assert client.post("/v1/universal/handoff",json=receipt,headers={"Authorization":"Bearer "+vs}).status_code==404
+    output=io.BytesIO()
+    serve(bridge,io.BytesIO(json.dumps(rpc()).encode()+b"\n"),output)
+    latest=history()["records"][0]
+    assert latest["delivery_stage"]=="adapter_output_emitted"
+    assert latest["agent"]==agent
+    assert not latest["model_consumption_verified"] and not latest["provider_savings_verified"]
+    assert reg.client_activity(cid)["latest_candidate"]["delivery_stage"]=="adapter_output_emitted"
+    assert "challenge" not in output.getvalue().decode()
+    set_enabled(False)
+    off=bridge.forward(rpc())
+    assert "OFF" in off["result"]["content"][0]["text"]
+    assert bridge.pending_handoff is None

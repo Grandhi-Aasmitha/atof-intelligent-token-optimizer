@@ -29,8 +29,17 @@ class HandoffReceipt(BaseModel):
 def digest(value):
     return hashlib.sha256(value.encode("ascii")).hexdigest()
 
-def issue(request_id,channel,client_id=""):
+def issue(request_id,channel,client_id="", *, surface=None):
     if channel not in CHANNELS or (channel=="mcp_bridge")!=bool(client_id):return None
+    # MCP attribution comes only from the authenticated grant. Native hooks
+    # remain Copilot-only. Never accept a model-supplied agent label.
+    if channel=="mcp_bridge":
+        from .universal_security import CLIENT_SURFACES
+        agent=CLIENT_SURFACES.get(surface)
+        if agent not in ("copilot","codex","claude"):return None
+    else:
+        if surface is not None:return None
+        agent="copilot"
     try:
         if str(UUID(request_id))!=request_id:return None
         path=db_path()
@@ -40,10 +49,11 @@ def issue(request_id,channel,client_id=""):
         with closing(connect(path)) as db, db:
             row=db.execute("""SELECT m.delivery_status FROM request_metrics m
                 JOIN request_provenance p USING(request_id)
-                WHERE m.request_id=? AND m.agent='copilot' AND m.transport=?
+                WHERE m.request_id=? AND m.agent=? AND m.transport=?
+                AND (? IS NULL OR p.client_surface=?)
                 AND p.source_kind='agent_tool' AND m.reduction_estimate>0
                 AND m.before_estimate-m.after_estimate=m.reduction_estimate
-                AND m.fidelity_status='passed'""",(request_id,expected)).fetchone()
+                AND m.fidelity_status='passed'""",(request_id,agent,expected,surface,surface)).fetchone()
             if not row:return None
             if channel=="native_hook":
                 native=db.execute("SELECT reason FROM native_events WHERE request_id=?",(request_id,)).fetchone()

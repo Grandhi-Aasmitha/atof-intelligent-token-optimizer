@@ -123,7 +123,7 @@ class Universal:
         self.audit(grant,'candidate_returned' if outcome['accepted'] else 'original_returned',request_id=outcome['request_id'],before=outcome['before'],after=outcome['after'],features=outcome['features'],reason=outcome['reason'])
         if receipt is not None and outcome['accepted']:
             from .delivery_receipts import issue
-            issued=issue(outcome['request_id'],'mcp_bridge',grant.client_id)
+            issued=issue(outcome['request_id'],'mcp_bridge',grant.client_id,surface=grant.ide)
             if issued:receipt.update(issued)
         # Return evidence once. Detailed report stays in the local dashboard;
         # no extra model-facing duplicate report/structuredContent.
