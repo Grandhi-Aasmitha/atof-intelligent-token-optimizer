@@ -107,7 +107,7 @@ def test_vscode_archive_structure(tmp_path):
     archive(path,{"extension/package.json":json.dumps({"name":"atof-selection-optimizer","publisher":"atof-local","version":version,"engines":{"vscode":"^1.106.0"}}),
                   "extension.vsixmanifest":"fixture","[Content_Types].xml":"fixture",
                   "extension/extension.js":"fixture","extension/client.js":"fixture","extension/owned.js":"fixture",
-                  "extension/control-center.js":"fixture","extension/quick-controls.js":"fixture","extension/resources/atof.svg":"fixture",
+                  "extension/control-center.js":"fixture","extension/quick-controls.js":"fixture","extension/quick-webview.js":"fixture","extension/resources/atof.svg":"fixture",
                   **{prefix+name:data for name,data in RUNTIME_FILES.items()},
                   prefix+"runtime-manifest.json":RUNTIME_MANIFEST,
                   **python_fixture("extension/runtime/windows-python-x64/")})

@@ -70,7 +70,7 @@ def verify_vscode(path):
         required = {"extension.vsixmanifest", "[Content_Types].xml",
                     "extension/package.json", "extension/extension.js",
                     "extension/client.js", "extension/owned.js",
-                    "extension/control-center.js", "extension/quick-controls.js", "extension/resources/atof.svg"}
+                    "extension/control-center.js", "extension/quick-controls.js", "extension/quick-webview.js", "extension/resources/atof.svg"}
         require(required.issubset(names), "VSIX runtime files missing")
         pkg = json.loads(z.read("extension/package.json"))
         require(pkg["name"] == "atof-selection-optimizer" and pkg["publisher"] == "atof-local",

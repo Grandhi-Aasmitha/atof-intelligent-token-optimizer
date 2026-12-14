@@ -12,6 +12,7 @@ const universal=require('./universal-setup');
 const managed=require('./managed-runtime');
 const {createProvider}=require('./control-center');
 const quick=require('./quick-controls');
+const {createWebviewProvider}=require('./quick-webview');
 const {summary:usageSummary}=require('./usage-summary');
 const {claim:claimNotification}=require('./notification-dedupe');
 const config=()=>vscode.workspace.getConfiguration('atof');
@@ -93,19 +94,21 @@ async function controlStatus(status,onUpdate=()=>{}) {
     noteStatus('ATOF Status: UNAVAILABLE ('+reason+')');
   }
 }
-async function toggle(status,onUpdate=()=>{}) {
-  if(toggling)return;
+async function toggle(status,onUpdate=()=>{},expected) {
+  if(toggling)return false;
   toggling=true;++statusEpoch;
   try {
     trustedLocal();
-    const updated=await policy.changeControl(api);
+    const updated=await policy.changeControl(api,expected);
     await controlStatus(status,onUpdate);
-    vscode.window.showInformationMessage('ATOF '+updated.label+' confirmed by local engine. Supported agent paths only.');
+    if(expected===undefined)vscode.window.showInformationMessage('ATOF '+updated.label+' confirmed by local engine. Supported agent paths only.');
+    return true;
   } catch (error) {
     const reason=runtimeFailure(error);
     noteStatus('ATOF toggle failed: '+reason);
     await controlStatus(status,onUpdate);
     safeError('Could not change policy. '+reason);
+    return false;
   } finally {toggling=false;}
 }
 async function askAI(syntheticMode=false) {
@@ -249,9 +252,14 @@ function activate(ctx) {
   const agentBar=vscode.window.createStatusBarItem('atof.selectedAgent',vscode.StatusBarAlignment.Right,90);
   agentBar.name='ATOF selected agent';agentBar.command='atof.selectAgent';agentBar.show();
   let selected=quick.selectedAgent(ctx.workspaceState.get('atof.selectedAgent')),quickControl=null;
-  const quickProvider=quick.createQuickProvider(vscode,()=>({control:quickControl,agent:selected}));
-  const quickView=vscode.window.createTreeView('atof.quickControls',{treeDataProvider:quickProvider,showCollapseAll:false});
-  ctx.subscriptions.push(status,agentBar,quickProvider,quickView);
+  const quickProvider=createWebviewProvider(vscode,()=>({control:quickControl,agent:selected}),{
+    select:setSelectedAgent,
+    toggle:async expected=>{const ok=await toggle(status,renderQuick,expected);refreshCenter();return ok;},
+    toggleAgent:toggleCurrentAgent
+  });
+  ctx.subscriptions.push(status,agentBar,quickProvider,
+    vscode.window.registerWebviewViewProvider('atof.controlCenter',quickProvider.left),
+    vscode.window.registerWebviewViewProvider('atof.quickControls',quickProvider.right));
   function renderQuick(raw){
     quickControl=raw;
     const model=quick.describe(raw,selected);
@@ -265,19 +273,22 @@ function activate(ctx) {
       id,label:name,description:(id===selected?'Selected · ':'')+quick.describe(quickControl,id).scoped.label})),
       {title:'ATOF: Switch AI agent',placeHolder:'Select the agent you want to control'});
     if(!choice||!Object.hasOwn(quick.AGENTS,choice.id))return false;
-    await ctx.workspaceState.update('atof.selectedAgent',choice.id);
-    selected=choice.id;renderQuick(quickControl);
+    return setSelectedAgent(choice.id);
+  }
+  async function setSelectedAgent(id){
+    if(!Object.hasOwn(quick.AGENTS,id))return false;
+    await ctx.workspaceState.update('atof.selectedAgent',id);
+    selected=id;renderQuick(quickControl);
     refreshCenter();return true;
   }
-  async function toggleCurrentAgent(){
-    if(toggling)return;
+  async function toggleCurrentAgent(target=selected,expected){
+    if(toggling||target!==selected)return false;
     toggling=true;++statusEpoch;
-    const target=selected;
     try{
       trustedLocal();
-      const result=await policy.changeAgentControl(api,target);
-      noteStatus('ATOF '+quick.AGENTS[target]+' '+result.label+' · policy readback confirmed');
-    }catch(e){safeError(String(e.message||e));}
+      const result=await policy.changeAgentControl(api,target,expected);
+      noteStatus('ATOF '+quick.AGENTS[target]+' '+result.label+' · policy readback confirmed');return true;
+    }catch(e){safeError(String(e.message||e));return false;}
     finally{await refreshStatus();refreshCenter();toggling=false;}
   }
   async function connectSelectedAgent(){
@@ -318,7 +329,7 @@ function activate(ctx) {
     }
     return {version:require('./package.json').version,runtime,control,latest,copilot,agents,agentCapabilities,verification:verificationLabel,selectedAgent:selected};
   });
-  const centerView=vscode.window.createTreeView('atof.controlCenter',{treeDataProvider:centerProvider,showCollapseAll:false});
+  const centerView=vscode.window.createTreeView('atof.advancedControls',{treeDataProvider:centerProvider,showCollapseAll:false});
   ctx.subscriptions.push(centerView);
   const refreshCenter=()=>centerProvider.refresh();
   const offerRuntimeProvision=async installed=>{

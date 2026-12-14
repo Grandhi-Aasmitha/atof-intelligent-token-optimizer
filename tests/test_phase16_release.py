@@ -75,7 +75,7 @@ def make_release_input(root):
         "extension/extension.js": "code",
         "extension/client.js": "code",
         "extension/owned.js": "code",
-        "extension/control-center.js": "code", "extension/quick-controls.js": "code",
+        "extension/control-center.js": "code", "extension/quick-controls.js": "code", "extension/quick-webview.js": "code",
         "extension/resources/atof.svg": "icon",
         "extension/runtime/windows-x64/ATOF-Runtime.exe": runtime,
         **{"extension/runtime/windows-x64/"+name: content for name, content in runtime_files.items()

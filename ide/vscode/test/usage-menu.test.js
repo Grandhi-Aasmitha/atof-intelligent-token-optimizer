@@ -17,6 +17,7 @@ test('status bar provides dedicated controls and retains the usage menu action',
     window:{
       createStatusBarItem:(id)=>{const bar={id,show(){},dispose(){}};bars.push(bar);return bar;},
       createTreeView:()=>({dispose(){}}),
+      registerWebviewViewProvider:()=>({dispose(){}}),
       createOutputChannel:()=>({appendLine(){},show(){},dispose(){}}),
       showQuickPick:async(items,options)=>{menu={items,options};return items.find(i=>i.action==='atof.showValidation')},
       showErrorMessage:()=>{}

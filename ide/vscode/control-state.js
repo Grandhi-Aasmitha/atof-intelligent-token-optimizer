@@ -13,9 +13,10 @@ async function readControl(api){
   if(health?.status!=='ok')throw Error('Local optimization engine health check failed');
   return state(await api('/v1/control'));
 }
-async function changeControl(api){
+async function changeControl(api,expected){
   const before=await readControl(api);
   if(before.locked)throw Error(before.reason);
+  if(expected!==undefined&&before.enabled!==expected)throw Error('Optimization state changed; refresh and retry');
   const wanted=!before.enabled;
   const written=state(await api('/v1/control/enabled','PUT',{enabled:wanted},{'X-ATOF-Control':'1'}));
   if(written.locked||written.enabled!==wanted)throw Error(written.locked?written.reason:'Optimization change was not confirmed');
@@ -36,10 +37,11 @@ async function readAgentControl(api,agent){
   if((await api('/health'))?.status!=='ok')throw Error('Engine unavailable');
   return agentState(await api('/v1/control'),agent);
 }
-async function changeAgentControl(api,agent){
+async function changeAgentControl(api,agent,expected){
   if(!['copilot','codex','claude'].includes(agent))throw Error('Unsupported agent');
   const before=await readAgentControl(api,agent);
   if(before.locked)throw Error(before.reason);
+  if(expected!==undefined&&before.enabled!==expected)throw Error('Agent policy changed; refresh and retry');
   const wanted=!before.enabled;
   const written=agentState(await api('/v1/control/agents/'+agent,'PUT',{enabled:wanted},{'X-ATOF-Control':'1'}),agent);
   if(written.locked||written.enabled!==wanted)throw Error('Agent policy change not confirmed');

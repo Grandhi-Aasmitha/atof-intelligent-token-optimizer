@@ -59,17 +59,18 @@ provisioning attempt is added.
 
 ## Daily use
 
-VS Code 1.106 or newer: ATOF remains in the left Activity Bar. Click its
-Open ATOF Quick Controls row to reveal the right Secondary Side Bar (ATOF).
-Click ATOF ON/OFF at the bottom right to toggle the global backend policy.
-Click the adjacent agent label or the right panel Agent row to choose GitHub
-Copilot, Codex or Claude Code; the choice is saved for this workspace. The
-selected agent's own ON/OFF row controls only that agent. Global OFF and
-enterprise restrictions take precedence. Switching the selected agent does
-not change the native chat provider, enable other agents, or create a new
-connection. Use Connect Selected Agent for authorized one-time onboarding.
-VS Code controls the side bar visibility and placement; use ATOF: Show Quick
-Controls if hidden. The existing usage and diagnostics commands remain.
+VS Code 1.106 or newer: ATOF remains in the left Activity Bar. Its compact
+theme-aware webview has one global optimization switch, an agent dropdown,
+runtime status and View Console. Select Open right to show the same controls
+in the Secondary Side Bar. Both views and the bottom-right status use confirmed
+backend state. Click ATOF ON/OFF at the bottom right to toggle globally.
+Select GitHub Copilot, Codex or Claude Code from the dropdown; selection is saved
+for the workspace. Gemini is disabled until its IDE integration is supported.
+Settings contains the selected agent's independent switch, one-time Connect,
+local test, usage, advanced controls and diagnostics. Global OFF and enterprise
+restrictions win; selecting an agent never changes native chat provider or
+silently grants access. The advanced tree is collapsed by default. VS Code
+controls sidebar placement; use ATOF: Show Quick Controls if hidden.
 
 Toggle ATOF ON/OFF in the status bar or IntelliJ tool window. ON confirms
 the effective local policy, not universal AI-agent prompt interception.

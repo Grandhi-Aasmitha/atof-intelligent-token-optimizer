@@ -37,3 +37,11 @@ test('selected agent switch reads back and cannot override global OFF',async()=>
  c.settings.enabled=false;c.agent_states.codex.effective_enabled=false;c.agent_states.claude.effective_enabled=false;
  await assert.rejects(changeAgentControl(api,'codex'),/disabled/);assert.equal(writes,1);
 });
+
+test('stale webview expected policy is rejected without writing',async()=>{
+ const {changeControl,changeAgentControl}=require('../control-state');let writes=0;
+ const api=async(route,method)=>{if(method==='PUT')writes++;return route==='/health'?{status:'ok'}:{available:true,settings:{enabled:true},agent_states:{codex:{local_enabled:true,effective_enabled:true}}}};
+ await assert.rejects(changeControl(api,false),/changed/);
+ await assert.rejects(changeAgentControl(api,'codex',false),/changed/);
+ assert.equal(writes,0);
+});
