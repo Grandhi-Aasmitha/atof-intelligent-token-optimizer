@@ -12,6 +12,8 @@ from typing import Literal
 
 IDE = Literal["auto", "intellij", "vscode", "eclipse", "web", "other"]
 Agent = Literal["auto", "copilot", "codex", "claude", "chatgpt", "gemini", "other"]
+ScopedAgent = Literal['copilot','codex','claude']
+SCOPED_AGENTS = ('copilot','codex','claude')
 
 class ControlSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -33,6 +35,7 @@ def _connect(path):
           singleton INTEGER PRIMARY KEY CHECK(singleton=1),
           enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
           preferred_ide TEXT NOT NULL, preferred_agent TEXT NOT NULL)""")
+        conn.execute("CREATE TABLE IF NOT EXISTS agent_switches (agent TEXT PRIMARY KEY CHECK(agent IN ('copilot','codex','claude')), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)))")
         return conn
     except BaseException:
         conn.close()
@@ -71,6 +74,25 @@ def set_enabled(enabled):
           ON CONFLICT(singleton) DO UPDATE SET enabled=excluded.enabled""", (int(enabled),))
 
 
+def read_agent_switches():
+    path=control_path()
+    values={agent:True for agent in SCOPED_AGENTS}
+    if not path.exists():return values
+    with closing(_connect(path)) as conn:
+        for agent,value in conn.execute("SELECT agent,enabled FROM agent_switches"):
+            if agent not in SCOPED_AGENTS or value not in (0,1):raise ValueError("Invalid agent policy")
+            values[agent]=bool(value)
+    return values
+
+
+def set_agent_enabled(agent,enabled):
+    if agent not in SCOPED_AGENTS or type(enabled) is not bool:
+        raise ValueError("Invalid agent switch")
+    with closing(_connect(control_path())) as conn,conn:
+        conn.execute("INSERT INTO agent_switches VALUES (?,?) ON CONFLICT(agent) DO UPDATE SET enabled=excluded.enabled",
+                     (agent,int(enabled)))
+
+
 def snapshot():
     try:
         settings = read_settings()
@@ -79,12 +101,16 @@ def snapshot():
         # Central OFF is an additional gate; central ON never overrides local OFF.
         effective_settings = settings.model_dump()
         effective_settings["enabled"] = settings.enabled and enterprise["enabled"]
-        return {"settings":effective_settings, "local_enabled":settings.enabled,
+        scoped=read_agent_switches()
+        agent_states={agent:{"local_enabled":enabled,"effective_enabled":enabled and effective_settings["enabled"]}
+                      for agent,enabled in scoped.items()}
+        return {"settings":effective_settings, "local_enabled":settings.enabled, "agent_states":agent_states,
                 "available":True, "error":None,
                 "enterprise_policy":enterprise,
                 "connection_verified":False, "scope":"updated local HTTP and MCP request paths"}
     except (OSError, sqlite3.Error, ValueError):
         return {"settings":ControlSettings(enabled=False).model_dump(), "available":False,
+                "agent_states":{agent:{"local_enabled":None,"effective_enabled":False} for agent in SCOPED_AGENTS},
                 "error":"Local control settings unavailable; normal optimization disabled.",
                 "connection_verified":False, "scope":"updated local HTTP and MCP request paths"}
 
@@ -97,6 +123,6 @@ def effective_request(request, *, diagnostic=False):
     state = snapshot()
     if not state["available"]:
         return request.model_copy(update={"optimization_enabled":False}), "settings_unavailable"
-    if not state["settings"]["enabled"]:
+    if not state["settings"]["enabled"] or (request.agent in SCOPED_AGENTS and not state["agent_states"][request.agent]["effective_enabled"]):
         return request.model_copy(update={"optimization_enabled":False}), "disabled"
     return request, "enabled" if request.optimization_enabled else "request_disabled"

@@ -7,9 +7,10 @@ from dataclasses import dataclass
 from .control import snapshot
 from .legacy.tokens import estimate_text
 
-def policy_enabled():
+def policy_enabled(agent=None):
     s=snapshot()
-    return s["available"] and s["settings"]["enabled"]
+    return (s["available"] and s["settings"]["enabled"] and
+            (agent not in ("copilot","codex","claude") or s["agent_states"][agent]["effective_enabled"]))
 
 @dataclass(frozen=True)
 class DeliveryDecision:

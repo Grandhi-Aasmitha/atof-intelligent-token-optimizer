@@ -47,7 +47,11 @@ def main(event_name=None):
         if identity.get("schema")!=config["schema"] or identity.get("id")!=config.get("id") or identity.get("port")!=config.get("port"):return {}
     with opener.open(base.rstrip("/")+"/v1/control",timeout=2) as res:
         state=json.load(res)
-    if state.get("available") is not True or state.get("settings",{}).get("enabled") is not True:return {}
+    def allowed(state):
+        scoped=state.get("agent_states")
+        return (state.get("available") is True and state.get("settings",{}).get("enabled") is True
+                and (scoped is None or scoped.get("copilot",{}).get("effective_enabled") is True))
+    if not allowed(state):return {}
     workspace_ref=digest(os.path.normcase(str(workspace)))
     out={"event":name,"session_ref":digest(workspace_ref+":"+sid),"workspace_ref":workspace_ref}
     # Only use an explicit host ID when supplied. Do not infer turn identity from time or prompt text.
@@ -83,7 +87,7 @@ def main(event_name=None):
         # Recheck the policy immediately before emitting the replacement.
         with opener.open(base.rstrip("/")+"/v1/control",timeout=2) as res:
             latest=json.load(res)
-        if latest.get("available") is not True or latest.get("settings",{}).get("enabled") is not True:return {}
+        if not allowed(latest):return {}
         receipt=response.get("handoff_receipt")
         if isinstance(receipt,dict) and set(receipt)=={"request_id","challenge"}:
             _pending_handoff=(opener,base,receipt)

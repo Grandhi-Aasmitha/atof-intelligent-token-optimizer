@@ -96,6 +96,10 @@
         "title": "ATOF: Forget Cloud Credential"
       },
       {
+        "command": "atof.toggleAgentOptimization",
+        "title": "ATOF: Toggle Selected Agent Optimization"
+      },
+      {
         "command": "atof.setupEmbeddedPython",
         "title": "ATOF: Set Up Embedded Python Runtime"
       },

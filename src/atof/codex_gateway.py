@@ -19,7 +19,11 @@ from fastapi.responses import Response, StreamingResponse
 from .models import OptimizeRequest, OptimizationReport, OptimizeResponse
 from .service import optimize
 from .legacy.tokens import estimate_text
-from .native_runtime import enabled, _ERROR
+from .native_runtime import _ERROR
+from .delivery import policy_enabled
+
+def enabled():
+    return policy_enabled("codex")
 from .universal_security import contains_sensitive
 from .security_guard import INDIRECT
 from .analytics import record, record_usage

@@ -22,3 +22,18 @@ test('unconfirmed write/readback is never success',async()=>{
  await assert.rejects(changeControl(async(route)=>route==='/health'?{status:'ok'}:control(false)),/not confirmed/);
  await assert.rejects(changeControl(async(route,method)=>route==='/health'?{status:'ok'}:control(method==='PUT')),/changed before confirmation/);
 });
+
+test('selected agent switch reads back and cannot override global OFF',async()=>{
+ const {changeAgentControl,agentState}=require('../control-state');
+ const c={available:true,settings:{enabled:true},agent_states:{codex:{local_enabled:true,effective_enabled:true},claude:{local_enabled:true,effective_enabled:true}}};
+ let writes=0;
+ const api=async(route,method,body)=>{
+   if(route==='/health')return {status:'ok'};
+   if(method==='PUT'){assert.equal(route,'/v1/control/agents/codex');writes++;c.agent_states.codex={local_enabled:body.enabled,effective_enabled:body.enabled}}
+   return c;
+ };
+ assert.equal((await changeAgentControl(api,'codex')).label,'OFF');
+ assert.equal(agentState(c,'claude').label,'ON');
+ c.settings.enabled=false;c.agent_states.codex.effective_enabled=false;c.agent_states.claude.effective_enabled=false;
+ await assert.rejects(changeAgentControl(api,'codex'),/disabled/);assert.equal(writes,1);
+});

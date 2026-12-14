@@ -90,3 +90,23 @@ def test_dashboard_contains_control_not_manual_form(local):
         assert text in html
     assert 'id="evidence"' not in html
     assert 'Manual optimization test' not in html
+
+
+def test_agent_policy_is_scoped_and_global_off_wins(local):
+    from atof.control import snapshot
+    from atof.adapters import adapter_for_mcp
+    req=OptimizeRequest(**PAYLOAD)
+    url="/v1/control/agents/codex"
+    assert local.put(url,json={"enabled":False}).status_code==403
+    response=local.put(url,json={"enabled":False},headers=HEADERS)
+    assert response.status_code==200
+    assert response.json()["agent_states"]["codex"]=={"local_enabled":False,"effective_enabled":False}
+    assert not adapter_for_mcp("codex").tool(req).report.executed_features
+    assert adapter_for_mcp("copilot").tool(req).report.executed_features
+    assert adapter_for_mcp("claude").tool(req).report.executed_features
+    set_control(local,False)
+    assert local.put(url,json={"enabled":True},headers=HEADERS).json()["agent_states"]["codex"]["effective_enabled"] is False
+    assert not any(x["effective_enabled"] for x in snapshot()["agent_states"].values())
+    set_control(local,True)
+    assert adapter_for_mcp("codex").tool(req).report.executed_features
+    assert local.put("/v1/control/agents/unknown",json={"enabled":True},headers=HEADERS).status_code==422

@@ -82,7 +82,7 @@ class AgentAdapter:
         candidate = response.optimized_context
         prepared = assemble(bound.task, candidate) if candidate else original
         gate=choose(original,prepared if candidate else None,eligible=True,fidelity=response.report.fidelity_status,
-                    features=response.report.executed_features,enabled=response.report.control_policy=='enabled' and policy_enabled())
+                    features=response.report.executed_features,enabled=response.report.control_policy=='enabled' and policy_enabled(self.spec.agent))
         before,after=gate.before,gate.after
         if not gate.accepted:
             response = _clear(response, "owned_payload_prepared",
@@ -107,7 +107,7 @@ class AgentAdapter:
             raise TypeError("Sender must be callable")
         prepared = self.prepare(request, persist=False)
         response = prepared.response
-        if response.optimized_context is not None and not policy_enabled():
+        if response.optimized_context is not None and not policy_enabled(self.spec.agent):
             # Recheck the shared policy immediately before sending.
             prepared=self.prepare(request.model_copy(update={'optimization_enabled':False}),persist=False)
             response=prepared.response

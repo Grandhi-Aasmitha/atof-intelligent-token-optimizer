@@ -36,7 +36,7 @@ def optimize(request: OptimizeRequest, *, transport: str = "http_api", record_me
     response = run_pipeline(request, decisions, report, _engines)
     if response.optimized_context is not None and policy != 'diagnostic':
         from .delivery import policy_enabled, discard
-        if not policy_enabled():
+        if not policy_enabled(request.agent):
             discard(response,'policy_disabled_before_delivery')
             report.control_policy='disabled'
             report.delivery_status='not_attempted'

@@ -18,6 +18,11 @@ final class AtofClient {
         JsonObject body=new JsonObject();body.addProperty("enabled",enabled);
         return call("/v1/control/enabled","PUT",body,Map.of("X-ATOF-Control","1"));
     }
+    JsonObject agentEnabled(String agent,boolean enabled) throws Exception {
+        if(!java.util.Set.of("copilot","codex","claude").contains(agent))throw new IllegalArgumentException("Unsupported agent");
+        JsonObject body=new JsonObject();body.addProperty("enabled",enabled);
+        return call("/v1/control/agents/"+agent,"PUT",body,Map.of("X-ATOF-Control","1"));
+    }
     JsonObject verify() throws Exception {
         JsonObject report=call("/v1/verification/quick","POST",new JsonObject(),Map.of("X-ATOF-Control","1"));
         return report;

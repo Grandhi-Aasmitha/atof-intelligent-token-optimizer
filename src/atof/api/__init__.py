@@ -368,6 +368,18 @@ def put_control_enabled(settings: ControlSwitch, request: Request):
     return snapshot()
 
 
+# Scoped policy is an additional gate, never an override of global OFF.
+from ..control import ScopedAgent, set_agent_enabled
+
+@app.put('/v1/control/agents/{agent}')
+def put_agent_control(agent:ScopedAgent,settings:ControlSwitch,request:Request):
+    _local_control_access(request,write=True)
+    try:set_agent_enabled(agent,settings.enabled)
+    except (OSError,ValueError,__import__('sqlite3').Error):
+        raise HTTPException(503,"Could not save agent policy") from None
+    return snapshot()
+
+
 # Phase 9: browser-owned requests only. No extension-origin exemption.
 from ..browser import BrowserRequest
 from fastapi.responses import Response

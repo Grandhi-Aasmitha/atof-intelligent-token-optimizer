@@ -37,7 +37,7 @@ _TERMINALS = {"bash","powershell","run_in_terminal","terminal","shell"}
 _TASKS = {"test_output":"Analyze test results", "error_output":"Analyze error diagnostics"}
 
 def enabled():
-    return policy_enabled()
+    return policy_enabled("copilot")
 
 def terminal_body(value):
     match=_FOOTER.search(value)

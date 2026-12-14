@@ -38,6 +38,7 @@ final class Phase18Actions implements Disposable {
         add("Set Up Embedded Python Runtime",this::setupEmbeddedPython);
         add("Set Up Approved Python Runtime",this::setupApprovedPython);
         add("Check for Runtime Updates",this::updateRuntime);
+        add("Toggle Selected Agent Optimization",this::toggleAgent);
         add("Verify ATOF",this::verify);
         add("View Diagnostics",this::diagnostics);
         add("View Validation Report",this::validationReport);
@@ -55,6 +56,28 @@ final class Phase18Actions implements Disposable {
     private void add(String label,Runnable action){
         JButton button=new JButton(label);button.setAlignmentX(Component.LEFT_ALIGNMENT);button.addActionListener(e->action.run());
         panel.add(button);panel.add(Box.createVerticalStrut(7));
+    }
+    private static boolean scopedState(JsonObject value,String agent){
+        if(!value.get("available").getAsBoolean()||!value.getAsJsonObject("settings").get("enabled").getAsBoolean())
+            throw new IllegalStateException("Global optimization is OFF or blocked; agent switch cannot override it");
+        var scope=value.getAsJsonObject("agent_states").getAsJsonObject(agent);
+        var local=scope.getAsJsonPrimitive("local_enabled");var effective=scope.getAsJsonPrimitive("effective_enabled");
+        if(!local.isBoolean()||!effective.isBoolean()||local.getAsBoolean()!=effective.getAsBoolean())
+            throw new IllegalStateException("Invalid agent policy");
+        return effective.getAsBoolean();
+    }
+    private void toggleAgent(){
+        if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project)){Messages.showErrorDialog(project,"Open a trusted project first","ATOF");return;}
+        String[] agents={"copilot","codex","claude"};
+        String agent=(String)JOptionPane.showInputDialog(panel,"Select the agent policy to toggle","ATOF",JOptionPane.QUESTION_MESSAGE,null,agents,agents[0]);
+        if(agent==null)return;
+        run("start",()->{
+            var client=UniversalSetup.client();
+            boolean wanted=!scopedState(client.control(),agent);
+            if(scopedState(client.agentEnabled(agent,wanted),agent)!=wanted||scopedState(client.control(),agent)!=wanted)
+                throw new IllegalStateException("Agent policy readback failed");
+            return agent+" "+(wanted?"ON":"OFF")+" · policy confirmed; agent configuration and delivery separate";
+        });
     }
     private void connectAgent(String[] surfaces){
         String surface=(String)JOptionPane.showInputDialog(panel,"Select the local host surface to configure.","Connect ATOF agent",JOptionPane.QUESTION_MESSAGE,null,surfaces,surfaces[0]);

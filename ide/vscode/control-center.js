@@ -32,6 +32,7 @@ function buildRows(state = {}) {
   }
   const policy=runtime?.connected===true?controlState(state.control):{label:'UNAVAILABLE',reason:'Runtime connection not verified',locked:true};
   if(!runtime?.connected)push('python-setup','Set Up Approved Python Runtime','Optional separately authorized CPython 3.11 deployment','atof.setupApprovedPython');
+  push("agent-policy","Agent optimization policy",["copilot","codex","claude"].map(a=>a+" "+(state.control?.agent_states?.[a]?.effective_enabled===true?"ON":state.control?.agent_states?.[a]?.effective_enabled===false?"OFF":"unknown")).join(" · "),"atof.toggleAgentOptimization");
   push('policy', 'Optimization', policy.label==='ON'?'ON · supported paths are eligible':policy.label==='OFF'?'OFF · transformations disabled':policy.label+' · '+policy.reason, policy.locked?undefined:'atof.toggleOptimization');
 
   const latest = state.latest;

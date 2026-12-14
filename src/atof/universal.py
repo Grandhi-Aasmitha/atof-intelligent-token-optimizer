@@ -34,9 +34,9 @@ def result(text, error=False):
     return {'content':[{'type':'text','text':text}], 'isError':error}
 
 class ExistingEngine:
-    def enabled(self):
+    def enabled(self,agent=None):
         from .delivery import policy_enabled
-        return policy_enabled()
+        return policy_enabled(agent)
 
     def optimize(self, task, kind, files, agent="copilot", client_surface=None):
         from .models import OptimizeRequest
@@ -50,11 +50,11 @@ class ExistingEngine:
         response=optimize(req,transport='mcp_explicit',source_kind='agent_tool',record_metrics=False)
         r=response.report
         gate=finalize(response,original,response.optimized_context,eligible=True,
-                      enabled=self.enabled(),accepted_status='mcp_tool_result_returned',
+                      enabled=self.enabled(agent),accepted_status='mcp_tool_result_returned',
                       rejected_status='observed_only')
         # Recheck OFF before recording or returning. ATOF cannot revoke a result
         # that was already sent to a client before a concurrent policy change.
-        if not self.enabled():
+        if not self.enabled(agent):
             return None
         try:record(response,client_surface=client_surface)
         except (OSError,ValueError,RuntimeError,sqlite3.Error):pass
@@ -73,15 +73,17 @@ class Universal:
         security_id=invocation_id or str(uuid4())
         def authorized():
             return still_authorized is None or still_authorized()
+        def enabled():
+            return self.engine.enabled(grant.agent) if isinstance(self.engine,ExistingEngine) else self.engine.enabled()
         def blocked(reason):
             self.audit(grant,'security_blocked',request_id=security_id,reason=reason)
             return result('ATOF security policy rejected this operation.',True)
         if not authorized():return blocked('authorization_changed')
         if name=='atof_status' and not args:
             self.audit(grant,'status')
-            return result('ATOF is ON' if self.engine.enabled() else 'ATOF is OFF; use normal authorized tools.')
+            return result('ATOF is ON' if enabled() else 'ATOF is OFF; use normal authorized tools.')
         if name!='atof_read_context':return blocked('tool_not_authorized')
-        if not self.engine.enabled():
+        if not enabled():
             self.audit(grant,'skipped',request_id=security_id,reason='disabled_or_unavailable')
             return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         try:
@@ -95,7 +97,7 @@ class Universal:
             files=[];total=0
             for p in paths:
                 if not authorized():return blocked('authorization_changed')
-                if not self.engine.enabled():raise PermissionError('Disabled')
+                if not enabled():raise PermissionError('Disabled')
                 content=read_approved(grant.root,p,grant.root_id)
                 if INDIRECT.search(content):return blocked('untrusted_instruction_pattern')
                 total+=len(content.encode('utf-8'))
@@ -105,7 +107,7 @@ class Universal:
             self.audit(grant,'skipped',request_id=security_id,reason='evidence_rejected')
             return result('ATOF cannot read the requested evidence within the approved scope. Use authorized IDE tools if appropriate.',True)
         if not authorized():return blocked('authorization_changed')
-        if not self.engine.enabled():return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
+        if not enabled():return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         try:
             if isinstance(self.engine,ExistingEngine):
                 outcome=self.engine.optimize(data.task,data.kind,files,agent=grant.agent,client_surface=grant.ide)
@@ -114,7 +116,7 @@ class Universal:
         except Exception:
             self.audit(grant,'skipped',request_id=security_id,reason='optimizer_failed')
             return result('ATOF optimization failed. Use normal authorized IDE tools.',True)
-        if outcome is None or not self.engine.enabled():
+        if outcome is None or not enabled():
             self.audit(grant,'skipped',request_id=security_id,reason='disabled_before_delivery')
             return result('ATOF is OFF or unavailable. Use normal authorized IDE tools.')
         if not authorized():return blocked('authorization_changed')
