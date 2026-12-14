@@ -21,6 +21,8 @@ test('static UI has nonce CSP, real switches and no Gemini enablement',()=>{
  assert.match(page,/Settings/);assert.ok(!page.includes('__NONCE__'));
  assert.ok(!valid({action:'exec',command:'workbench.action.terminal.new'}));
  assert.ok(!valid({action:'select',agent:'gemini'}));
+ assert.ok(!valid({action:'select',agent:['codex']}));
+ assert.ok(!page.includes(' style='));
  assert.ok(!valid({action:'toggle',expected:'true'}));
  assert.ok(!valid({action:'console',command:'evil'}));
 });

@@ -276,7 +276,7 @@ function activate(ctx) {
     return setSelectedAgent(choice.id);
   }
   async function setSelectedAgent(id){
-    if(!Object.hasOwn(quick.AGENTS,id))return false;
+    if(typeof id!=='string'||!Object.hasOwn(quick.AGENTS,id))return false;
     await ctx.workspaceState.update('atof.selectedAgent',id);
     selected=id;renderQuick(quickControl);
     refreshCenter();return true;
