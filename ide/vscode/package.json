@@ -118,6 +118,10 @@
       {
         "command": "atof.validateCopilot",
         "title": "ATOF: Validate Copilot Dispatch (Synthetic)"
+      },
+      {
+        "command": "atof.validateAgentDispatch",
+        "title": "ATOF: Validate Codex or Claude Dispatch (Synthetic A/B)"
       }
     ],
     "configuration": {

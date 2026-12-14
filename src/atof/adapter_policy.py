@@ -16,6 +16,8 @@ class AdapterSpec:
 SPECS = (
     AdapterSpec("vscode_chat_tool", "copilot", "VS Code Copilot Chat tool", "vscode_chat_tool", "candidate_only", "Agent-selected source retrieval; not native prompt replacement"),
     AdapterSpec("codex_gateway", "codex", "Approved local Responses gateway", "owned_adapter", "owned_preparation", "Opt-in API-key preview; only provenance-correlated fresh diagnostic output; no subscription interception"),
+    AdapterSpec("codex_cli_owned", "codex", "Installed Codex CLI", "owned_adapter", "owned_preparation", "Explicit synthetic dispatch and host usage validation"),
+    AdapterSpec("claude_cli_owned", "claude", "Installed Claude CLI", "owned_adapter", "owned_preparation", "Explicit synthetic dispatch and host usage validation"),
     AdapterSpec("application_sdk", "custom_api", "Owned AI application SDK / REST", "owned_adapter", "owned_preparation", "Typed evidence; explicit SDK dispatch and runtime controls"),
     AdapterSpec("local_api", "custom_api", "Owned application", "http_api", "candidate_only", "Existing explicit candidate API"),
     AdapterSpec("vscode_copilot_model", "copilot", "VS Code Language Model API", "owned_adapter", "owned_preparation", "Extension-owned single-turn input; not native chat interception"),

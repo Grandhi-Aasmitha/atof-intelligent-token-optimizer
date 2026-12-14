@@ -40,6 +40,7 @@ final class Phase18Actions implements Disposable {
         add("Check for Runtime Updates",this::updateRuntime);
         add("Toggle Selected Agent Optimization",this::toggleAgent);
         add("Verify ATOF",this::verify);
+        add("Validate Codex or Claude Dispatch (Synthetic A/B)",this::validateAgentDispatch);
         add("View Diagnostics",this::diagnostics);
         add("View Validation Report",this::validationReport);
         add("Disconnect Copilot",()->UniversalSetup.disconnect(project,panel,refresh));
@@ -140,6 +141,38 @@ final class Phase18Actions implements Disposable {
         if(Messages.showYesNoDialog(project,updatePrompt,"ATOF Runtime Update",Messages.getQuestionIcon())!=Messages.YES)return;
         String targetVersion=bundled;
         run("start",()->{try{ManagedRuntime.Install result=ManagedRuntime.provision(bundle);return "Runtime updated and connected · "+targetVersion+" · ID "+result.id()+" · port "+result.port();}catch(Exception e){return "Runtime update blocked or rolled back · "+e.getMessage();}});
+    }
+    private void validateAgentDispatch(){
+        if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project)){Messages.showErrorDialog(project,"Open a trusted local project first","ATOF");return;}
+        String[] agents={"codex","claude"};
+        String agent=(String)JOptionPane.showInputDialog(panel,"Select installed CLI","ATOF",JOptionPane.QUESTION_MESSAGE,null,agents,agents[0]);
+        if(agent==null)return;
+        String model=JOptionPane.showInputDialog(panel,"Enter the explicit supported model ID");
+        if(model==null||!model.matches("[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}"))return;
+        String[] orders={"AB","BA"};
+        String order=(String)JOptionPane.showInputDialog(panel,"AB = OFF then ON; BA = ON then OFF","ATOF",JOptionPane.QUESTION_MESSAGE,null,orders,orders[0]);
+        if(order==null)return;
+        if(Messages.showYesNoDialog(project,"Run two synthetic requests via your approved CLI account? This may consume quota. No project input is supplied; host policies remain in effect.","ATOF CLI Validation",Messages.getQuestionIcon())!=Messages.YES)return;
+        run("diagnostics",()->{
+            if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project))throw new IllegalStateException("Project trust changed");
+            ManagedRuntime.Install m=ManagedRuntime.ensure(false);
+            java.util.List<String> command=new java.util.ArrayList<>();
+            command.add(m.python().toString());
+            command.addAll(m.packaged()?java.util.List.of("agent-dispatch"):java.util.List.of("-I","-m","atof.agent_dispatch"));
+            command.addAll(java.util.List.of("--agent",agent,"--model",model,"--order",order,"--confirm"));
+            Path output=Files.createTempFile("atof-validation-", ".json");
+            Process process=null;
+            try{
+                process=new ProcessBuilder(command).directory(new java.io.File(System.getProperty("user.home")))
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).redirectOutput(output.toFile()).start();
+                if(!process.waitFor(390,java.util.concurrent.TimeUnit.SECONDS)||process.exitValue()!=0||Files.size(output)>65536)
+                    throw new IllegalStateException("CLI validation blocked or failed; no automatic retry");
+                String result=Files.readString(output);
+                com.google.gson.JsonParser.parseString(result).getAsJsonObject();
+                com.intellij.openapi.diagnostic.Logger.getInstance(Phase18Actions.class).info("ATOF synthetic CLI comparison: "+result);
+                return result;
+            }finally{if(process!=null&&process.isAlive())process.destroyForcibly();Files.deleteIfExists(output);}
+        });
     }
     private void verify(){
         verification.setText("Verification: running local Phase 13 checks");
