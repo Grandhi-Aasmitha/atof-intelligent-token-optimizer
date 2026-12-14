@@ -30,6 +30,8 @@
             <zipfileset dir="${project.build.directory}/plugin-dependencies" includes="gson-*.jar" prefix="atof-intellij/lib"/>
             <zipfileset dir="${atof.runtime.bundle}" includes="**/*" prefix="atof-intellij/runtime/windows-x64"/>
             <zipfileset dir="${project.basedir}/../../packaging/windows/python-runtime" includes="**/*" prefix="atof-intellij/runtime/windows-python-x64"/>
+            <zipfileset dir="${project.basedir}/../../packaging/windows/embedded-runtime" includes="**/*" prefix="atof-intellij/runtime/windows-embedded-x64" erroronmissingdir="false"/>
+            <zipfileset file="${project.basedir}/../../packaging/windows/embedded_setup.ps1" prefix="atof-intellij/runtime"/>
           </zip>
         </target></configuration></execution>
       </executions>

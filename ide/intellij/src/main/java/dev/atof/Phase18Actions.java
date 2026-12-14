@@ -35,6 +35,7 @@ final class Phase18Actions implements Disposable {
     }
     void install(){
         add("Start or Resume Runtime",this::startRuntime);
+        add("Set Up Embedded Python Runtime",this::setupEmbeddedPython);
         add("Set Up Approved Python Runtime",this::setupApprovedPython);
         add("Check for Runtime Updates",this::updateRuntime);
         add("Verify ATOF",this::verify);
@@ -78,6 +79,11 @@ final class Phase18Actions implements Disposable {
             });
         });
     }
+    private void setupEmbeddedPython(){
+        if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project)){Messages.showErrorDialog(project,"Open a trusted local project first.","ATOF Runtime");return;}
+        if(Messages.showYesNoDialog(project,"Initialize the separately approved embedded Python runtime? No existing installation will be replaced.","ATOF Embedded Python",Messages.getQuestionIcon())!=Messages.YES)return;
+        run("start",()->{var installed=ApprovedPythonRuntime.setupEmbedded();return "Embedded Python runtime connected · port "+installed.port();});
+    }
     private void setupApprovedPython(){
         if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project)){Messages.showErrorDialog(project,"Open a trusted local project first.","ATOF Python Setup");return;}
         if(Messages.showYesNoDialog(project,"Set up the separately approved CPython 3.11 runtime from the offline wheel bundle? This is not a fallback from an executable denial.","ATOF Python Setup",Messages.getQuestionIcon())!=Messages.YES)return;
@@ -87,6 +93,7 @@ final class Phase18Actions implements Disposable {
         boolean provisioningConsent;
         ManagedRuntime.Install found;
         try{found=ManagedRuntime.discover();}catch(Exception e){Messages.showErrorDialog(project,e.getMessage(),"ATOF Runtime");return;}
+        if(found==null&&ApprovedPythonRuntime.embeddedAvailable()){setupEmbeddedPython();return;}
         provisioningConsent=found==null||"INCOMPLETE".equals(found.state());
         if(provisioningConsent&&Messages.showYesNoDialog(project,found==null?"Install the ATOF runtime bundled with this plugin? Windows publisher approval and your organization's policy will be verified before any runtime executable is launched. Files will be placed under %LOCALAPPDATA%\\ATOF\\runtime.":"ATOF registration exists, but its runtime executable is missing. Repair it from the approved plugin bundle? Existing runtime identity, analytics and configuration will be preserved.","ATOF Runtime Provisioning",Messages.getQuestionIcon())!=Messages.YES)return;
         run("start",()->{

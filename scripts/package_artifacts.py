@@ -61,6 +61,7 @@ def verify_intellij(path):
                   and name != prefix + "runtime-manifest.json"}
         verify_bundled_runtime(bundle, outer.read(prefix + "runtime-manifest.json"))
         verify_python_bundle(outer, names, "atof-intellij/runtime/windows-python-x64/")
+        verify_embedded_bundle(outer,names,"atof-intellij/runtime/")
 
 
 def verify_vscode(path):
@@ -88,6 +89,38 @@ def verify_vscode(path):
                   and name != prefix + "runtime-manifest.json"}
         verify_bundled_runtime(bundle, z.read(prefix + "runtime-manifest.json"))
         verify_python_bundle(z, names, "extension/runtime/windows-python-x64/")
+        verify_embedded_bundle(z,names,"extension/runtime/")
+
+
+def verify_embedded_bundle(archive,names,runtime_prefix):
+    prefix=runtime_prefix+"windows-embedded-x64/"
+    manifest_name=prefix+"embedded-manifest.json"
+    if manifest_name not in names:
+        require(os.getenv("ATOF_REQUIRE_EMBEDDED")!="1","Embedded runtime missing")
+        return None
+    raw=archive.read(manifest_name)
+    require(len(raw)<=4*1024*1024,"Embedded manifest too large")
+    m=json.loads(raw)
+    expected=__import__("tomllib").loads((ROOT/"pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    require(m.get("schema")=="atof-embedded-python/1" and m.get("runtime_version")==expected
+            and m.get("architecture")=="windows-x64" and m.get("python")=="3.14.11",
+            "Embedded runtime compatibility mismatch")
+    entries=m.get("files")
+    actual={n[len(prefix):] for n in names if n.startswith(prefix) and not n.endswith("/") and n!=manifest_name}
+    required={"venv/Scripts/python.exe","venv/Scripts/python314.dll","venv/Scripts/python314.zip",
+              "venv/Scripts/python314._pth","venv/Lib/site-packages/atof/runtime.py",
+              "venv/Lib/site-packages/atof/embedded_runtime.py"}
+    require(isinstance(entries,dict) and set(entries)==actual and required.issubset(actual),
+            "Embedded runtime file inventory mismatch")
+    total=0
+    for name,metadata in entries.items():
+        data=archive.read(prefix+name);total+=len(data)
+        require(total<=512*1024*1024 and metadata.get("size")==len(data)
+                and metadata.get("sha256")==hashlib.sha256(data).hexdigest(),"Embedded runtime checksum failed")
+    setup=runtime_prefix+"embedded_setup.ps1"
+    require(setup in names and archive.read(setup)==(ROOT/"packaging/windows/embedded_setup.ps1").read_bytes(),
+            "Embedded setup entrypoint missing or changed")
+    return hashlib.sha256(raw).hexdigest()
 
 
 def verify_python_bundle(archive, names, prefix):

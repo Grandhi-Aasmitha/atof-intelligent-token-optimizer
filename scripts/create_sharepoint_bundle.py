@@ -47,6 +47,7 @@ def assemble(source, output, *, commit, version):
         raise ValueError("SharePoint output already exists")
     checked = {}
     python_digests = set()
+    embedded_digests = set()
     for job, name in PACKAGES.items():
         directory = source / job
         path = directory / name
@@ -67,10 +68,14 @@ def assemble(source, output, *, commit, version):
             with zipfile.ZipFile(path) as archive:
                 python_digests.add(hashlib.sha256(archive.read(
                     prefix + "/runtime/windows-python-x64/python-manifest.json")).hexdigest())
+                embedded_digests.add(PACKAGER.verify_embedded_bundle(archive,PACKAGER.inspect_archive(archive),prefix+"/runtime/"))
         checked[name] = (path, digest)
     if len(python_digests) != 1:
         raise ValueError("IDE packages have inconsistent Python bundle manifests")
 
+    if len(embedded_digests)!=1:
+        raise ValueError("IDE packages have inconsistent embedded runtime manifests")
+    embedded_digest=next(iter(embedded_digests))
     output.mkdir(parents=True)
     for name, (path, _) in checked.items():
         shutil.copy2(path, output / name)
@@ -80,6 +85,7 @@ def assemble(source, output, *, commit, version):
         "schema": "atof-sharepoint-release/1", "version": version,
         "git_commit_sha": commit, "package_checksums": {n: d for n, (_, d) in checked.items()},
         "python_bundle_manifest_sha256": next(iter(python_digests)),
+        "embedded_bundle_manifest_sha256": embedded_digest,
         "distribution_approval": "NOT_VERIFIED",
         "live_agent_consumption": "NOT_TESTED",
         "provider_savings": "NOT_TESTED",

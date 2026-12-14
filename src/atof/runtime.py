@@ -307,6 +307,9 @@ def provision(bundle, directory=None, *, validator=validate_bundle):
     with lock(directory,"provision.lock"):
         manifest=validator(bundle)
         current=read(directory)
+        marker=directory/"python-runtime-approval.json"
+        if marker.exists() and json.loads(marker.read_text(encoding="utf-8")).get("schema")=="atof-embedded-install/1":
+            raise ValueError("Embedded runtime requires separate approved maintenance")
         version_file=directory/"runtime-distribution.json"
         previous_version=json.loads(version_file.read_text()) if version_file.is_file() else None
         incomplete=current is not None and not interpreter(directory).is_file()

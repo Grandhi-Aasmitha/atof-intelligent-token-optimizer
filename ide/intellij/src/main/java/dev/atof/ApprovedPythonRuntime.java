@@ -22,6 +22,25 @@ final class ApprovedPythonRuntime {
             } finally { if(process.isAlive())process.destroyForcibly(); }
         } finally {java.nio.file.Files.deleteIfExists(output);}
     }
+    static boolean embeddedAvailable(){
+        return java.nio.file.Files.isRegularFile(ManagedRuntime.bundledRuntime().resolveSibling("windows-embedded-x64").resolve("embedded-manifest.json"));
+    }
+    static ManagedRuntime.Install setupEmbedded() throws Exception {
+        String arch=System.getProperty("os.arch").toLowerCase();
+        if(!System.getProperty("os.name").startsWith("Windows")||!(arch.equals("amd64")||arch.equals("x86_64")))
+            throw new IllegalStateException("Embedded Python requires Windows x64");
+        if(ManagedRuntime.discover()!=null)throw new IllegalStateException("Existing runtime requires approved maintenance");
+        Path runtime=ManagedRuntime.bundledRuntime().getParent(),bundle=runtime.resolve("windows-embedded-x64");
+        String result=run(new ProcessBuilder("powershell.exe","-NoProfile","-NonInteractive","-File",
+            runtime.resolve("embedded_setup.ps1").toString(),"-Bundle",bundle.toString()),480);
+        var response=com.google.gson.JsonParser.parseString(result).getAsJsonObject();
+        var installed=ManagedRuntime.discover();
+        if(installed==null||installed.packaged()||!response.get("running").getAsBoolean()
+           ||!installed.id().equals(response.getAsJsonObject("config").get("id").getAsString())
+           ||installed.port()!=response.getAsJsonObject("config").get("port").getAsInt())
+            throw new IllegalStateException("Embedded runtime identity mismatch");
+        return ManagedRuntime.ensure(false);
+    }
     static ManagedRuntime.Install setup() throws Exception {
         String arch=System.getProperty("os.arch").toLowerCase();
         if(!System.getProperty("os.name").startsWith("Windows")||!(arch.equals("amd64")||arch.equals("x86_64")))

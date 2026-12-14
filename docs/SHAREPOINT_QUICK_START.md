@@ -72,3 +72,7 @@ tool discovery/invocation and response fidelity before rollout. Native MCP
 candidate estimates do not prove model consumption or billed savings.
 Live host acceptance and provider usage are not tested by packaging CI.
 Start with a small approved pilot before sharing with the full team.
+
+## Embedded Python (development release)
+
+New Windows x64 installations can initialize the embedded CPython 3.14.11 payload directly from either IDE. IT must independently approve the exact `embedded_bundle_manifest_sha256` in HKLM Software\\Policies\\ATOF as `ApprovedEmbeddedBundleSha256`. Do not configure this policy yourself to evade a denial. Use the trusted IDE command **Set Up Embedded Python Runtime** once. No system Python, pip, separate installer or daily script is required for that path. Existing installations are not replaced or migrated by this initial implementation. A failed approval or execution-policy check stops setup; no fallback occurs. The original Core Windows and approved system-Python paths remain available only as separate authorized deployment options. After successful setup both IDEs use the existing shared runtime identity and port. Live AI usage verification is separate.

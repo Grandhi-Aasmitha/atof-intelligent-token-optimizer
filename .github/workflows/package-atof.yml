@@ -17,6 +17,8 @@ on:
       - 'scripts/smoke_managed_windows.py'
       - 'scripts/build_windows_runtime.py'
       - 'scripts/build_python_runtime.py'
+      - 'scripts/build_embedded_runtime.py'
+      - 'scripts/smoke_embedded_runtime.py'
       - 'scripts/smoke_python_provision.py'
       - 'scripts/phase16_windows_acceptance.py'
       - 'scripts/create_phase16_release.py'
@@ -54,6 +56,19 @@ jobs:
         run: python scripts/build_python_runtime.py --output packaging/windows/python-runtime
       - name: Exercise offline Python provisioning in isolated Windows fixture
         run: python scripts/smoke_python_provision.py packaging/windows/python-runtime
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Build and smoke test embedded CPython payload
+        run: |
+          python scripts/build_embedded_runtime.py --output packaging/windows/embedded-runtime
+          python scripts/smoke_embedded_runtime.py packaging/windows/embedded-runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Embedded-Bundle
+          path: packaging/windows/embedded-runtime/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Python-Bundle
@@ -99,6 +114,10 @@ jobs:
         with:
           name: ATOF-Python-Bundle
           path: packaging/windows/python-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Embedded-Bundle
+          path: packaging/windows/embedded-runtime
       - name: Test and build plugin with Maven
         working-directory: ide/intellij
         shell: bash
@@ -152,6 +171,10 @@ jobs:
         with:
           name: ATOF-Python-Bundle
           path: packaging/windows/python-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Embedded-Bundle
+          path: packaging/windows/embedded-runtime
       - name: Compile and test against IntelliJ 263
         working-directory: ide/intellij
         run: mvn --batch-mode --no-transfer-progress -Pidea263 -Didea.home="$RUNNER_TEMP/atof-idea263" clean verify
@@ -189,6 +212,12 @@ jobs:
         with:
           name: ATOF-Python-Bundle
           path: ide/vscode/runtime/windows-python-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Embedded-Bundle
+          path: ide/vscode/runtime/windows-embedded-x64
+      - name: Include trusted embedded setup entrypoint
+        run: cp packaging/windows/embedded_setup.ps1 ide/vscode/runtime/embedded_setup.ps1
       - name: Validate extension
         working-directory: ide/vscode
         run: |
@@ -276,6 +305,10 @@ jobs:
         with:
           name: ATOF-Python-Bundle
           path: packaging/windows/python-runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Embedded-Bundle
+          path: packaging/windows/embedded-runtime
       - name: Install pinned build tools
         run: |
           python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"
