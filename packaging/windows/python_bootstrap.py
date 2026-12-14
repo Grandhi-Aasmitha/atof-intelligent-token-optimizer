@@ -123,8 +123,14 @@ def read_config(directory):
 def provision_lock(directory, name="provision.lock", timeout=120):
     import msvcrt
     p = directory / name
-    if p.exists():
+    try:
+        p.lstat()
+    except FileNotFoundError:
+        pass
+    else:
         plain(p)
+        if p.stat().st_nlink != 1:
+            raise ValueError("Linked runtime lock is forbidden")
     with p.open("a+b") as stream:
         if stream.tell() == 0:
             stream.write(b"\0")

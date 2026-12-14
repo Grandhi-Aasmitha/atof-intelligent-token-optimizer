@@ -75,6 +75,28 @@ def main(bundle):
         old_python=legacy/"venv/Scripts/python.exe"
         old_python.parent.mkdir(parents=True);old_python.write_bytes(b"old engine fixture")
         try:
+            # Fail once before publication and require rollback to the exact
+            # original venv and both manifests, with no approval marker.
+            original_call=bootstrap.call
+            def fail_build(*args,**kwargs):
+                old_python.parent.mkdir(parents=True,exist_ok=True)
+                old_python.write_bytes(b"partial fixture")
+                raise RuntimeError("injected build failure")
+            bootstrap.call=fail_build
+            try:
+                try:
+                    bootstrap.provision(bundle,policy_reader=lambda:policy,repair=True)
+                except RuntimeError as e:
+                    assert "injected build failure" in str(e)
+                else:
+                    raise AssertionError("Expected repair rollback")
+            finally:
+                bootstrap.call=original_call
+            assert old_python.read_bytes()==b"old engine fixture"
+            assert all(json.loads((p/"runtime.json").read_text())==config for p in (root,legacy))
+            assert not (legacy/"python-runtime-approval.json").exists()
+            assert not list(legacy.glob("venv-maintenance-backup-*"))
+            print("PASS: approved repair failure rolled back before publication.")
             result=bootstrap.provision(bundle,policy_reader=lambda:policy,repair=True)
             assert result["repaired"] and result["config"]==config and not result["running"]
             assert not (root/"runtime.json").exists()

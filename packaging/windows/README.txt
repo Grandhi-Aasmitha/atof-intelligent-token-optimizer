@@ -31,3 +31,13 @@ migration, the maintenance preflight checks that both registrations match,
 no competing deployment is installed, and the registered port is free.
 The matching updated wheel is installed even if the package version is the same.
 Do not run this maintenance procedure for a denied or unapproved deployment.
+
+If the VS Code console says the existing Python runtime needs Core Windows
+maintenance, close IDE and agent sessions first. Use the matching approved
+package and run install_atof.cmd once. An existing authorized managed Python
+3.11 x64 environment can be maintained without the system py launcher;
+a fresh installation still requires it. The installer validates the runtime
+layout before stopping a service and verifies that the registered port is idle
+before upgrading. Exact duplicate registrations are preserved as backups;
+different registrations or competing deployments block maintenance. Keep both
+runtime folders and all data intact. The existing registered port is reused.

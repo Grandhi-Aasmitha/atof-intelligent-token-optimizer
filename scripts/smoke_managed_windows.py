@@ -84,6 +84,22 @@ def main(bundle):
             assert runtime("ensure",check=False).returncode!=0
             command("run_atof.cmd")
             assert state()==first
+            # Reproduce the exact old-wheel interpreter error, not just a
+            # duplicate seen by the corrected discovery code.
+            command("stop_atof.cmd")
+            old_config=state()["config"]
+            (current/"runtime.json").write_text(json.dumps(old_config),encoding="utf-8")
+            app_paths=python.parent.parent/"Lib/site-packages/atof/app_paths.py"
+            with app_paths.open("a",encoding="utf-8") as stream:
+                stream.write("\n# Test-only old discovery behavior\ndef runtime_root():\n    return data_root() / 'runtime'\n")
+            rejected=runtime("status",check=False)
+            assert rejected.returncode!=0 and "Use the installed managed runtime interpreter" in rejected.stderr
+            # No --port argument: keep the existing non-default registration.
+            command("install_atof.cmd")
+            assert state()==first
+            assert not (current/"runtime.json").exists()
+            assert len(list(current.glob("runtime.json.migration-backup-*")))==2
+            print("PASS: reproduced old interpreter guard; offline Core maintenance repaired engine and retained registered identity/port.")
             command("uninstall_atof.cmd")
             assert state()=={"installed":False,"config":None,"running":False}
             print("Managed Windows lifecycle passed: offline install, health, concurrent reuse, suspend, resume, unregister.")
