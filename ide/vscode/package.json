@@ -6,14 +6,15 @@
   "publisher": "atof-local",
   "private": true,
   "engines": {
-    "vscode": "^1.105.0"
+    "vscode": "^1.106.0"
   },
   "main": "./extension.js",
   "contributes": {
     "commands": [
       {
         "command": "atof.toggleOptimization",
-        "title": "ATOF: Toggle Optimization"
+        "title": "ATOF: Toggle Optimization",
+        "icon": "$(power)"
       },
       {
         "command": "atof.askAI",
@@ -126,6 +127,24 @@
       {
         "command": "atof.askCodexSelected",
         "title": "ATOF: Ask Codex with ATOF (Read-Only)"
+      },
+      {
+        "command": "atof.selectAgent",
+        "title": "ATOF: Switch AI Agent",
+        "icon": "$(person)"
+      },
+      {
+        "command": "atof.toggleCurrentAgent",
+        "title": "ATOF: Toggle Current Agent Optimization"
+      },
+      {
+        "command": "atof.connectSelectedAgent",
+        "title": "ATOF: Connect Selected Agent"
+      },
+      {
+        "command": "atof.showQuickControls",
+        "title": "ATOF: Show Quick Controls",
+        "icon": "$(layout-sidebar-right)"
       }
     ],
     "configuration": {
@@ -164,6 +183,13 @@
           "title": "ATOF",
           "icon": "resources/atof.svg"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "atof-quick-controls",
+          "title": "ATOF",
+          "icon": "resources/atof.svg"
+        }
       ]
     },
     "views": {
@@ -171,6 +197,12 @@
         {
           "id": "atof.controlCenter",
           "name": "Control Center"
+        }
+      ],
+      "atof-quick-controls": [
+        {
+          "id": "atof.quickControls",
+          "name": "ATOF Quick Controls"
         }
       ]
     },
@@ -180,6 +212,23 @@
           "command": "atof.askAI",
           "when": "editorHasSelection",
           "group": "navigation@50"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "atof.showQuickControls",
+          "when": "view == atof.controlCenter",
+          "group": "navigation@1"
+        },
+        {
+          "command": "atof.toggleOptimization",
+          "when": "view == atof.quickControls",
+          "group": "navigation@1"
+        },
+        {
+          "command": "atof.selectAgent",
+          "when": "view == atof.quickControls",
+          "group": "navigation@2"
         }
       ]
     },
@@ -249,7 +298,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check embedded-python.js && node --check console-validation.js && node --check control-state.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check embedded-python.js && node --check console-validation.js && node --check control-state.js && node --check quick-controls.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },

@@ -3,9 +3,9 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const Module=require('node:module');
 
-test('status bar opens the usage menu and its validation console action',async()=>{
+test('status bar provides dedicated controls and retains the usage menu action',async()=>{
   const commands=new Map(),executed=[],subscriptions=[];
-  let menu,bar;
+  let menu;const bars=[];
   const vscode={
     StatusBarAlignment:{Right:1},QuickPickItemKind:{Separator:-1},
     TreeItemCollapsibleState:{None:0},TreeItem:class{constructor(label){this.label=label;}},
@@ -15,7 +15,7 @@ test('status bar opens the usage menu and its validation console action',async()
     MarkdownString:class{appendMarkdown(){}appendText(){}},
     commands:{registerCommand:(id,fn)=>{commands.set(id,fn);return {dispose(){}}},executeCommand:async(id,...args)=>{executed.push(id);if(commands.has(id))return commands.get(id)(...args)}},
     window:{
-      createStatusBarItem:()=>bar={show(){},dispose(){}},
+      createStatusBarItem:(id)=>{const bar={id,show(){},dispose(){}};bars.push(bar);return bar;},
       createTreeView:()=>({dispose(){}}),
       createOutputChannel:()=>({appendLine(){},show(){},dispose(){}}),
       showQuickPick:async(items,options)=>{menu={items,options};return items.find(i=>i.action==='atof.showValidation')},
@@ -32,8 +32,9 @@ test('status bar opens the usage menu and its validation console action',async()
   try{
     const extension=require('../extension');
     extension.activate({subscriptions,extensionPath:'.',workspaceState:{get(){},update(){}},globalState:{get(){},update(){}}});
-    assert.equal(bar.command,'atof.showUsage');
-    await commands.get(bar.command)();
+    assert.equal(bars.find(b=>b.id==='atof.globalStatus').command,'atof.toggleOptimization');
+    assert.equal(bars.find(b=>b.id==='atof.selectedAgent').command,'atof.selectAgent');
+    await commands.get('atof.showUsage')();
     assert.match(menu.options.title,/Copilot · ON/);
     assert.deepEqual(menu.items.slice(0,4).map(i=>i.description),['—','—','—','—']);
     assert.ok(menu.items.some(i=>i.action==='atof.connectUniversal'));

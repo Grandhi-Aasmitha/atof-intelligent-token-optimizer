@@ -11,6 +11,7 @@ const native=require('./native-setup');
 const universal=require('./universal-setup');
 const managed=require('./managed-runtime');
 const {createProvider}=require('./control-center');
+const quick=require('./quick-controls');
 const {summary:usageSummary}=require('./usage-summary');
 const {claim:claimNotification}=require('./notification-dedupe');
 const config=()=>vscode.workspace.getConfiguration('atof');
@@ -39,14 +40,14 @@ function emitValidation(report,show=false){if(validationOutput){validationOutput
 async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
 function usageTooltip(enabled,s,label){
   const md=new vscode.MarkdownString();
-  md.isTrusted={enabledCommands:['atof.showValidation','atof.connectUniversal','atof.toggleOptimization']};
+  md.isTrusted={enabledCommands:['atof.showValidation','atof.connectUniversal','atof.toggleOptimization','atof.showQuickControls','atof.showUsage']};
   md.appendMarkdown('**ATOF · Token Optimization**\n\n');
   md.appendText('Local engine · '+(label||(enabled===null?'Service unavailable':enabled?'ON':'OFF'))+' · agent delivery verified separately');
   md.appendMarkdown('\n\n---\n\n');
   md.appendText('5-hour estimated savings: '+s.five+'\n7-day estimated savings: '+s.week+'\nLatest context: '+s.latest+'\nLatest reduction: '+s.reduction);
   md.appendMarkdown('\n\n---\n\n');
   md.appendText(s.note);
-  md.appendMarkdown('\n\n[Validation console](command:atof.showValidation)  ·  [Connect Copilot](command:atof.connectUniversal)');
+  md.appendMarkdown('\n\n[Quick controls](command:atof.showQuickControls) · [Usage](command:atof.showUsage) · [Validation console](command:atof.showValidation)');
   if(enabled!==null)md.appendMarkdown('  ·  [Turn '+(enabled?'OFF':'ON')+'](command:atof.toggleOptimization)');
   return md;
 }
@@ -68,14 +69,16 @@ async function showUsage(status){
   if(picked?.action)await vscode.commands.executeCommand(picked.action);
 }
 let statusEpoch=0,toggling=false;
-async function controlStatus(status) {
+async function controlStatus(status,onUpdate=()=>{}) {
   const epoch=++statusEpoch;
   try {
-    const c=await policy.readControl(api);
+    if((await api('/health'))?.status!=='ok')throw Error('Local optimization engine health check failed');
+    const raw=await api('/v1/control'),c=policy.state(raw);
     if(epoch!==statusEpoch)return;
-    await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',c.label==='ON');
+    await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',policy.agentState(raw,'copilot').label==='ON');
     if(epoch!==statusEpoch)return;
     status.text=c.label==='ON'||c.label==='OFF'?'$(shield) ATOF '+c.label:'$(warning) ATOF '+c.label.toLowerCase();
+    onUpdate(raw);
     noteStatus('ATOF Status: '+c.label+' (local engine connected; '+c.reason+'; live agent delivery separate)');
     status.tooltip=usageTooltip(c.locked?null:c.enabled,{...usageSummary(null),note:c.reason},c.label);
     const usage=await readUsage();if(epoch===statusEpoch)status.tooltip=usageTooltip(c.locked?null:c.enabled,{...usage,note:c.reason+' · '+usage.note},c.label);
@@ -86,21 +89,22 @@ async function controlStatus(status) {
     const reason=runtimeFailure(error);
     status.text=reason.startsWith('Managed runtime is registered but')?'$(warning) ATOF setup required':reason.startsWith('Managed runtime is suspended')?'$(warning) ATOF suspended':'$(debug-disconnect) ATOF offline';
     status.tooltip=usageTooltip(null,{...usageSummary(null),note:reason},'UNAVAILABLE');
+    onUpdate(null);
     noteStatus('ATOF Status: UNAVAILABLE ('+reason+')');
   }
 }
-async function toggle(status) {
+async function toggle(status,onUpdate=()=>{}) {
   if(toggling)return;
   toggling=true;++statusEpoch;
   try {
     trustedLocal();
     const updated=await policy.changeControl(api);
-    await controlStatus(status);
+    await controlStatus(status,onUpdate);
     vscode.window.showInformationMessage('ATOF '+updated.label+' confirmed by local engine. Supported agent paths only.');
   } catch (error) {
     const reason=runtimeFailure(error);
     noteStatus('ATOF toggle failed: '+reason);
-    await controlStatus(status);
+    await controlStatus(status,onUpdate);
     safeError('Could not change policy. '+reason);
   } finally {toggling=false;}
 }
@@ -240,9 +244,46 @@ async function cloudSelection(ctx){
   }catch(_){safeError('Cloud candidate unavailable. Check approved HTTPS origin and credential; original was not changed.');}
 }
 function activate(ctx) {
-  const status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,90);
-  status.command='atof.showUsage';status.text='$(shield) ATOF';status.show();
-  ctx.subscriptions.push(status);
+  const status=vscode.window.createStatusBarItem('atof.globalStatus',vscode.StatusBarAlignment.Right,89);
+  status.name='ATOF ON/OFF';status.command='atof.toggleOptimization';status.text='$(sync) ATOF checking';status.show();
+  const agentBar=vscode.window.createStatusBarItem('atof.selectedAgent',vscode.StatusBarAlignment.Right,90);
+  agentBar.name='ATOF selected agent';agentBar.command='atof.selectAgent';agentBar.show();
+  let selected=quick.selectedAgent(ctx.workspaceState.get('atof.selectedAgent')),quickControl=null;
+  const quickProvider=quick.createQuickProvider(vscode,()=>({control:quickControl,agent:selected}));
+  const quickView=vscode.window.createTreeView('atof.quickControls',{treeDataProvider:quickProvider,showCollapseAll:false});
+  ctx.subscriptions.push(status,agentBar,quickProvider,quickView);
+  function renderQuick(raw){
+    quickControl=raw;
+    const model=quick.describe(raw,selected);
+    agentBar.text=model.agentStatus;agentBar.tooltip=model.agentTooltip;
+    quickProvider.refresh();
+  }
+  const refreshStatus=()=>controlStatus(status,renderQuick);
+  renderQuick(null);
+  async function selectAgent(){
+    const choice=await vscode.window.showQuickPick(Object.entries(quick.AGENTS).map(([id,name])=>({
+      id,label:name,description:(id===selected?'Selected · ':'')+quick.describe(quickControl,id).scoped.label})),
+      {title:'ATOF: Switch AI agent',placeHolder:'Select the agent you want to control'});
+    if(!choice||!Object.hasOwn(quick.AGENTS,choice.id))return false;
+    await ctx.workspaceState.update('atof.selectedAgent',choice.id);
+    selected=choice.id;renderQuick(quickControl);
+    refreshCenter();return true;
+  }
+  async function toggleCurrentAgent(){
+    if(toggling)return;
+    toggling=true;++statusEpoch;
+    const target=selected;
+    try{
+      trustedLocal();
+      const result=await policy.changeAgentControl(api,target);
+      noteStatus('ATOF '+quick.AGENTS[target]+' '+result.label+' · policy readback confirmed');
+    }catch(e){safeError(String(e.message||e));}
+    finally{await refreshStatus();refreshCenter();toggling=false;}
+  }
+  async function connectSelectedAgent(){
+    const commands={copilot:'atof.connectUniversal',codex:'atof.connectCodex',claude:'atof.connectClaudeCode'};
+    await vscode.commands.executeCommand(commands[selected]);
+  }
   const output=vscode.window.createOutputChannel('ATOF Native Integration');ctx.subscriptions.push(output);
   validationOutput=vscode.window.createOutputChannel('ATOF Validation');ctx.subscriptions.push(validationOutput);
   let verificationLabel='Not run';
@@ -275,7 +316,7 @@ function activate(ctx) {
         catch(_){copilot.unavailable=true;}
       }
     }
-    return {version:require('./package.json').version,runtime,control,latest,copilot,agents,agentCapabilities,verification:verificationLabel};
+    return {version:require('./package.json').version,runtime,control,latest,copilot,agents,agentCapabilities,verification:verificationLabel,selectedAgent:selected};
   });
   const centerView=vscode.window.createTreeView('atof.controlCenter',{treeDataProvider:centerProvider,showCollapseAll:false});
   ctx.subscriptions.push(centerView);
@@ -290,10 +331,10 @@ function activate(ctx) {
   if(vscode.workspace.isTrusted&&!vscode.env.remoteName){
     try{
       const installed=managed.discover();
-      if(installed?.state==='incomplete')offerRuntimeProvision(true).then(runtime=>{status.text=runtime?.state==='healthy'?'$(shield) ATOF · connected':runtime?.state==='suspended'?'$(shield) ATOF · suspended':'$(shield) ATOF · runtime repaired';refreshCenter()}).catch(error=>{status.text='$(shield) ATOF · repair blocked';output.appendLine('Runtime repair blocked: '+String(error.message||error));refreshCenter()});
-      else if(installed?.autostart)managed.ensure().then(()=>{status.text='$(shield) ATOF · connected';refreshCenter()}).catch(error=>{status.text='$(shield) ATOF · disconnected';output.appendLine('Managed runtime startup deferred: '+String(error.message||'unavailable'));refreshCenter()});
+      if(installed?.state==='incomplete')offerRuntimeProvision(true).then(()=>{void refreshStatus();refreshCenter()}).catch(error=>{status.text='$(shield) ATOF · repair blocked';output.appendLine('Runtime repair blocked: '+String(error.message||error));refreshCenter()});
+      else if(installed?.autostart)managed.ensure().then(()=>{void refreshStatus();refreshCenter()}).catch(error=>{status.text='$(shield) ATOF · disconnected';output.appendLine('Managed runtime startup deferred: '+String(error.message||'unavailable'));refreshCenter()});
       else if(installed)status.text='$(shield) ATOF · suspended';
-      else if(!installed)offerRuntimeProvision(false).then(runtime=>{refreshCenter();status.text=runtime?.state==='healthy'?'$(shield) ATOF · connected':runtime?'$(shield) ATOF · runtime ready':'$(shield) ATOF · setup declined';}).catch(error=>{status.text='$(shield) ATOF · runtime blocked';output.appendLine('Runtime provisioning blocked: '+String(error.message||error));refreshCenter();});
+      else if(!installed)offerRuntimeProvision(false).then(()=>{refreshCenter();void refreshStatus();}).catch(error=>{status.text='$(shield) ATOF · runtime blocked';output.appendLine('Runtime provisioning blocked: '+String(error.message||error));refreshCenter();});
     }catch(error){output.appendLine('Managed runtime discovery failed: '+String(error.message||'invalid installation'));}
   }
   vscode.commands.executeCommand('setContext','atof.universalConfigured',Boolean(ctx.workspaceState.get(universal.KEY)));
@@ -406,7 +447,7 @@ function activate(ctx) {
     }));
   }
   let refreshing=false;
-  const refresh=async()=>{if(refreshing||toggling)return;refreshing=true;try{await controlStatus(status)}finally{refreshing=false}};
+  const refresh=async()=>{if(refreshing||toggling)return;refreshing=true;try{await refreshStatus()}finally{refreshing=false}};
   const timer=setInterval(refresh,10000);ctx.subscriptions.push({dispose:()=>clearInterval(timer)});refresh();
   const centerTimer=setInterval(refreshCenter,10000);ctx.subscriptions.push({dispose:()=>clearInterval(centerTimer)});refreshCenter();
   const event=new vscode.EventEmitter();ctx.subscriptions.push(event);
@@ -448,7 +489,7 @@ function activate(ctx) {
     await ctx.globalState.update(KEY,undefined);event.fire();
     vscode.window.showInformationMessage('Extension-provided MCP definition removed. Stop an existing running MCP server through VS Code if needed.');
   }
-  async function connectUniversal(){try{const data=await universal.setup(ctx);if(data){output.appendLine('Universal registration: '+data.client_id);await controlStatus(status)}}catch(e){safeError(e.message||'Universal setup failed.')}}
+  async function connectUniversal(){try{const data=await universal.setup(ctx);if(data){output.appendLine('Universal registration: '+data.client_id);await refreshStatus()}}catch(e){safeError(e.message||'Universal setup failed.')}}
   async function connectAgent(surfaces){
     const surface=await vscode.window.showQuickPick(surfaces,{title:'Select local MCP client surface'});if(!surface)return;
     try{const data=await universal.connectAgent(ctx,surface);if(data){output.appendLine('Agent registration: '+data.agent+' / '+data.surface+' / '+data.client_id);refreshCenter();}}
@@ -557,9 +598,9 @@ function activate(ctx) {
     }catch(_){}finally{universalPolling=false}
   };
   const ut=setInterval(universalPoll,4000);ctx.subscriptions.push({dispose:()=>clearInterval(ut)});universalPoll();
-  const provisionRuntime=async()=>{try{trustedLocal();const runtime=await managed.provision({bundle:path.join(ctx.extensionPath,'runtime','windows-x64'),confirm:async()=>await vscode.window.showInformationMessage('Install or safely update the organization-approved ATOF runtime and start it?','Continue')==='Continue'});if(!runtime)throw Error('Provisioning cancelled');if(runtime.autostart){await managed.ensure();status.text='$(shield) ATOF · connected';await controlStatus(status)}else status.text='$(shield) ATOF · suspended';refreshCenter()}catch(error){safeError('ATOF runtime provisioning failed: '+String(error.message||'check publisher approval, package integrity and runtime diagnostics'));}};
-  const setupApprovedPython=async()=>{try{trustedLocal();const runtime=await require('./approved-python').setup({bundle:path.join(ctx.extensionPath,'runtime','windows-python-x64'),confirm:async()=>await vscode.window.showWarningMessage('Set up the separately approved CPython 3.11 runtime using the offline ATOF wheel bundle? This is not a fallback from an executable denial.','Set Up Python')==='Set Up Python'});if(runtime){await controlStatus(status);refreshCenter();vscode.window.showInformationMessage(runtime.autostart?'ATOF approved Python runtime connected.':'ATOF Python runtime registered; explicitly resume when ready.')}}catch(error){safeError(String(error.message||error));refreshCenter()}};
-  const commands={'atof.toggleAgentOptimization':async()=>{try{const agent=await vscode.window.showQuickPick(['copilot','codex','claude'],{title:'Select agent optimization policy'});if(!agent)return;const result=await policy.changeAgentControl(api,agent);noteStatus('ATOF '+agent+' '+result.label+' · policy readback confirmed; agent delivery separate');vscode.window.showInformationMessage(agent+' '+result.label+' · '+result.reason);refreshCenter()}catch(e){safeError(String(e.message||e))}},'atof.setupEmbeddedPython':async()=>{try{trustedLocal();const r=await require('./embedded-python').setup({runtimeDir:path.join(ctx.extensionPath,'runtime'),confirm:async()=>await vscode.window.showWarningMessage('Initialize the approved embedded runtime? Existing installations will not be replaced.','Initialize ATOF')==='Initialize ATOF'});if(r){await controlStatus(status);refreshCenter();}}catch(e){safeError(String(e.message||e));refreshCenter()}},'atof.setupApprovedPython':setupApprovedPython,'atof.startRuntime':async()=>{try{trustedLocal();let runtime=managed.discover();if(!runtime||runtime.state==='incomplete')runtime=await offerRuntimeProvision(Boolean(runtime));if(!runtime)throw Error('Runtime installation or repair was cancelled');await managed.ensure({resume:true});status.text='$(shield) ATOF · connected';await controlStatus(status);refreshCenter()}catch(error){safeError('ATOF runtime could not connect: '+String(error.message||'check organization publisher approval, folder permissions and runtime diagnostics'));}},'atof.updateRuntime':provisionRuntime,'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.connectCodex':()=>connectAgent(['codex_cli','codex_ide']),'atof.connectClaudeCode':()=>connectAgent(['claude_code_cli','claude_code_ide']),'atof.disconnectAgent':disconnectAgent,'atof.universalDiagnostics':universalDiagnostics,'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.showValidation':()=>validationOutput?.show(true),'atof.validateLocal':validateLocal,'atof.validateAgentDispatch':validateAgentDispatch,'atof.askCodexSelected':askCodexSelected,'atof.validateCopilot':()=>askAI(true),'atof.toggleOptimization':()=>toggle(status),'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
+  const provisionRuntime=async()=>{try{trustedLocal();const runtime=await managed.provision({bundle:path.join(ctx.extensionPath,'runtime','windows-x64'),confirm:async()=>await vscode.window.showInformationMessage('Install or safely update the organization-approved ATOF runtime and start it?','Continue')==='Continue'});if(!runtime)throw Error('Provisioning cancelled');if(runtime.autostart){await managed.ensure();status.text='$(shield) ATOF · connected';await refreshStatus()}else status.text='$(shield) ATOF · suspended';refreshCenter()}catch(error){safeError('ATOF runtime provisioning failed: '+String(error.message||'check publisher approval, package integrity and runtime diagnostics'));}};
+  const setupApprovedPython=async()=>{try{trustedLocal();const runtime=await require('./approved-python').setup({bundle:path.join(ctx.extensionPath,'runtime','windows-python-x64'),confirm:async()=>await vscode.window.showWarningMessage('Set up the separately approved CPython 3.11 runtime using the offline ATOF wheel bundle? This is not a fallback from an executable denial.','Set Up Python')==='Set Up Python'});if(runtime){await refreshStatus();refreshCenter();vscode.window.showInformationMessage(runtime.autostart?'ATOF approved Python runtime connected.':'ATOF Python runtime registered; explicitly resume when ready.')}}catch(error){safeError(String(error.message||error));refreshCenter()}};
+  const commands={'atof.selectAgent':selectAgent,'atof.toggleCurrentAgent':toggleCurrentAgent,'atof.connectSelectedAgent':connectSelectedAgent,'atof.showQuickControls':()=>vscode.commands.executeCommand('atof.quickControls.focus'),'atof.toggleAgentOptimization':async()=>{if(await selectAgent())await toggleCurrentAgent()},'atof.setupEmbeddedPython':async()=>{try{trustedLocal();const r=await require('./embedded-python').setup({runtimeDir:path.join(ctx.extensionPath,'runtime'),confirm:async()=>await vscode.window.showWarningMessage('Initialize the approved embedded runtime? Existing installations will not be replaced.','Initialize ATOF')==='Initialize ATOF'});if(r){await refreshStatus();refreshCenter();}}catch(e){safeError(String(e.message||e));refreshCenter()}},'atof.setupApprovedPython':setupApprovedPython,'atof.startRuntime':async()=>{try{trustedLocal();let runtime=managed.discover();if(!runtime||runtime.state==='incomplete')runtime=await offerRuntimeProvision(Boolean(runtime));if(!runtime)throw Error('Runtime installation or repair was cancelled');await managed.ensure({resume:true});status.text='$(shield) ATOF · connected';await refreshStatus();refreshCenter()}catch(error){safeError('ATOF runtime could not connect: '+String(error.message||'check organization publisher approval, folder permissions and runtime diagnostics'));}},'atof.updateRuntime':provisionRuntime,'atof.showUsage':()=>showUsage(status),'atof.connectUniversal':connectUniversal,'atof.connectCodex':()=>connectAgent(['codex_cli','codex_ide']),'atof.connectClaudeCode':()=>connectAgent(['claude_code_cli','claude_code_ide']),'atof.disconnectAgent':disconnectAgent,'atof.universalDiagnostics':universalDiagnostics,'atof.configureNative':onboard,'atof.removeNative':removeNative,'atof.nativeDiagnostics':diagnostic,'atof.showValidation':()=>validationOutput?.show(true),'atof.validateLocal':validateLocal,'atof.validateAgentDispatch':validateAgentDispatch,'atof.askCodexSelected':askCodexSelected,'atof.validateCopilot':()=>askAI(true),'atof.toggleOptimization':async()=>{await toggle(status,renderQuick);refreshCenter()},'atof.verify':verifyATOF,'atof.diagnostics':diagnostics,'atof.removeIntegration':disconnectCopilot,
     'atof.askAI':()=>askAI(false),'atof.optimizeSelection':optimizeSelection,'atof.cloudSelection':()=>cloudSelection(ctx),'atof.clearCloudCredential':async()=>{try{const url=require('./cloud-client').origin(config().get('cloudUrl','')||await vscode.window.showInputBox({prompt:'Cloud origin to forget'}));await ctx.secrets.delete('atof.cloud.'+url)}catch(_){safeError('Invalid cloud origin.')}},
     'atof.configureCopilot':configureCopilot,'atof.disableCopilot':disableCopilot};
   for(const [id,fn] of Object.entries(commands))ctx.subscriptions.push(vscode.commands.registerCommand(id,fn));

@@ -70,12 +70,12 @@ def make_release_input(root):
         "[Content_Types].xml": "types",
         "extension/package.json": json.dumps({
             "name": "atof-selection-optimizer", "publisher": "atof-local",
-            "version": "0.18.0", "engines": {"vscode": "^1.105.0"},
+            "version": "0.18.0", "engines": {"vscode": "^1.106.0"},
         }),
         "extension/extension.js": "code",
         "extension/client.js": "code",
         "extension/owned.js": "code",
-        "extension/control-center.js": "code",
+        "extension/control-center.js": "code", "extension/quick-controls.js": "code",
         "extension/resources/atof.svg": "icon",
         "extension/runtime/windows-x64/ATOF-Runtime.exe": runtime,
         **{"extension/runtime/windows-x64/"+name: content for name, content in runtime_files.items()

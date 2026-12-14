@@ -1,11 +1,15 @@
 'use strict';
 const {state:controlState}=require('./control-state');
+const quick=require('./quick-controls');
 
 function buildRows(state = {}) {
   const rows = [];
   const push = (id, label, description, command) => rows.push({id, label, description, command});
   push('version', 'ATOF Team Edition', 'Extension ' + (state.version || 'unknown'));
   const runtime = state.runtime;
+  const selection=quick.describe(runtime?.connected===true?state.control:null,state.selectedAgent);
+  push('quick-controls','Open ATOF Quick Controls','Right sidebar · ON/OFF and agent selector','atof.showQuickControls');
+  push('selected-agent','Selected AI Agent',selection.name+' · '+selection.scoped.label,'atof.selectAgent');
   push('runtime', 'Runtime', runtime?.connected ? 'Connected · port ' + runtime.port + ' · ' + runtime.version
     : runtime?.suspended ? 'Suspended by user · Start or resume from Diagnostics'
       : runtime?.state==='incomplete' ? 'Incomplete · repair from the approved bundled runtime'
@@ -32,7 +36,7 @@ function buildRows(state = {}) {
   }
   const policy=runtime?.connected===true?controlState(state.control):{label:'UNAVAILABLE',reason:'Runtime connection not verified',locked:true};
   if(!runtime?.connected)push('python-setup','Set Up Approved Python Runtime','Optional separately authorized CPython 3.11 deployment','atof.setupApprovedPython');
-  push("agent-policy","Agent optimization policy",["copilot","codex","claude"].map(a=>a+" "+(state.control?.agent_states?.[a]?.effective_enabled===true?"ON":state.control?.agent_states?.[a]?.effective_enabled===false?"OFF":"unknown")).join(" · "),"atof.toggleAgentOptimization");
+  push("agent-policy","Agent optimization policy",["copilot","codex","claude"].map(a=>quick.AGENTS[a]+" "+quick.describe(runtime?.connected===true?state.control:null,a).scoped.label).join(" · "),"atof.toggleAgentOptimization");
   push('policy', 'Optimization', policy.label==='ON'?'ON · supported paths are eligible':policy.label==='OFF'?'OFF · transformations disabled':policy.label+' · '+policy.reason, policy.locked?undefined:'atof.toggleOptimization');
 
   const latest = state.latest;
