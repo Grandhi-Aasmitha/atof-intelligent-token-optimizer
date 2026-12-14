@@ -36,7 +36,7 @@ def quality(answer):
         return False
 
 
-def parse_host(agent, output):
+def parse_host(agent, output, *, include_answer=False):
     if len(output.encode("utf-8")) > 2_000_000:
         raise ValueError("Host response exceeds validation limit")
     if agent == "codex":
@@ -53,7 +53,10 @@ def parse_host(agent, output):
         if not isinstance(u, dict):
             u = {}
         incoming, cached = integer(u.get("input_tokens")), integer(u.get("cached_input_tokens"))
-        return {"input_tokens": incoming, "cache_read_input_tokens": cached,
+        if cached is not None and (incoming is None or cached>incoming):cached=None
+        answer=messages[-1] if messages and isinstance(messages[-1],str) else None
+        if include_answer and not answer:raise ValueError("Missing final Codex answer")
+        return {**({"answer":answer} if include_answer else {}), "input_tokens": incoming, "cache_read_input_tokens": cached,
                 "cache_creation_input_tokens": None, "output_tokens": integer(u.get("output_tokens")),
                 "quality_passed": bool(messages and quality(messages[-1])),
                 "actual_model": None, "usage_source": "codex_cli_turn_completed"}
@@ -92,7 +95,7 @@ def command(agent, model):
             "--no-session-persistence", "--no-chrome", "--model", model]
 
 
-def send(agent, args, prompt):
+def send(agent, args, prompt, *, include_answer=False):
     # Current host authentication and managed policies are retained. No shell,
     # no project files or credentials supplied; only a synthetic input.
     with tempfile.TemporaryDirectory(prefix="atof-synthetic-") as cwd:
@@ -100,7 +103,7 @@ def send(agent, args, prompt):
                            cwd=cwd, capture_output=True, timeout=180, shell=False)
         if p.returncode:
             raise RuntimeError("CLI failed; no automatic retry")
-        return parse_host(agent, p.stdout)
+        return parse_host(agent, p.stdout,include_answer=include_answer)
 
 
 def compare(agent, model, sender, *, authorized=False, order="AB"):
@@ -151,12 +154,65 @@ def compare(agent, model, sender, *, authorized=False, order="AB"):
             "note": "Host turn totals, not billed savings. Cache, host framing, model routing and tool behavior may differ. No native chat interception."}
 
 
+def selected_request(value):
+    """Only explicit editor selection, never automatic file discovery."""
+    from .universal_security import contains_sensitive
+    from .security_guard import INDIRECT
+    if not isinstance(value,dict) or set(value)!={"task","evidence"}:
+        raise ValueError("Invalid selected input")
+    task,text=value["task"],value["evidence"]
+    if (not isinstance(task,str) or not task.strip() or len(task)>20000
+            or not isinstance(text,str) or len(text)>300000):
+        raise ValueError("Invalid selection size")
+    if any(contains_sensitive(v) or INDIRECT.search(v) or "\x00" in v for v in (task,text)):
+        raise ValueError("Selection blocked by sensitive data or instruction guard")
+    if re.search(r"^diff --git ",text,re.M) and re.search(r"^@@ ",text,re.M):slot="diff"
+    elif re.search(r"\b(?:PASSED|FAILED)\b",text) and re.search(r"^\s*(?:test_|Tests run:)",text,re.M):slot="test_output"
+    elif re.search(r"Traceback \(most recent call last\)|^\s*[\w.]+(?:Error|Exception):",text,re.M):slot="error_output"
+    else:slot="context"
+    return OptimizeRequest(task=task,agent="codex",**{slot:text})
+
+
+def ask_codex(value,model,sender,*,authorized=False):
+    if authorized is not True:raise PermissionError("Explicit submission consent required")
+    if not MODEL.fullmatch(model):raise ValueError("Invalid model")
+    req=selected_request(value)
+    from .control import snapshot
+    state=snapshot()
+    if not state["available"] or (state.get("enterprise_policy",{}).get("managed") and not state["enterprise_policy"]["enabled"]):
+        raise PermissionError("Control unavailable or enterprise policy blocks ATOF")
+    adapter=AgentAdapter("codex_cli_owned")
+    def deliver(prompt):
+        current=snapshot()
+        if not current["available"] or (current.get("enterprise_policy",{}).get("managed") and not current["enterprise_policy"]["enabled"]):
+            raise PermissionError("Policy unavailable at dispatch")
+        return sender(prompt)
+    result=adapter.dispatch(req,deliver,authorized=True,persist=False)
+    report=result["report"];host=result.get("answer")
+    if not isinstance(host,dict) or not isinstance(host.get("answer"),str):
+        return {"schema":"atof-codex-owned/1","status":"submission_unconfirmed","answer":None,
+                "report":{"executed_features":[],"provider_savings_verified":False}}
+    # Keep answer in memory for the caller; do not record task/evidence/answer.
+    before=result["original_prompt_estimate"];after=result["prepared_prompt_estimate"]
+    usage={key:host.get(key) for key in ("input_tokens","output_tokens","cache_read_input_tokens","cache_creation_input_tokens","actual_model","usage_source")}
+    return {"schema":"atof-codex-owned/1","status":"host_response_returned","answer":host["answer"],
+            "report":{"agent":"codex","requested_model":model,"request_id":report["request_id"],
+                "policy":report["control_policy"],"original_prompt_estimate":before,
+                "submitted_prompt_estimate":after,"estimated_tokens_saved":before-after,
+                "estimated_reduction_percent":round(100*(before-after)/before,2) if before else 0,
+                "executed_features":report["executed_features"],"fidelity_status":report["fidelity_status"],
+                "host_usage":usage,"optimized_payload_submitted":bool(report["executed_features"] and after<before),
+                "provider_savings_verified":False,"model_consumption_independently_verified":False,
+                "note":"One owned CLI turn, not native chat interception. Host counts are not a matched savings measurement."}}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--agent", choices=["codex", "claude"], required=True)
     p.add_argument("--model", required=True)
     p.add_argument("--order", choices=["AB", "BA"], default="AB")
     p.add_argument("--confirm", action="store_true")
+    p.add_argument("--selected",action="store_true",help="Read explicitly authorized task/evidence JSON from stdin")
     a = p.parse_args(argv)
     try:
         if not a.confirm:
@@ -167,8 +223,14 @@ def main(argv=None):
         if Path(sys.executable).resolve() != interpreter(directory).resolve() or not config or not config["autostart"] or not probe(config):
             raise ValueError("Use the healthy installed managed runtime")
         args = command(a.agent, a.model)
-        print(json.dumps(compare(a.agent, a.model, lambda prompt: send(a.agent, args, prompt),
-                                 authorized=True, order=a.order)), flush=True)
+        if a.selected:
+            if a.agent!="codex":raise ValueError("Selected input currently supports Codex only")
+            raw=sys.stdin.buffer.read(2_000_001)
+            if len(raw)>2_000_000:raise ValueError("Input too large")
+            result=ask_codex(json.loads(raw),a.model,lambda prompt:send("codex",args,prompt,include_answer=True),authorized=True)
+        else:
+            result=compare(a.agent,a.model,lambda prompt:send(a.agent,args,prompt),authorized=True,order=a.order)
+        print(json.dumps(result),flush=True)
         return 0
     except Exception as e:
         # Avoid host stderr, prompts, credentials or arbitrary paths in reports.

@@ -40,6 +40,7 @@ final class Phase18Actions implements Disposable {
         add("Check for Runtime Updates",this::updateRuntime);
         add("Toggle Selected Agent Optimization",this::toggleAgent);
         add("Verify ATOF",this::verify);
+        add("Ask Codex with ATOF (Read-Only)",this::askCodexSelected);
         add("Validate Codex or Claude Dispatch (Synthetic A/B)",this::validateAgentDispatch);
         add("View Diagnostics",this::diagnostics);
         add("View Validation Report",this::validationReport);
@@ -141,6 +142,38 @@ final class Phase18Actions implements Disposable {
         if(Messages.showYesNoDialog(project,updatePrompt,"ATOF Runtime Update",Messages.getQuestionIcon())!=Messages.YES)return;
         String targetVersion=bundled;
         run("start",()->{try{ManagedRuntime.Install result=ManagedRuntime.provision(bundle);return "Runtime updated and connected · "+targetVersion+" · ID "+result.id()+" · port "+result.port();}catch(Exception e){return "Runtime update blocked or rolled back · "+e.getMessage();}});
+    }
+    private void askCodexSelected(){
+        if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project))return;
+        var editor=com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).getSelectedTextEditor();
+        String selected=editor==null?null:editor.getSelectionModel().getSelectedText();
+        final String evidence=selected==null?"":selected;
+        String task=JOptionPane.showInputDialog(panel,"Enter a read-only Codex task for the selected text");
+        if(task==null)return;
+        try{Evidence.validate(task,evidence);}catch(Exception e){Messages.showErrorDialog(project,e.getMessage(),"ATOF");return;}
+        String model=JOptionPane.showInputDialog(panel,"Enter a supported Codex model ID");
+        if(model==null||!model.matches("[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}"))return;
+        if(Messages.showYesNoDialog(project,"Send the task and "+evidence.length()+" selected characters to your approved Codex account? Read-only CLI turn; may consume quota.","ATOF Codex",Messages.getQuestionIcon())!=Messages.YES)return;
+        run("diagnostics",()->{
+            if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project))throw new IllegalStateException("Project trust changed");
+            var m=ManagedRuntime.ensure(false);
+            java.util.List<String> cmd=new java.util.ArrayList<>();
+            cmd.add(m.python().toString());
+            cmd.addAll(m.packaged()?java.util.List.of("agent-dispatch"):java.util.List.of("-I","-m","atof.agent_dispatch"));
+            cmd.addAll(java.util.List.of("--agent","codex","--model",model,"--selected","--confirm"));
+            JsonObject input=new JsonObject();input.addProperty("task",task);input.addProperty("evidence",evidence);
+            Process p=new ProcessBuilder(cmd).directory(new java.io.File(System.getProperty("user.home"))).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            try{
+                try(var out=p.getOutputStream()){out.write(input.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+                var reader=java.util.concurrent.CompletableFuture.supplyAsync(()->{try{return p.getInputStream().readNBytes(4*1024*1024+1);}catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}});
+                byte[] raw=reader.get(210,java.util.concurrent.TimeUnit.SECONDS);
+                if(raw.length>4*1024*1024||!p.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)||p.exitValue()!=0)throw new IllegalStateException("Codex request failed; no retry");
+                JsonObject result=com.google.gson.JsonParser.parseString(new String(raw,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                if(!"host_response_returned".equals(result.get("status").getAsString()))throw new IllegalStateException("Submission unconfirmed");
+                com.intellij.openapi.diagnostic.Logger.getInstance(Phase18Actions.class).info("ATOF Codex validation: "+result.getAsJsonObject("report"));
+                return result.get("answer").getAsString();
+            }finally{if(p.isAlive())p.destroyForcibly();}
+        });
     }
     private void validateAgentDispatch(){
         if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project)){Messages.showErrorDialog(project,"Open a trusted local project first","ATOF");return;}

@@ -122,6 +122,10 @@
       {
         "command": "atof.validateAgentDispatch",
         "title": "ATOF: Validate Codex or Claude Dispatch (Synthetic A/B)"
+      },
+      {
+        "command": "atof.askCodexSelected",
+        "title": "ATOF: Ask Codex with ATOF (Read-Only)"
       }
     ],
     "configuration": {

@@ -39,3 +39,42 @@ def test_synthetic_dispatch(monkeypatch,tmp_path,agent):
     set_agent_enabled(agent,False)
     with pytest.raises(ValueError):compare(agent,"test-model",send,authorized=True)
     assert len(calls)==2
+
+
+def test_real_selected_codex_dispatch_policy_and_consent(tmp_path,monkeypatch):
+    from atof.agent_dispatch import ask_codex,EVIDENCE
+    from atof.control import set_enabled,set_agent_enabled
+    monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))
+    monkeypatch.delenv("ATOF_ENTERPRISE_POLICY_FILE",raising=False)
+    task="Identify the exception and retry limit without changing files."
+    value={"task":task,"evidence":EVIDENCE}
+    seen=[]
+    def send(prompt):
+        seen.append(json.loads(prompt))
+        return {"answer":"RuntimeError; retry limit 3","input_tokens":123,"output_tokens":10}
+    with pytest.raises(PermissionError):ask_codex(value,"fixture",send)
+    assert not seen
+    set_enabled(True);set_agent_enabled("codex",True)
+    on=ask_codex(value,"fixture",send,authorized=True)
+    assert on["report"]["optimized_payload_submitted"]
+    assert on["report"]["executed_features"]==["coding.error_context"]
+    assert seen[-1]["task"]==task and len(seen[-1]["evidence"])<len(EVIDENCE)
+    assert "retry limit=3" in seen[-1]["evidence"]
+    assert on["report"]["host_usage"]["input_tokens"]==123
+    assert on["report"]["provider_savings_verified"] is False
+    set_agent_enabled("codex",False)
+    off=ask_codex(value,"fixture",send,authorized=True)
+    assert seen[-1]==value and not off["report"]["executed_features"]
+    with pytest.raises(ValueError):ask_codex({"task":task,"evidence":"Authorization: Bearer sensitivefixture"},"fixture",send,authorized=True)
+    assert len(seen)==2
+
+def test_selected_codex_failed_sender_not_retried(tmp_path,monkeypatch):
+    from atof.agent_dispatch import ask_codex,EVIDENCE
+    monkeypatch.setenv("ATOF_CONTROL_DB",str(tmp_path/"control.db"))
+    calls=[]
+    def send(prompt):
+        calls.append(prompt)
+        raise TimeoutError()
+    result=ask_codex({"task":"Diagnose error","evidence":EVIDENCE},"fixture",send,authorized=True)
+    assert len(calls)==1 and result["status"]=="submission_unconfirmed"
+    assert result["report"]["executed_features"]==[]
