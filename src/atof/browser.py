@@ -115,23 +115,88 @@ def extract_answer(provider, result):
     return answer
 
 
+def usage_counts(provider,result):
+    """Provider-reported fields only. Missing is unknown, never zero."""
+    def count(value):
+        return value if type(value) is int and 0<=value<=50_000_000 else None
+    if provider=="openai":
+        u=result.get("usage")
+        if not isinstance(u,dict):u={}
+        details=u.get("input_tokens_details")
+        details=details if isinstance(details,dict) else {}
+        incoming=count(u.get("input_tokens"))
+        outgoing=count(u.get("output_tokens"))
+        cache=count(details.get("cached_tokens"))
+        total=count(u.get("total_tokens"))
+        thinking=u.get("output_tokens_details")
+        reasoning=count(thinking.get("reasoning_tokens")) if isinstance(thinking,dict) else None
+        candidates=None
+    elif provider=="gemini":
+        u=result.get("usageMetadata")
+        if not isinstance(u,dict):u={}
+        incoming=count(u.get("promptTokenCount"))
+        candidates=count(u.get("candidatesTokenCount"))
+        reasoning=count(u.get("thoughtsTokenCount"))
+        # Report the raw candidate count separately; never infer zero thoughts.
+        outgoing=candidates+reasoning if candidates is not None and reasoning is not None else None
+        cache=count(u.get("cachedContentTokenCount"))
+        total=count(u.get("totalTokenCount"))
+    else:raise ValueError("Unsupported provider")
+    if cache is not None and (incoming is None or cache>incoming):cache=None
+    if total is not None and incoming is not None and outgoing is not None and total<incoming+outgoing:total=None
+    actual_model=result.get("model" if provider=="openai" else "modelVersion")
+    if not isinstance(actual_model,str) or not MODEL_PATTERN.fullmatch(actual_model):actual_model=None
+    return {"source":provider+"_response_usage","actual_model":actual_model,
+            "input_tokens":incoming,"output_tokens":outgoing,
+            "candidate_output_tokens":candidates,"reasoning_tokens":reasoning,
+            "cache_read_tokens":cache,"total_tokens":total,
+            "model_calls":1,"provider_savings_verified":False}
+
+
+def preview():
+    """Synthetic, local-only comparison using the same browser-owned adapter."""
+    req=BrowserRequest(provider="openai",task="Could you please explain why the application reports this failure and identify the exception and retry limit without modifying any files.",
+                       evidence="heartbeat ok\n"*150+"RuntimeError: database unavailable; retry limit=3",consent=False).optimization_request()
+    adapter=AgentAdapter("browser_openai")
+    off=adapter.prepare(req.model_copy(update={"optimization_enabled":False}),persist=False)
+    current=adapter.prepare(req,persist=False)
+    r=current.response.report
+    return {"schema":"atof-browser-preview/1","model_calls":0,"policy":r.control_policy,
+            "original_prompt_estimate":off.original_prompt_estimate,
+            "prepared_prompt_estimate":current.prepared_prompt_estimate,
+            "estimated_tokens_saved":off.original_prompt_estimate-current.prepared_prompt_estimate,
+            "executed_features":r.executed_features,"fidelity_status":r.fidelity_status,
+            "provider_usage":None,"provider_savings_verified":False,
+            "note":"Local synthetic preview; no model call or provider usage."}
+
+
 def ask(payload: BrowserRequest):
     if not payload.consent:
         raise PermissionError("Explicit paid request consent required")
     if not payload.task.strip():
         raise ValueError("Task required")
+    from .universal_security import contains_sensitive
+    from .security_guard import INDIRECT
+    if any(contains_sensitive(v) or INDIRECT.search(v) or "\x00" in v for v in (payload.task,payload.evidence)):
+        raise ValueError("Sensitive or unsafe browser input")
     item = configured(payload.provider)
     if item is None:
         raise PermissionError("Browser provider not enabled or configured")
 
     def sender(prompt):
         url, body, headers = provider_request(item,prompt)
-        return extract_answer(item.provider,_post(url,body,headers))
+        raw=_post(url,body,headers)
+        return {"text":extract_answer(item.provider,raw),"usage":usage_counts(item.provider,raw)}
 
     # dispatch applies global policy, validates candidate and calls sender once.
     # It records metadata only; failure clears reduction and never retries.
     result = AgentAdapter(item.adapter_id).dispatch(payload.optimization_request(),sender,authorized=True)
-    return {"answer":result["answer"], "report":result["report"],
+    answer=result.get("answer")
+    report=result["report"]
+    usage=answer["usage"] if isinstance(answer,dict) else None
+    return {"answer":answer["text"] if isinstance(answer,dict) else None, "report":report,
+            "provider_usage":usage,"requested_model":item.model,
+            "optimized_payload_submitted":bool(result.get("sender_returned") and report["executed_features"]),
             "original_prompt_estimate":result.get("original_prompt_estimate"),
             "prepared_prompt_estimate":result.get("prepared_prompt_estimate"),
             "provider_savings_verified":False, "model_consumption_verified":False,

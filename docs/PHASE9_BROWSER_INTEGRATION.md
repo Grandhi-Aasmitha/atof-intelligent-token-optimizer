@@ -34,3 +34,9 @@ Tests cover opt-in gate, consent, same-origin protection, both provider mock pat
 Official references: https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions, https://learn.microsoft.com/en-us/microsoft-edge/extensions/, https://developers.openai.com/api/reference/resources/responses/methods/create, https://ai.google.dev/api/generate-content.
 
 Next: Phase 10 complete all 48 features, Phase 11 cross-platform verification, Phase 12 packaging.
+
+## v0.5.0 reference follow-up
+
+The supplied ATOF-v0.5.0-Windows-x64-Development.zip contains a VSIX, not a browser extension. Its prompt_optimizer.py protects literal/structured spans; the existing narrow courtesy opener rule is reused for browser-owned inputs. Its telemetry_adapters.py distinguishes provider-reported usage from estimates and coverage. The browser now reports exact final prepared wire estimates and separate provider response usage. No whole-project replacement, native website interception or private credential reuse. The supplied verification report lists zero paid model calls and no committed ON state.
+
+The popup defaults to 8080 with explicit registered-port selection; no added website permissions, port scanning or process launch. The same-origin browser page includes the shared global toggle and a synthetic preview requiring no API configuration or calls. Enable approved API access separately for real requests. Compare identical synthetic tasks ON/OFF with the same returned model and review answer fidelity and provider input/output/cache fields; estimates and a single call do not establish actual savings. Browser usage reporting is displayed per response, not persisted as independently verified usage. CI uses fake provider transport only.

@@ -2,14 +2,14 @@
 from dataclasses import dataclass
 from typing import Any, Callable
 from .adapter_policy import get_adapter, MCP_AGENTS
-from .models import OptimizeRequest, OptimizeResponse
+from .models import OptimizeRequest, OptimizeResponse, FeatureDecision
 from .service import optimize
 from .reporting import applied_response
 from .orchestrator import compose, source_sections
 from .legacy.tokens import estimate_text
 from .premodel import assemble
 from .analytics import record
-from .delivery import choose, policy_enabled
+from .delivery import choose, policy_enabled, finalize
 import sqlite3
 
 
@@ -81,7 +81,32 @@ class AgentAdapter:
                                             record_metrics=False, source_kind="owned_adapter"))
         candidate = response.optimized_context
         prepared = assemble(bound.task, candidate) if candidate else original
-        gate=choose(original,prepared if candidate else None,eligible=True,fidelity=response.report.fidelity_status,
+        # The reference v0.5.0 safe-prose rule is already implemented by
+        # native_prompt. Reuse that guarded rule in the owned browser path.
+        # Never rewrite evidence through the prose optimizer.
+        browser=self.spec.id in ("browser_openai","browser_gemini")
+        if browser and response.report.control_policy=="enabled" and policy_enabled(self.spec.agent):
+            from .native_prompt import compact_user_prompt
+            reduced_task=compact_user_prompt(bound.task)
+            if reduced_task is not None:
+                # Only reuse an evidence candidate with established fidelity.
+                use_context=bool(candidate and response.report.fidelity_status=="passed"
+                                 and response.report.executed_features)
+                if not use_context:
+                    response=_clear(response,"owned_payload_prepared","Original evidence retained")
+                reduced_wire=assemble(reduced_task,candidate if use_context else evidence)
+                if estimate_text(reduced_wire)<estimate_text(prepared if use_context else original):
+                    r=response.report
+                    r.decisions.append(FeatureDecision(feature_id="core.prompt",status="executed",
+                        reason="browser_guarded_courtesy_opener_removed",estimated_before=estimate_text(bound.task),
+                        estimated_after=estimate_text(reduced_task)))
+                    if "core.prompt" not in r.executed_features:r.executed_features.append("core.prompt")
+                    r.executed_feature=r.executed_features[0]
+                    r.engine=r.engine or "NativePromptCourtesyAdapter"
+                    r.fidelity_status="passed"
+                    candidate=candidate if use_context else evidence
+                    prepared=reduced_wire
+        gate=choose(original,prepared if candidate is not None and response.report.executed_features else None,eligible=True,fidelity=response.report.fidelity_status,
                     features=response.report.executed_features,enabled=response.report.control_policy=='enabled' and policy_enabled(self.spec.agent))
         before,after=gate.before,gate.after
         if not gate.accepted:
@@ -91,6 +116,13 @@ class AgentAdapter:
         else:
             prepared=gate.payload
             response.report.delivery_status = "owned_payload_prepared"
+            if browser:
+                # Record the exact final compared wire, not just a context estimate.
+                response.report.original_estimated_tokens=before
+                response.report.optimized_estimated_tokens=after
+                response.report.estimated_reduction_tokens=before-after
+                response.report.estimated_reduction_percent=round(100*(before-after)/before,2)
+                response.optimized_context=gate.payload
         if persist:
             _record(response)
         return PreparedInput(self.spec.id, prepared, before, after, response)
@@ -107,7 +139,7 @@ class AgentAdapter:
             raise TypeError("Sender must be callable")
         prepared = self.prepare(request, persist=False)
         response = prepared.response
-        if response.optimized_context is not None and not policy_enabled(self.spec.agent):
+        if response.report.executed_features and not policy_enabled(self.spec.agent):
             # Recheck the shared policy immediately before sending.
             prepared=self.prepare(request.model_copy(update={'optimization_enabled':False}),persist=False)
             response=prepared.response

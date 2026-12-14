@@ -1,9 +1,2 @@
-# ATOF browser shortcut (Chrome / Edge)
-
-Start the same ATOF service on port 8081. With organization approval, use chrome://extensions or edge://extensions > Developer mode > Load unpacked, selecting ide/browser. Pin the extension if desired. If extension installation is restricted, open http://127.0.0.1:8081/dashboard directly; do not bypass policy. No extension permissions or website access are requested. It provides shortcuts to the one Control Center and optional browser-owned AI client. No native chat interception.
-
-The optional client is off by default. Only enable approved provider APIs as documented in docs/PHASE9_BROWSER_INTEGRATION.md. It is not a replacement for ChatGPT/Claude/Gemini/Copilot web subscriptions. No provider key in browser extension or web page. Full Chrome/Edge installation and paid API testing remain acceptance gates.
-
-## Prebuilt packages (recommended for installation)
-
-Use [the prebuilt package guide](../../docs/INSTALL_PREBUILT_PACKAGES.md) and the repository's ATOF installable packages workflow. Download the artifact only after its job succeeds. Local Gradle, Maven and VSCE are not necessary for installing the corresponding prebuilt plugin. The local engine still needs Python. The existing developer build commands are optional for contributors.
+# ATOF browser client (Chrome / Edge)
+With organization approval, extract the browser ZIP, load unpacked via chrome://extensions or edge://extensions, and pin the extension. Start the existing managed runtime from VS Code or IntelliJ. Select its registered loopback port (default 8080, legacy 8081). The popup does not probe ports or launch local processes. Open Ask AI / ON–OFF / Local test. Use the local synthetic test before configuring provider APIs. Toggle global ATOF from the same-origin page and test again. Local estimates and executed features are displayed without model calls. An approved OpenAI or Gemini API configuration enables explicit paid requests; response usage is separate from local estimates. No native website interception or private login access. See docs/PHASE9_BROWSER_INTEGRATION.md.

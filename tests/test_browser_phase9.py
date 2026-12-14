@@ -100,3 +100,45 @@ def test_permission_free_manifest_and_csp(client):
     assert client.get("/browser/client.js").status_code==200
     assert 'id="task"' not in client.get("/dashboard").text
     assert client.post("/v1/adapters/chatgpt_web/prepare",json={"task":"test"},headers={"X-ATOF-Adapter":"1"}).status_code==409
+
+
+def test_local_preview_without_provider_and_current_policy(client,monkeypatch):
+    calls=[]
+    monkeypatch.setattr(browser,"_post",lambda *a:calls.append(a))
+    assert client.post("/v1/browser/preview",json={}).status_code==403
+    on=client.post("/v1/browser/preview",json={},headers=HEADERS).json()
+    assert on["model_calls"]==0 and on["estimated_tokens_saved"]>0
+    assert "core.prompt" in on["executed_features"]
+    assert "coding.error_context" in on["executed_features"]
+    assert on["provider_usage"] is None
+    save_settings(ControlSettings(enabled=False))
+    off=client.post("/v1/browser/preview",json={},headers=HEADERS).json()
+    assert off["estimated_tokens_saved"]==0 and off["executed_features"]==[]
+    assert not calls
+
+def test_browser_prose_only_and_real_usage(client,monkeypatch):
+    configure(monkeypatch,"openai")
+    sent=[]
+    def provider(url,body,headers):
+        sent.append(json.loads(body["input"]))
+        return {"status":"completed","model":"approved-model","output":[{"type":"message","content":[{"type":"output_text","text":"Synthetic answer"}]}],
+                "usage":{"input_tokens":55,"output_tokens":10,"total_tokens":65,"input_tokens_details":{"cached_tokens":5}}}
+    monkeypatch.setattr(browser,"_post",provider)
+    task="Could you please explain how the application validates customer orders and identifies invalid quantities without modifying any files."
+    r=client.post("/v1/browser/ask",json={"provider":"openai","task":task,"consent":True},headers=HEADERS).json()
+    assert sent[0]["task"]==task[len("Could you please "):]
+    assert r["report"]["executed_features"]==["core.prompt"]
+    assert r["provider_usage"]["input_tokens"]==55 and r["provider_usage"]["cache_read_tokens"]==5
+    assert r["optimized_payload_submitted"] is True and not r["provider_savings_verified"]
+    save_settings(ControlSettings(enabled=False))
+    r=client.post("/v1/browser/ask",json={"provider":"openai","task":task,"consent":True},headers=HEADERS).json()
+    assert sent[1]["task"]==task and r["report"]["executed_features"]==[]
+    assert not r["optimized_payload_submitted"]
+    assert client.post("/v1/browser/ask",json={"provider":"openai","task":"Authorization: Bearer fixture-secret","consent":True},headers=HEADERS).status_code==400
+    assert len(sent)==2
+
+def test_usage_fields_are_bounded_and_unknown_not_zero():
+    result=browser.usage_counts("gemini",{"modelVersion":"fixture","usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":5,"thoughtsTokenCount":3,"cachedContentTokenCount":10,"totalTokenCount":58}})
+    assert result["output_tokens"]==8 and result["cache_read_tokens"]==10
+    assert browser.usage_counts("gemini",{"usageMetadata":{"candidatesTokenCount":3}})["output_tokens"] is None
+    assert browser.usage_counts("openai",{"usage":{"input_tokens":2,"output_tokens":True,"input_tokens_details":{"cached_tokens":3}}})["cache_read_tokens"] is None

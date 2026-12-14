@@ -409,8 +409,7 @@ def browser_status(request: Request):
     from ..browser import status
     return status()
 
-@app.post('/v1/browser/ask')
-def browser_ask(payload: BrowserRequest, request: Request):
+def _browser_submission_access(request: Request):
     _local_control_access(request)
     # Require actual same-origin browser request, explicit non-simple header
     # and JSON. No CORS, extension access, arbitrary URL, model or key fields.
@@ -419,6 +418,16 @@ def browser_ask(payload: BrowserRequest, request: Request):
         request.headers.get("content-type","").split(";")[0].strip().lower() != "application/json" or
         request.headers.get("sec-fetch-site","same-origin") != "same-origin"):
         raise HTTPException(403,"Explicit same-origin browser request required")
+
+@app.post("/v1/browser/preview")
+def browser_preview(request: Request):
+    _browser_submission_access(request)
+    from ..browser import preview
+    return preview()
+
+@app.post("/v1/browser/ask")
+def browser_ask(payload: BrowserRequest, request: Request):
+    _browser_submission_access(request)
     from ..browser import ask
     try:
         return ask(payload)

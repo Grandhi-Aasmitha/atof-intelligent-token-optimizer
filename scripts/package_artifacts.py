@@ -231,7 +231,7 @@ def stage(kind, root=ROOT):
                     "web_accessible_resources")), "Unexpected browser permissions")
         require(manifest.get("action",{}).get("default_popup")=="popup.html", "Unexpected popup")
         target = output / "ATOF-Browser.zip"
-        zip_files(target, [(source / n, n) for n in ("manifest.json","popup.html","README.md")])
+        zip_files(target, [(source / n, n) for n in ("manifest.json","popup.html","popup.js","README.md")])
     elif kind == "core":
         source = root / "package-staging/wheelhouse"
         wheels = sorted(source.glob("*.whl"))

@@ -45,7 +45,7 @@ def test_browser_build_and_digest(tmp_path,monkeypatch):
     path=pack.stage("browser",tmp_path)
     assert path.name=="ATOF-Browser.zip"
     with zipfile.ZipFile(path) as z:
-        assert set(z.namelist())=={"manifest.json","popup.html","README.md"}
+        assert set(z.namelist())=={"manifest.json","popup.html","popup.js","README.md"}
     info=json.loads((path.parent/"BUILD-INFO.json").read_text())
     digest=hashlib.sha256(path.read_bytes()).hexdigest()
     assert info["sha256"]==digest and info["commit"]=="test-commit"

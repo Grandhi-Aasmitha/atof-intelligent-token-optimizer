@@ -9,6 +9,7 @@
 <h1>Ask AI with ATOF</h1>
 <p class="muted">Optional single-turn browser client for approved provider APIs. This is not ChatGPT, Claude, Gemini or Copilot native web chat. Your dashboard remains report-only.</p>
 <p id="status" role="status">Checking approved provider configuration…</p>
+<section><h2>ATOF controls</h2><p id="policy" role="status">Checking local policy…</p><button id="toggle" disabled>Toggle ATOF</button> <button id="preview">Test optimization locally (no API call)</button><pre id="previewReport" aria-live="polite">No local test run.</pre></section>
 <section>
 <form id="ask" autocomplete="off">
 <label for="provider">Approved provider and model</label><select id="provider" required disabled></select>
@@ -18,6 +19,6 @@
 <p><button id="send" disabled>Send request</button></p>
 </form>
 </section>
-<section><h2>AI response</h2><pre id="answer" aria-live="polite">No request sent.</pre><p id="report" class="muted"></p><a href="/dashboard">View optimization report</a></section>
+<section><h2>AI response</h2><pre id="answer" aria-live="polite">No request sent.</pre><pre id="report" class="muted"></pre><a href="/dashboard">View optimization report</a></section>
 <script src="/browser/client.js"></script>
 </body></html>
