@@ -19,6 +19,7 @@ on:
       - 'scripts/build_python_runtime.py'
       - 'scripts/build_embedded_runtime.py'
       - 'scripts/smoke_embedded_runtime.py'
+      - 'scripts/stage_embedded_payload.py'
       - 'scripts/smoke_python_provision.py'
       - 'scripts/phase16_windows_acceptance.py'
       - 'scripts/create_phase16_release.py'
@@ -64,10 +65,11 @@ jobs:
         run: |
           python scripts/build_embedded_runtime.py --output packaging/windows/embedded-runtime
           python scripts/smoke_embedded_runtime.py packaging/windows/embedded-runtime
+          python scripts/stage_embedded_payload.py --source packaging/windows/embedded-runtime --output packaging/windows/embedded-staged
       - uses: actions/upload-artifact@v4
         with:
           name: ATOF-Embedded-Bundle
-          path: packaging/windows/embedded-runtime/
+          path: packaging/windows/embedded-staged/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -131,6 +133,8 @@ jobs:
       - name: Verify IntelliJ 252 target
         run: python scripts/verify_intellij_target.py 252 65
       - name: Validate plugin ZIP and stage artifact
+        env:
+          ATOF_REQUIRE_EMBEDDED: '1'
         run: python scripts/package_artifacts.py intellij
       - uses: actions/upload-artifact@v4
         with:
@@ -179,6 +183,8 @@ jobs:
         working-directory: ide/intellij
         run: mvn --batch-mode --no-transfer-progress -Pidea263 -Didea.home="$RUNNER_TEMP/atof-idea263" clean verify
       - name: Verify IntelliJ 263 target and stage package
+        env:
+          ATOF_REQUIRE_EMBEDDED: '1'
         run: |
           python scripts/verify_intellij_target.py 263 69
           python scripts/package_artifacts.py intellij-263
@@ -227,6 +233,8 @@ jobs:
         working-directory: ide/vscode
         run: npm exec --yes --package=@vscode/vsce@3.9.2 -- vsce package --no-dependencies --out ATOF-VSCode.vsix
       - name: Validate VSIX and stage artifact
+        env:
+          ATOF_REQUIRE_EMBEDDED: '1'
         run: python scripts/package_artifacts.py vscode
       - uses: actions/upload-artifact@v4
         with:
@@ -468,6 +476,8 @@ jobs:
           name: ATOF-IntelliJ-263
           path: sharepoint-input/ATOF-IntelliJ-263
       - name: Verify and collect same-commit packages
+        env:
+          ATOF_REQUIRE_EMBEDDED: '1'
         run: python scripts/create_sharepoint_bundle.py --source sharepoint-input --output package-out/sharepoint/ATOF-SharePoint
       - uses: actions/upload-artifact@v4
         with:

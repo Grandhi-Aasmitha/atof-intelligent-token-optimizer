@@ -105,18 +105,23 @@ def verify_embedded_bundle(archive,names,runtime_prefix):
     require(m.get("schema")=="atof-embedded-python/1" and m.get("runtime_version")==expected
             and m.get("architecture")=="windows-x64" and m.get("python")=="3.14.11",
             "Embedded runtime compatibility mismatch")
-    entries=m.get("files")
-    actual={n[len(prefix):] for n in names if n.startswith(prefix) and not n.endswith("/") and n!=manifest_name}
     required={"venv/Scripts/python.exe","venv/Scripts/python314.dll","venv/Scripts/python314.zip",
               "venv/Scripts/python314._pth","venv/Lib/site-packages/atof/runtime.py",
               "venv/Lib/site-packages/atof/embedded_runtime.py"}
-    require(isinstance(entries,dict) and set(entries)==actual and required.issubset(actual),
-            "Embedded runtime file inventory mismatch")
-    total=0
-    for name,metadata in entries.items():
-        data=archive.read(prefix+name);total+=len(data)
-        require(total<=512*1024*1024 and metadata.get("size")==len(data)
-                and metadata.get("sha256")==hashlib.sha256(data).hexdigest(),"Embedded runtime checksum failed")
+    entries=m.get("files")
+    payload=prefix+"embedded-payload.zip"
+    actual={n for n in names if n.startswith(prefix) and not n.endswith("/")}
+    require(actual=={manifest_name,payload},"Embedded IDE archive inventory mismatch")
+    require(isinstance(entries,dict) and required.issubset(entries),"Embedded required files missing")
+    with zipfile.ZipFile(io.BytesIO(archive.read(payload))) as inner:
+        names_inner=inspect_archive(inner)
+        require(names_inner==set(entries)|{"embedded-manifest.json"},"Embedded payload inventory mismatch")
+        require(inner.read("embedded-manifest.json")==raw,"Embedded manifest differs inside archive")
+        total=0
+        for name,metadata in entries.items():
+            data=inner.read(name);total+=len(data)
+            require(total<=512*1024*1024 and metadata.get("size")==len(data)
+                    and metadata.get("sha256")==hashlib.sha256(data).hexdigest(),"Embedded runtime checksum failed: "+name)
     setup=runtime_prefix+"embedded_setup.ps1"
     require(setup in names and archive.read(setup)==(ROOT/"packaging/windows/embedded_setup.ps1").read_bytes(),
             "Embedded setup entrypoint missing or changed")

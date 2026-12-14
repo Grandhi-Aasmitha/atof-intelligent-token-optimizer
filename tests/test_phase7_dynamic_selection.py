@@ -85,7 +85,7 @@ def test_plugin_mutation_and_untrusted_estimates_cannot_corrupt_original():
 
 def test_policy_rechecked_after_engine_execution(monkeypatch):
     import atof.delivery as delivery
-    monkeypatch.setattr(delivery,"policy_enabled",lambda:False)
+    monkeypatch.setattr(delivery,"policy_enabled",lambda agent=None:False)
     req=OptimizeRequest(task="Debug error",error_output=ERROR)
     result=optimize(req)
     assert result.optimized_context is None

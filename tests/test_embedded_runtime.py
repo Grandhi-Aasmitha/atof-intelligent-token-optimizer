@@ -37,3 +37,27 @@ def test_existing_runtime_and_approval_marker_are_never_adopted(tmp_path):
         p=root/name;p.write_text("existing")
         assert embedded.occupied(root)
         p.unlink()
+
+
+def test_single_payload_archive_preserves_manifest_files(tmp_path):
+    import importlib.util
+    import zipfile
+    from pathlib import Path
+    scripts=Path(__file__).resolve().parents[1]/"scripts"
+    def load(name):
+        spec=importlib.util.spec_from_file_location(name,scripts/(name+".py"))
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+    source=tmp_path/"payload";fixture(source)
+    extra=source/"venv/.dependency-metadata";extra.write_bytes(b"fixture")
+    manifest=source/"embedded-manifest.json";m=json.loads(manifest.read_text())
+    m["files"]["venv/.dependency-metadata"]={"size":7,"sha256":hashlib.sha256(b"fixture").hexdigest()}
+    manifest.write_text(json.dumps(m))
+    staged=tmp_path/"staged"
+    load("stage_embedded_payload").stage(source,staged)
+    outer=tmp_path/"plugin.zip";prefix="extension/runtime/"
+    with zipfile.ZipFile(outer,"w") as z:
+        for file in staged.iterdir():z.write(file,prefix+"windows-embedded-x64/"+file.name)
+        z.write(scripts.parent/"packaging/windows/embedded_setup.ps1",prefix+"embedded_setup.ps1")
+    pack=load("package_artifacts")
+    with zipfile.ZipFile(outer) as z:
+        assert pack.verify_embedded_bundle(z,pack.inspect_archive(z),prefix)==hashlib.sha256(manifest.read_bytes()).hexdigest()
