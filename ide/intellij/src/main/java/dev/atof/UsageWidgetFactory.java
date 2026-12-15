@@ -132,14 +132,16 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
                 bar.setAlignmentX(Component.LEFT_ALIGNMENT);bar.setMaximumSize(new Dimension(360,8));panel.add(bar);
             }
             panel.add(Box.createVerticalStrut(10));
-            addRow(panel,"Before optimization",valid?String.format(Locale.US,"%,d tokens",before):"—");
-            addRow(panel,"After optimization",valid?String.format(Locale.US,"%,d tokens",after):"—");
+            addRow(panel,"Original tokens (before ATOF)",valid?String.format(Locale.US,"%,d tokens",before):"—");
+            addRow(panel,"Optimized tokens (after ATOF)",valid?String.format(Locale.US,"%,d tokens",after):"—");
             addRow(panel,"Estimated tokens reduced",valid?String.format(Locale.US,"%,d",saved):"—");
             addRow(panel,"Last 5 hours (retained)",count(object(windows,"five_hours"),"saved"));
+            addRow(panel,"Last 24 hours (retained)",count(object(windows,"one_day"),"saved"));
             addRow(panel,"Last 7 days (retained)",count(object(windows,"seven_days"),"saved"));
-            panel.add(new JLabel("All clients · retained MCP estimates"));
+            addRow(panel,"Last 30 days (retained)",count(object(windows,"thirty_days"),"saved"));
+            panel.add(new JLabel("All clients · up to 2,000 retained events"));
             panel.add(new JLabel("Provider savings and model use unverified"));
-            panel.add(new JLabel("Historical estimates retained while OFF"));
+            panel.add(new JLabel("Window totals may be partial; retained while OFF"));
             panel.add(Box.createVerticalStrut(8));panel.add(new JSeparator());panel.add(Box.createVerticalStrut(6));
             JButton controls=new JButton("Open ATOF controls / validation");
             controls.addActionListener(e->{popup.setVisible(false);var window=ToolWindowManager.getInstance(project).getToolWindow("ATOF");if(window!=null)window.activate(null);});
