@@ -75,3 +75,23 @@ test('downloads only exact signed package bytes and removes its temporary stagin
       { tempRoot: root, get: async () => bytes }), /failed signed size or SHA-256/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('a denied release endpoint cannot be treated as an available update', async () => {
+  await assert.rejects(updater.check({currentVersion:'0.18.0',get:async()=>{throw Error('GitLab release request failed (HTTP 403)');}}),/403/);
+});
+test('does not offer reinstall or downgrade after verifying signed metadata', async () => {
+  const {publicKey,privateKey}=crypto.generateKeyPairSync('ed25519');
+  const metadata=Buffer.from(JSON.stringify({schema:'atof-release/1',version:'0.18.0',assets:[{name:updater.PACKAGE,size:1,sha256:'a'.repeat(64)}]}));
+  const signature=crypto.sign(null,metadata,privateKey).toString('base64');
+  const base='https://innersource.soprasteria.com/';
+  const release={tag_name:'v0.18.0',assets:{links:[
+    {name:'ATOF-Update-Manifest.json',url:base+'manifest'},
+    {name:'ATOF-Update-Manifest.sig',url:base+'signature'},
+    {name:updater.PACKAGE,url:base+'vsix'}]}};
+  const responses=new Map([[updater.API,Buffer.from(JSON.stringify(release))],[base+'manifest',metadata],[base+'signature',Buffer.from(signature)]]);
+  const get=async url=>responses.get(url.href||url);
+  for(const currentVersion of ['0.18.0','0.19.0']){
+    assert.equal((await updater.check({currentVersion,publicKey,get})).updateAvailable,false);
+  }
+  await assert.rejects(updater.check({currentVersion:'0.17.0',get}),/public key/);
+});
