@@ -48,7 +48,7 @@ function usageTooltip(enabled,s,label){
   md.appendMarkdown('**Latest estimated context reduction: '+s.reduction+'**\n\n');
   md.appendText(s.progress);
   md.appendMarkdown('\n\n');
-  md.appendText('Before optimization: '+s.before+' tokens\nAfter optimization: '+s.after+' tokens\nEstimated tokens reduced: '+s.saved+'\nLast 5 hours (retained): '+s.five+'\nLast 7 days (retained): '+s.week);
+  md.appendText('Original tokens (before ATOF): '+s.before+' tokens\nOptimized tokens (after ATOF): '+s.after+' tokens\nEstimated tokens reduced: '+s.saved+'\nLast 5 hours (retained): '+s.five+'\nLast 24 hours (retained): '+s.day+'\nLast 7 days (retained): '+s.week+'\nLast 30 days (retained): '+s.month);
   md.appendMarkdown('\n\n---\n\n');
   md.appendText(s.note);
   md.appendMarkdown('\n\n[Quick controls](command:atof.showQuickControls) · [Usage](command:atof.showUsage) · [Validation console](command:atof.showValidation)');
@@ -60,11 +60,13 @@ async function showUsage(status){
   let enabled=null,label='Service unavailable';try{const c=await policy.readControl(api);if(!c.locked)enabled=c.enabled;label=c.label;}catch(_){}
   const items=[
     {label:'Latest estimated reduction: '+s.reduction,description:s.progress},
-    {label:'Before optimization',description:s.before+' tokens'},
-    {label:'After optimization',description:s.after+' tokens'},
+    {label:'Original tokens (before ATOF)',description:s.before+' tokens'},
+    {label:'Optimized tokens (after ATOF)',description:s.after+' tokens'},
     {label:'Estimated tokens reduced',description:s.saved},
     {label:'Last 5 hours (retained)',description:s.five},
+    {label:'Last 24 hours (retained)',description:s.day},
     {label:'Last 7 days (retained)',description:s.week},
+    {label:'Last 30 days (retained)',description:s.month},
     {label:'Actions',kind:vscode.QuickPickItemKind.Separator},
     {label:'$(output) Open validation console',action:'atof.showValidation'},
     {label:'$(plug) Connect Copilot',action:'atof.connectUniversal'},
