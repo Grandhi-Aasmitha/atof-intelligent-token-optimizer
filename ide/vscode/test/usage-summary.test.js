@@ -57,3 +57,12 @@ test('compact view never fabricates data from malformed or unrelated reports',()
   }
   assert.equal(compactUsage({latest:{before:100,after:1}}).before,'—');
 });
+
+test('daily and monthly statistics use only explicit shared window totals',()=>{
+  const data=sharedUsage({before:100,after:40});
+  assert.equal(compactUsage(data).day,'—');
+  assert.equal(compactUsage(data).month,'—');
+  data.windows.one_day={saved:12345};data.windows.thirty_days={saved:98765};
+  assert.equal(compactUsage(data).day,'12,345');
+  assert.equal(compactUsage(data).month,'98,765');
+});
