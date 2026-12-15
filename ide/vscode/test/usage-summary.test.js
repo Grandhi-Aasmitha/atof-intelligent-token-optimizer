@@ -35,3 +35,25 @@ test('does not present incomplete or unavailable history as a window total',()=>
   assert.match(s.note,/incomplete/);
   assert.equal(summary({service:{analytics_enabled:true},history:[]}).latest,'—');
 });
+
+const {compactUsage}=require('../usage-summary');
+const sharedUsage=(latest)=>({measurement:'retained_universal_mcp_context_estimate',latest,windows:{five_hours:{saved:7600},seven_days:{saved:9000}}});
+test('compact view shows before, after, difference and computed percentage',()=>{
+  const s=compactUsage(sharedUsage({before:12400,after:4800,reduction_pct:99}));
+  assert.equal(s.before,'12,400');assert.equal(s.after,'4,800');
+  assert.equal(s.saved,'7,600');assert.equal(s.reduction,'61.3%');
+  assert.equal(s.progress,'██████░░░░');
+  assert.equal(s.five,'7,600');assert.equal(s.week,'9,000');
+});
+test('compact view handles zero reduction and zero denominator',()=>{
+  assert.equal(compactUsage(sharedUsage({before:100,after:100})).reduction,'0.0%');
+  const zero=compactUsage(sharedUsage({before:0,after:0}));
+  assert.equal(zero.saved,'0');assert.equal(zero.reduction,'—');
+});
+test('compact view never fabricates data from malformed or unrelated reports',()=>{
+  for(const latest of [null,{before:10,after:11},{before:10,after:-1},{before:'10',after:1},{before:10.1,after:1}]){
+    const s=compactUsage(sharedUsage(latest));
+    assert.equal(s.saved,'—');assert.equal(s.reduction,'—');
+  }
+  assert.equal(compactUsage({latest:{before:100,after:1}}).before,'—');
+});
