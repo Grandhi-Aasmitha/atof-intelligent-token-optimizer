@@ -247,6 +247,7 @@ async function cloudSelection(ctx){
   }catch(_){safeError('Cloud candidate unavailable. Check approved HTTPS origin and credential; original was not changed.');}
 }
 function activate(ctx) {
+  require('./update-notifier').activate(vscode, ctx);
   const status=vscode.window.createStatusBarItem('atof.globalStatus',vscode.StatusBarAlignment.Right,89);
   status.name='ATOF ON/OFF';status.command='atof.toggleOptimization';status.text='$(sync) ATOF checking';status.show();
   const agentBar=vscode.window.createStatusBarItem('atof.selectedAgent',vscode.StatusBarAlignment.Right,90);
