@@ -7,10 +7,11 @@ function universalSummary(data){
   const windows=valid?data.windows:{};
   const latest=valid?data.latest:null;
   return {five:count(windows?.five_hours?.saved),week:count(windows?.seven_days?.saved),
+    day:count(windows?.one_day?.saved),month:count(windows?.thirty_days?.saved),
     latest:latest?count(latest.before)+' → '+count(latest.after):'—',
     reduction:percent(latest?.reduction_pct),
     retained:valid?count(data.retained_events):'—',
-    available:valid,note:valid?'Retained universal MCP context estimates only; provider savings unverified.':'Recorded estimates unavailable.'};
+    available:valid,note:valid?'Retained MCP estimates only (up to 2,000 activity events); totals may be partial. Provider savings unverified.':'Recorded estimates unavailable.'};
 }
 
 
