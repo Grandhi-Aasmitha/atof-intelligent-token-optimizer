@@ -1,0 +1,39 @@
+{
+  "release_version": "0.18.0",
+  "build_date": "2026-12-11T11:12:58.236283+00:00",
+  "git_commit_sha": "test-sha",
+  "supported_operating_systems": [
+    "Windows x64"
+  ],
+  "supported_ide_versions": [
+    "VS Code 1.105+",
+    "IntelliJ 252.*",
+    "IntelliJ 263.*"
+  ],
+  "package_filenames": [
+    "ATOF-Windows-Setup.exe",
+    "ATOF-VSCode.vsix",
+    "ATOF-IntelliJ-252.zip",
+    "ATOF-IntelliJ-263.zip"
+  ],
+  "package_checksums": {
+    "ATOF-Windows-Setup.exe": "242616a284c71bb55a92611a8082d5285a04ca63434543c37fdf2ee47bbb952c",
+    "ATOF-VSCode.vsix": "f2f217aed2ac3e6cf5eabdbc0c97f0c1b990ec7bb74e069a93070d61f06e4bd6",
+    "ATOF-IntelliJ-252.zip": "6f519d5f6e99e3520139e8c4e482fb5ffbc6294256112eed12bb1cfad52b9a28",
+    "ATOF-IntelliJ-263.zip": "6f519d5f6e99e3520139e8c4e482fb5ffbc6294256112eed12bb1cfad52b9a28"
+  },
+  "team_reporting_checksums": {
+    "ATOF-Team-Dashboard.xlsx": "1606585ba9fc02dd18fbf1626400581f456a155cabb0649c3282e07bd70344e3",
+    "SharePoint-Import-Instructions.md": "ee407e6ac5acf67a00ef30b9528b217f48d735c93c38cfc0c46661e4308c3544",
+    "team-report.schema.json": "d93febb959fba399699abeebe143f17f30495b31ea370049fcce19bfe80dd52f",
+    "sample-report.json": "3d417755884ad34338dd06c49cc3433f7cf4e12059b176d252d008ec8b12f297",
+    "Phase-21-Reporting.md": "6a468031dd37b04a272fdf2771e83caf5f58588cbd397359790ee3f542d6b7f5"
+  },
+  "signing_status": "NotSigned",
+  "release_class": "unsigned-development",
+  "production_status": "BLOCKED",
+  "runtime_sha256": "847868a03a0681576da1159976be7c616a536ddb17aef419a4108514efcf2d95",
+  "python_bundle_manifest_sha256": "8426d947369d7f9f3d95095a1b5233f5ff40204510bacc8d3dde22cd23ed3f58",
+  "python_runtime_status": "REQUIRES_SEPARATE_ORGANIZATIONAL_APPROVAL",
+  "minimum_compatible_runtime_version": "0.18.0"
+}

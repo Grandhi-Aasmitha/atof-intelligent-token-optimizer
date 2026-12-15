@@ -1,0 +1,6 @@
+{
+  "release_version": "0.18.0",
+  "release_manifest": "../Releases/0.18.0/version.json",
+  "production_status": "BLOCKED",
+  "signing_status": "NotSigned"
+}

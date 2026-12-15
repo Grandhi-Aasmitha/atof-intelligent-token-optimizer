@@ -1,0 +1,107 @@
+{
+  "schema": "atof-phase16-acceptance/1",
+  "generated_at": "2026-12-11T11:12:58.240349+00:00",
+  "overall_status": "PASS",
+  "phase22_production_status": "BLOCKED",
+  "phase22_signing_status": "NotSigned",
+  "phase22_runtime_bundle_consistency": "PASS",
+  "phase22_live_installation_acceptance": "NOT_TESTED",
+  "python_runtime_package_integrity": "PASS",
+  "python_runtime_organization_approval": "NOT_VERIFIED",
+  "python_runtime_live_ide_acceptance": "NOT_TESTED",
+  "criteria": [
+    {
+      "id": "clean_install_no_system_python",
+      "status": "PASS",
+      "title": "clean_install_no_system_python",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "alternate_port_discovery",
+      "status": "PASS",
+      "title": "alternate_port_discovery",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "runtime_health_dashboard_mcp",
+      "status": "PASS",
+      "title": "runtime_health_dashboard_mcp",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "private_user_install_manifest",
+      "status": "PASS",
+      "title": "private_user_install_manifest",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "duplicate_start_prevention",
+      "status": "PASS",
+      "title": "duplicate_start_prevention",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "on_off_persistence",
+      "status": "PASS",
+      "title": "on_off_persistence",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "phase13_verification",
+      "status": "PASS",
+      "title": "phase13_verification",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "upgrade_preserves_state",
+      "status": "PASS",
+      "title": "upgrade_preserves_state",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "failed_upgrade_rollback",
+      "status": "PASS",
+      "title": "failed_upgrade_rollback",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "uninstall_retains_user_data",
+      "status": "PASS",
+      "title": "uninstall_retains_user_data",
+      "evidence": "test fixture"
+    },
+    {
+      "id": "release_artifact_collection",
+      "title": "Collect installer, VSIX, IntelliJ 252 and IntelliJ 263 outputs",
+      "status": "PASS",
+      "evidence": {
+        "packages": [
+          "ATOF-Windows-Setup.exe",
+          "ATOF-VSCode.vsix",
+          "ATOF-IntelliJ-252.zip",
+          "ATOF-IntelliJ-263.zip"
+        ],
+        "identical_duplicate_copies_collapsed": {
+          "ATOF-Windows-Setup.exe": 2,
+          "ATOF-VSCode.vsix": 1,
+          "ATOF-IntelliJ-252.zip": 1,
+          "ATOF-IntelliJ-263.zip": 1
+        },
+        "sha256": {
+          "ATOF-Windows-Setup.exe": "242616a284c71bb55a92611a8082d5285a04ca63434543c37fdf2ee47bbb952c",
+          "ATOF-VSCode.vsix": "f2f217aed2ac3e6cf5eabdbc0c97f0c1b990ec7bb74e069a93070d61f06e4bd6",
+          "ATOF-IntelliJ-252.zip": "6f519d5f6e99e3520139e8c4e482fb5ffbc6294256112eed12bb1cfad52b9a28",
+          "ATOF-IntelliJ-263.zip": "6f519d5f6e99e3520139e8c4e482fb5ffbc6294256112eed12bb1cfad52b9a28"
+        }
+      }
+    }
+  ],
+  "live_ai_agent_verification": {
+    "status": "NOT_TESTED",
+    "evidence": "No live agent session was authorized or required by CI."
+  },
+  "provider_savings_verification": {
+    "status": "NOT_TESTED",
+    "evidence": "No paid provider calls or provider usage receipts are used in CI."
+  }
+}
