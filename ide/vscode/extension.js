@@ -13,7 +13,7 @@ const managed=require('./managed-runtime');
 const {createProvider}=require('./control-center');
 const quick=require('./quick-controls');
 const {createWebviewProvider}=require('./quick-webview');
-const {summary:usageSummary}=require('./usage-summary');
+const {compactUsage:usageSummary}=require('./usage-summary');
 const {claim:claimNotification}=require('./notification-dedupe');
 const config=()=>vscode.workspace.getConfiguration('atof');
 // The old default was http://127.0.0.1:8081. The new wizard saves the selected port.
@@ -38,14 +38,17 @@ function runtimeFailure(error){
   return String(error?.message||'Local optimization engine is unavailable.');
 }
 function emitValidation(report,show=false){if(validationOutput){validationOutput.appendLine(JSON.stringify(report,null,2));if(show)validationOutput.show(true);}}
-async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
+async function readUsage(){try{return usageSummary(await api('/v1/universal/usage'))}catch(_){return usageSummary(null)}}
 function usageTooltip(enabled,s,label){
   const md=new vscode.MarkdownString();
   md.isTrusted={enabledCommands:['atof.showValidation','atof.connectUniversal','atof.toggleOptimization','atof.showQuickControls','atof.showUsage']};
   md.appendMarkdown('**ATOF · Token Optimization**\n\n');
   md.appendText('Local engine · '+(label||(enabled===null?'Service unavailable':enabled?'ON':'OFF'))+' · agent delivery verified separately');
   md.appendMarkdown('\n\n---\n\n');
-  md.appendText('5-hour estimated savings: '+s.five+'\n7-day estimated savings: '+s.week+'\nLatest context: '+s.latest+'\nLatest reduction: '+s.reduction);
+  md.appendMarkdown('**Latest estimated context reduction: '+s.reduction+'**\n\n');
+  md.appendText(s.progress);
+  md.appendMarkdown('\n\n');
+  md.appendText('Before optimization: '+s.before+' tokens\nAfter optimization: '+s.after+' tokens\nEstimated tokens reduced: '+s.saved+'\nLast 5 hours (retained): '+s.five+'\nLast 7 days (retained): '+s.week);
   md.appendMarkdown('\n\n---\n\n');
   md.appendText(s.note);
   md.appendMarkdown('\n\n[Quick controls](command:atof.showQuickControls) · [Usage](command:atof.showUsage) · [Validation console](command:atof.showValidation)');
@@ -56,17 +59,19 @@ async function showUsage(status){
   const s=await readUsage();
   let enabled=null,label='Service unavailable';try{const c=await policy.readControl(api);if(!c.locked)enabled=c.enabled;label=c.label;}catch(_){}
   const items=[
-    {label:'5-hour estimated savings',description:s.five},
-    {label:'7-day estimated savings',description:s.week},
-    {label:'Latest context',description:s.latest},
-    {label:'Latest reduction',description:s.reduction},
+    {label:'Latest estimated reduction: '+s.reduction,description:s.progress},
+    {label:'Before optimization',description:s.before+' tokens'},
+    {label:'After optimization',description:s.after+' tokens'},
+    {label:'Estimated tokens reduced',description:s.saved},
+    {label:'Last 5 hours (retained)',description:s.five},
+    {label:'Last 7 days (retained)',description:s.week},
     {label:'Actions',kind:vscode.QuickPickItemKind.Separator},
     {label:'$(output) Open validation console',action:'atof.showValidation'},
     {label:'$(plug) Connect Copilot',action:'atof.connectUniversal'},
     {label:'$(zap) Enable automatic optimization',action:'atof.configureNative'}
   ];
   if(enabled!==null)items.push({label:'$(shield) Turn '+(enabled?'OFF':'ON'),action:'atof.toggleOptimization'});
-  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · Copilot · '+label,placeHolder:s.note});
+  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · '+label,placeHolder:s.note});
   if(picked?.action)await vscode.commands.executeCommand(picked.action);
 }
 let statusEpoch=0,toggling=false;
@@ -249,7 +254,7 @@ async function cloudSelection(ctx){
 function activate(ctx) {
   require('./update-notifier').activate(vscode, ctx);
   const status=vscode.window.createStatusBarItem('atof.globalStatus',vscode.StatusBarAlignment.Right,89);
-  status.name='ATOF ON/OFF';status.command='atof.toggleOptimization';status.text='$(sync) ATOF checking';status.show();
+  status.name='ATOF ON/OFF';status.command='atof.showUsage';status.text='$(sync) ATOF checking';status.show();
   const agentBar=vscode.window.createStatusBarItem('atof.selectedAgent',vscode.StatusBarAlignment.Right,90);
   agentBar.name='ATOF selected agent';agentBar.command='atof.selectAgent';agentBar.show();
   let selected=quick.selectedAgent(ctx.workspaceState.get('atof.selectedAgent')),quickControl=null;
