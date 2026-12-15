@@ -39,4 +39,20 @@ function historySummary(state,now=Date.now()){
 function summary(data,now=Date.now()){
   return data?.measurement==='retained_universal_mcp_context_estimate'?universalSummary(data):historySummary(data,now);
 }
-module.exports={summary};
+
+// A compact view of the common MCP measurement. Never mix other histories,
+// infer provider billing, or convert missing/invalid observations into zero.
+function compactUsage(data){
+  const base=universalSummary(data);
+  const latest=base.available?data.latest:null;
+  const valid=Number.isSafeInteger(latest?.before)&&latest.before>=0&&
+    Number.isSafeInteger(latest?.after)&&latest.after>=0&&latest.after<=latest.before;
+  const before=valid?latest.before:null,after=valid?latest.after:null;
+  const saved=valid?before-after:null;
+  const pct=valid&&before>0?saved/before*100:null;
+  return {...base,before:count(before),after:count(after),saved:count(saved),
+    latest:valid?count(before)+' → '+count(after):'—',reduction:percent(pct),
+    progress:pct===null?'—':'█'.repeat(Math.round(pct/10))+'░'.repeat(10-Math.round(pct/10))};
+}
+module.exports={summary,compactUsage};
+
