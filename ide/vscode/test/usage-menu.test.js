@@ -5,7 +5,7 @@ const Module=require('node:module');
 
 test('status bar opens the usage menu and its validation console action',async()=>{
   const commands=new Map(),executed=[],subscriptions=[];
-  let menu,bar;
+  let menu,bar,webview,tree;
   const vscode={
     StatusBarAlignment:{Right:1},QuickPickItemKind:{Separator:-1},
     TreeItemCollapsibleState:{None:0},TreeItem:class{constructor(label){this.label=label;}},
@@ -16,7 +16,8 @@ test('status bar opens the usage menu and its validation console action',async()
     commands:{registerCommand:(id,fn)=>{commands.set(id,fn);return {dispose(){}}},executeCommand:async(id,...args)=>{executed.push(id);if(commands.has(id))return commands.get(id)(...args)}},
     window:{
       createStatusBarItem:()=>bar={show(){},dispose(){}},
-      createTreeView:()=>({dispose(){}}),
+      createTreeView:id=>{tree=id;return{dispose(){}}},
+      registerWebviewViewProvider:(id,provider)=>{webview={id,provider};return{dispose(){}}},
       createOutputChannel:()=>({appendLine(){},show(){},dispose(){}}),
       showQuickPick:async(items,options)=>{menu={items,options};return items.find(i=>i.action==='atof.showValidation')},
       showErrorMessage:()=>{}
@@ -33,6 +34,7 @@ test('status bar opens the usage menu and its validation console action',async()
     const extension=require('../extension');
     extension.activate({subscriptions,extensionPath:'.',workspaceState:{get(){},update(){}},globalState:{get(){},update(){}}});
     assert.equal(bar.command,'atof.showUsage');
+    assert.equal(webview.id,'atof.controlCenter');assert.equal(tree,'atof.advancedControls');
     await commands.get(bar.command)();
     assert.match(menu.options.title,/ATOF · ON/);
     assert.equal(menu.items[0].label,'Latest estimated reduction: 61.3%');
