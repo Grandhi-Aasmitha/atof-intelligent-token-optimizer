@@ -69,9 +69,10 @@ async function showUsage(status){
 async function controlStatus(status) {
   try {
     const c=await api('/v1/control');
-    await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',Boolean(c.available&&c.settings.enabled&&vscode.workspace.isTrusted&&!vscode.env.remoteName));
-    status.text=c.available?'$(shield) ATOF '+(c.settings.enabled?'ON':'OFF'):'$(warning) ATOF unavailable';
-    const state=effectivePolicy(c);status.tooltip=usageTooltip(state.enabled,await readUsage(),state.label);
+    const state=effectivePolicy(c);
+    await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',Boolean(state.enabled===true&&vscode.workspace.isTrusted&&!vscode.env.remoteName));
+    status.text=state.enabled===null?'$(warning) ATOF '+state.label.toLowerCase():'$(shield) ATOF '+state.label;
+    status.tooltip=usageTooltip(state.enabled,await readUsage(),state.label);
   } catch (_) {
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',false);
     status.text='$(debug-disconnect) ATOF offline';
