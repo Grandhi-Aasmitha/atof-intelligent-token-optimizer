@@ -249,7 +249,7 @@ class Registry:
             db.execute("BEGIN")
             counts = db.execute("""SELECT count(*), min(at) FROM activity""").fetchone()
             windows = {}
-            for name, period in (("five_hours","-5 hours"),("seven_days","-7 days")):
+            for name, period in (("five_hours","-5 hours"),("one_day","-24 hours"),("seven_days","-7 days"),("thirty_days","-30 days")):
                 n, before, after = db.execute("""SELECT count(*),sum(before_tokens),sum(after_tokens)
                     FROM activity WHERE event='candidate_returned'
                     AND typeof(before_tokens)='integer' AND typeof(after_tokens)='integer'
