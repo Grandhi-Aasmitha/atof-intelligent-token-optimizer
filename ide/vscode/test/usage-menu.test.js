@@ -27,15 +27,17 @@ test('status bar opens the usage menu and its validation console action',async()
   const managed=require('../managed-runtime'),originalDiscover=managed.discover;managed.discover=()=>null;
   client.request=async(_origin,route)=>route==='/v1/control'
     ?{available:true,settings:{enabled:true}}
-    :{service:{analytics_enabled:true},history:[]};
+    :{measurement:'retained_universal_mcp_context_estimate',latest:{before:12400,after:4800},windows:{one_day:{saved:7600},thirty_days:{saved:7600}}};
   Module._load=function(name,...args){return name==='vscode'?vscode:originalLoad.call(this,name,...args)};
   try{
     const extension=require('../extension');
     extension.activate({subscriptions,extensionPath:'.',workspaceState:{get(){},update(){}},globalState:{get(){},update(){}}});
     assert.equal(bar.command,'atof.showUsage');
     await commands.get(bar.command)();
-    assert.match(menu.options.title,/Copilot · ON/);
-    assert.deepEqual(menu.items.slice(0,4).map(i=>i.description),['—','—','—','—']);
+    assert.match(menu.options.title,/ATOF · ON/);
+    assert.equal(menu.items[0].label,'Latest estimated reduction: 61.3%');
+    assert.deepEqual(menu.items.slice(1,4).map(i=>i.description),['12,400 tokens','4,800 tokens','7,600']);
+    assert.equal(menu.items.find(i=>i.label==='Last 30 days (retained)').description,'7,600');
     assert.ok(menu.items.some(i=>i.action==='atof.connectUniversal'));
     assert.ok(menu.items.some(i=>i.action==='atof.toggleOptimization'));
     assert.ok(executed.includes('atof.showValidation'));

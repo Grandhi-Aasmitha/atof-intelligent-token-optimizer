@@ -1,6 +1,6 @@
 package dev.atof;
 
-import com.intellij.ide.BrowserUtil;
+import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
@@ -44,6 +44,7 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
         private final JButton trigger=new JButton("ATOF");
         private final Timer timer;
         private Boolean enabled=null;
+        private String policyLabel="UNAVAILABLE";
         private JsonObject usage=null,activity=null;
         private boolean busy=false,disposed=false;
         private JPopupMenu popup;
@@ -62,21 +63,23 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
             if(disposed||busy||project.isDisposed())return;
             busy=true;
             ApplicationManager.getApplication().executeOnPooledThread(()->{
-                Boolean on=null;JsonObject data=null,clientActivity=null;
+                Boolean on=null;String label="UNAVAILABLE";JsonObject data=null,clientActivity=null;
                 try{
-                    if(com.intellij.ide.impl.TrustedProjects.isTrusted(project))ManagedRuntime.ensure(false);
+                    if(!com.intellij.ide.impl.TrustedProjects.isTrusted(project))throw new IllegalStateException("Untrusted project");
+                    ManagedRuntime.ensure(false);
                     AtofClient client=UniversalSetup.client();
-                    var state=set==null?client.control():client.enabled(set);
-                    if(state.get("available").getAsBoolean())on=state.getAsJsonObject("settings").get("enabled").getAsBoolean();
+                    var state=set==null?client.control():ControlState.change(client,set);
+                    ControlState control=ControlState.from(state);label=control.label();
+                    if(!control.locked())on=control.enabled();
                     data=JsonParser.parseString(new LocalTransport(UniversalSetup.origin()).request("/v1/universal/usage","GET",null,Map.of())).getAsJsonObject();
                     if(!"retained_universal_mcp_context_estimate".equals(data.get("measurement").getAsString()))data=null;
                     clientActivity=UniversalSetup.activity(project);
                 }catch(Exception ignored){}
-                Boolean result=on;JsonObject metrics=data,scoped=clientActivity;
+                Boolean result=on;String confirmedLabel=label;JsonObject metrics=data,scoped=clientActivity;
                 ApplicationManager.getApplication().invokeLater(()->{
                     if(disposed||project.isDisposed())return;
-                    busy=false;enabled=result;usage=metrics;activity=scoped;
-                    trigger.setText(enabled==null?"ATOF · offline":enabled?"ATOF · ON":"ATOF · OFF");
+                    busy=false;enabled=result;policyLabel=confirmedLabel;usage=metrics;activity=scoped;
+                    trigger.setText("ATOF · "+policyLabel);
                     if(popup!=null&&popup.isVisible())renderPopup();
                 });
             });
@@ -94,6 +97,14 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
             JLabel label=new JLabel(value);label.setFont(label.getFont().deriveFont(Font.BOLD));row.add(label,BorderLayout.EAST);
             row.setAlignmentX(Component.LEFT_ALIGNMENT);body.add(row);body.add(Box.createVerticalStrut(8));
         }
+        static Long validCount(JsonObject value,String key){
+            try{
+                var v=value.get(key);
+                if(v==null||!v.isJsonPrimitive()||!v.getAsJsonPrimitive().isNumber())return null;
+                long n=v.getAsBigDecimal().longValueExact();
+                return n>=0&&n<=9007199254740991L?n:null;
+            }catch(Exception ignored){return null;}
+        }
         private void renderPopup(){
             if(popup==null)return;
             popup.removeAll();
@@ -101,27 +112,40 @@ public final class UsageWidgetFactory implements StatusBarWidgetFactory {
             panel.setBorder(BorderFactory.createEmptyBorder(12,14,10,14));
             JLabel title=new JLabel("ATOF · Token Optimization");title.setFont(title.getFont().deriveFont(Font.BOLD));
             panel.add(title);panel.add(Box.createVerticalStrut(5));
-            panel.add(new JLabel("GitHub Copilot · "+(enabled==null?"Service unavailable":enabled?"ON":"OFF")));
+            panel.add(new JLabel("Optimization: "+policyLabel));
+            panel.add(Box.createVerticalStrut(8));
+            JButton toggle=new JButton(enabled==null?"Optimization unavailable":enabled?"Turn OFF":"Turn ON");
+            toggle.setEnabled(enabled!=null&&!busy);
+            toggle.addActionListener(e->{popup.setVisible(false);if(enabled!=null)refresh(!enabled);});
+            toggle.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(toggle);
             panel.add(Box.createVerticalStrut(10));panel.add(new JSeparator());panel.add(Box.createVerticalStrut(10));
             JsonObject windows=object(usage,"windows"),latest=object(usage,"latest");
-            addRow(panel,"5-hour estimated savings",count(object(windows,"five_hours"),"saved"));
-            addRow(panel,"7-day estimated savings",count(object(windows,"seven_days"),"saved"));
-            addRow(panel,"Latest context",latest.size()==0?"—":count(latest,"before")+" → "+count(latest,"after"));
-            addRow(panel,"Latest reduction",pct(latest,"reduction_pct"));
-            panel.add(new JLabel("All clients · retained MCP estimates"));
-            panel.add(Box.createVerticalStrut(6));
-            panel.add(new JLabel(CopilotActivity.connection(activity)));
-            panel.add(new JLabel(CopilotActivity.outcome(activity)));
-            panel.add(new JLabel(CopilotActivity.candidate(activity)));
-            panel.add(new JLabel(CopilotActivity.features(activity)));
-            panel.add(new JLabel("Provider limits / credits not available"));
+            Long before=validCount(latest,"before"),after=validCount(latest,"after");
+            boolean valid=before!=null&&after!=null&&after<=before;
+            Long saved=valid?before-after:null;
+            Double percent=valid&&before>0?saved.doubleValue()/before*100:null;
+            JLabel reduction=new JLabel(percent==null?"—":String.format(Locale.US,"%.1f%% reduced",percent));
+            reduction.setFont(reduction.getFont().deriveFont(Font.BOLD,22f));
+            reduction.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(reduction);
+            if(percent!=null){
+                JProgressBar bar=new JProgressBar(0,1000);bar.setValue((int)Math.round(percent*10));
+                bar.setAlignmentX(Component.LEFT_ALIGNMENT);bar.setMaximumSize(new Dimension(360,8));panel.add(bar);
+            }
+            panel.add(Box.createVerticalStrut(10));
+            addRow(panel,"Original tokens (before ATOF)",valid?String.format(Locale.US,"%,d tokens",before):"—");
+            addRow(panel,"Optimized tokens (after ATOF)",valid?String.format(Locale.US,"%,d tokens",after):"—");
+            addRow(panel,"Estimated tokens reduced",valid?String.format(Locale.US,"%,d",saved):"—");
+            addRow(panel,"Last 5 hours (retained)",count(object(windows,"five_hours"),"saved"));
+            addRow(panel,"Last 24 hours (retained)",count(object(windows,"one_day"),"saved"));
+            addRow(panel,"Last 7 days (retained)",count(object(windows,"seven_days"),"saved"));
+            addRow(panel,"Last 30 days (retained)",count(object(windows,"thirty_days"),"saved"));
+            panel.add(new JLabel("All clients · up to 2,000 retained events"));
+            panel.add(new JLabel("Provider savings and model use unverified"));
+            panel.add(new JLabel("Window totals may be partial; retained while OFF"));
             panel.add(Box.createVerticalStrut(8));panel.add(new JSeparator());panel.add(Box.createVerticalStrut(6));
-            JButton manage=new JButton("Manage usage");manage.addActionListener(e->{popup.setVisible(false);try{BrowserUtil.browse(UniversalSetup.client().dashboard().toString());}catch(Exception ignored){}});
-            JButton connect=new JButton("Connect Copilot");connect.addActionListener(e->{popup.setVisible(false);UniversalSetup.connect(project,trigger,()->refresh(null));});
-            JButton toggle=new JButton(enabled==null?"Optimization unavailable":enabled?"Turn OFF":"Turn ON");toggle.setEnabled(enabled!=null&&!busy);
-            toggle.addActionListener(e->{popup.setVisible(false);if(enabled!=null)refresh(!enabled);});
-            JButton guidance=new JButton("Enable automatic retrieval");guidance.addActionListener(e->{popup.setVisible(false);UniversalSetup.guidance(project,trigger,()->refresh(null),true);});
-            for(JButton button:new JButton[]{manage,connect,guidance,toggle}){button.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(button);}
+            JButton controls=new JButton("Open ATOF controls / validation");
+            controls.addActionListener(e->{popup.setVisible(false);var window=ToolWindowManager.getInstance(project).getToolWindow("ATOF");if(window!=null)window.activate(null);});
+            controls.setAlignmentX(Component.LEFT_ALIGNMENT);panel.add(controls);
             popup.add(panel);popup.pack();
         }
     }
