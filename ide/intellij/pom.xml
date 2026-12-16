@@ -1,0 +1,45 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dev.atof</groupId><artifactId>atof-intellij</artifactId><version>0.18.0</version>
+  <properties><maven.compiler.release>21</maven.compiler.release><idea.build.branch>252</idea.build.branch><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><atof.runtime.bundle>${project.basedir}/../../packaging/windows/runtime</atof.runtime.bundle></properties>
+  <dependencies>
+    <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.11.0</version></dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.11.4</version><scope>test</scope></dependency>
+  </dependencies>
+  <build><plugins>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-antrun-plugin</artifactId><version>3.1.0</version>
+      <executions>
+        <execution><id>compile-against-installed-sdk</id><phase>compile</phase><goals><goal>run</goal></goals><configuration><target>
+          <fail unless="idea.home" message="Set -Didea.home to the installed or extracted IntelliJ IDEA SDK directory matching the selected profile"/>
+          <available file="${idea.home}/lib" type="dir" property="sdk.present"/>
+          <fail unless="sdk.present" message="IntelliJ SDK lib directory missing"/>
+          <loadfile property="atof.sdk.build" srcFile="${idea.home}/build.txt"/>
+          <condition property="atof.sdk.matches"><matches string="${atof.sdk.build}" pattern="(?s)^\s*(?:[A-Z]+-)?${idea.build.branch}\..*"/></condition>
+          <fail unless="atof.sdk.matches" message="SDK build must match branch ${idea.build.branch}; select the matching Maven profile."/>
+          <mkdir dir="${project.build.outputDirectory}"/>
+          <javac srcdir="${project.build.sourceDirectory}" destdir="${project.build.outputDirectory}" release="${maven.compiler.release}" encoding="UTF-8" includeantruntime="false">
+            <classpath><fileset dir="${idea.home}/lib" includes="**/*.jar"/><path refid="maven.compile.classpath"/></classpath>
+          </javac>
+        </target></configuration></execution>
+        <execution><id>set-target-compatibility</id><phase>prepare-package</phase><goals><goal>run</goal></goals><configuration><target>
+          <replace file="${project.build.outputDirectory}/META-INF/plugin.xml" token='since-build="252" until-build="252.*"' value='since-build="${idea.build.branch}" until-build="${idea.build.branch}.*"'/>
+        </target></configuration></execution>
+        <execution><id>assemble-plugin</id><phase>package</phase><goals><goal>run</goal></goals><configuration><target>
+          <zip destfile="${project.build.directory}/atof-intellij-${project.version}-plugin.zip">
+            <zipfileset file="${project.build.directory}/${project.build.finalName}.jar" prefix="atof-intellij/lib"/>
+            <zipfileset dir="${project.build.directory}/plugin-dependencies" includes="gson-*.jar" prefix="atof-intellij/lib"/>
+            <zipfileset dir="${atof.runtime.bundle}" includes="**/*" prefix="atof-intellij/runtime/windows-x64"/>
+            <zipfileset dir="${project.basedir}/../../packaging/windows/python-runtime" includes="**/*" prefix="atof-intellij/runtime/windows-python-x64"/>
+          </zip>
+        </target></configuration></execution>
+      </executions>
+    </plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version><executions><execution><id>default-compile</id><phase>none</phase></execution></executions></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>3.8.1</version><executions><execution><id>runtime-libs</id><phase>prepare-package</phase><goals><goal>copy-dependencies</goal></goals><configuration><includeArtifactIds>gson</includeArtifactIds><outputDirectory>${project.build.directory}/plugin-dependencies</outputDirectory></configuration></execution></executions></plugin>
+    <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version></plugin>
+  </plugins></build>
+  <profiles>
+    <profile><id>idea263</id><properties><idea.build.branch>263</idea.build.branch><maven.compiler.release>25</maven.compiler.release></properties></profile>
+  </profiles>
+</project>

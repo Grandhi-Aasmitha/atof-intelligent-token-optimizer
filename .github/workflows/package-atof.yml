@@ -1,0 +1,402 @@
+name: ATOF installable packages
+on:
+  push:
+    branches: [feature/phase-1-foundation, feature/universal-phase-1-consolidation, feature/atof-console-validation]
+    paths:
+      - 'ide/**'
+      - 'src/**'
+      - 'pyproject.toml'
+      - 'README.md'
+      - 'packaging/**'
+      - 'docs/ATOF-team-report.schema.json'
+      - 'docs/PHASE21_IMPORT_INSTRUCTIONS.md'
+      - 'docs/TEAM_EDITION_QUICK_START.md'
+      - 'docs/UNIVERSAL_PHASE_21_SHAREPOINT_REPORTING.md'
+      - 'examples/team-report-sample.json'
+      - 'scripts/package_artifacts.py'
+      - 'scripts/smoke_managed_windows.py'
+      - 'scripts/build_windows_runtime.py'
+      - 'scripts/build_python_runtime.py'
+      - 'scripts/smoke_python_provision.py'
+      - 'scripts/phase16_windows_acceptance.py'
+      - 'scripts/create_phase16_release.py'
+      - 'tests/**'
+      - '.github/workflows/package-atof.yml'
+      - '.github/workflows/intellij-263.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-runtime:
+    name: Common Windows runtime bundle
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install pinned runtime build dependencies
+        run: |
+          python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"
+          python -m pip install --disable-pip-version-check -e .
+      - name: Build standalone runtime and observed integrity metadata
+        run: python scripts/build_windows_runtime.py --output packaging/windows/runtime
+      - name: Build separately approved offline Python bundle
+        run: python scripts/build_python_runtime.py --output packaging/windows/python-runtime
+      - name: Exercise offline Python provisioning in isolated Windows fixture
+        run: python scripts/smoke_python_provision.py packaging/windows/python-runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: packaging/windows/runtime/
+          if-no-files-found: error
+          retention-days: 30
+
+  intellij:
+    name: IntelliJ ZIP
+    runs-on: ubuntu-24.04
+    needs: windows-runtime
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: ide/intellij/pom.xml
+      - name: Download pinned IntelliJ SDK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/atof-idea"
+          curl --fail --location --retry 3 --retry-delay 15 https://download.jetbrains.com/idea/ideaIC-2025.2.tar.gz -o "$RUNNER_TEMP/atof-idea.tar.gz"
+          tar -xzf "$RUNNER_TEMP/atof-idea.tar.gz" -C "$RUNNER_TEMP/atof-idea" --strip-components=1
+          test -d "$RUNNER_TEMP/atof-idea/lib"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: packaging/windows/runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime
+      - name: Test and build plugin with Maven
+        working-directory: ide/intellij
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if mvn --batch-mode --no-transfer-progress -Didea.home="$RUNNER_TEMP/atof-idea" clean verify 2>&1 | tee "$RUNNER_TEMP/atof-maven.log"; then exit 0; fi
+            if [ "$attempt" = 3 ] || ! grep -Eq 'HTTP Status: 429|status code 429|status 429' "$RUNNER_TEMP/atof-maven.log"; then exit 1; fi
+            sleep $((attempt * 30))
+          done
+      - name: Verify IntelliJ 252 target
+        run: python scripts/verify_intellij_target.py 252 65
+      - name: Validate plugin ZIP and stage artifact
+        run: python scripts/package_artifacts.py intellij
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-IntelliJ
+          path: package-out/intellij/
+          if-no-files-found: error
+          retention-days: 30
+
+  intellij-263:
+    name: IntelliJ 263 ZIP
+    runs-on: ubuntu-24.04
+    needs: windows-runtime
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: ide/intellij/pom.xml
+      - name: Download exact IntelliJ 2026.3 SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/atof-idea263"
+          curl --fail --location --retry 3 --retry-delay 10 https://download.jetbrains.com/idea/idea-2026.3.tar.gz -o "$RUNNER_TEMP/idea263.tar.gz"
+          tar -xzf "$RUNNER_TEMP/idea263.tar.gz" -C "$RUNNER_TEMP/atof-idea263" --strip-components=1
+          grep -Eq '^(IU-)?263\.7307\.200[[:space:]]*$' "$RUNNER_TEMP/atof-idea263/build.txt"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: packaging/windows/runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime
+      - name: Compile and test against IntelliJ 263
+        working-directory: ide/intellij
+        run: mvn --batch-mode --no-transfer-progress -Pidea263 -Didea.home="$RUNNER_TEMP/atof-idea263" clean verify
+      - name: Verify IntelliJ 263 target and stage package
+        run: |
+          python scripts/verify_intellij_target.py 263 69
+          python scripts/package_artifacts.py intellij-263
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-IntelliJ-263
+          path: package-out/intellij-263/
+          if-no-files-found: error
+          retention-days: 30
+
+  vscode:
+    name: VS Code VSIX
+    runs-on: ubuntu-24.04
+    needs: windows-runtime
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: ide/vscode/runtime/windows-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: ide/vscode/runtime/windows-python-x64
+      - name: Validate extension
+        working-directory: ide/vscode
+        run: |
+          npm run check
+          npm test
+      - name: Build VSIX with pinned VSCE
+        working-directory: ide/vscode
+        run: npm exec --yes --package=@vscode/vsce@3.9.2 -- vsce package --no-dependencies --out ATOF-VSCode.vsix
+      - name: Validate VSIX and stage artifact
+        run: python scripts/package_artifacts.py vscode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-VSCode
+          path: package-out/vscode/
+          if-no-files-found: error
+          retention-days: 30
+
+  eclipse:
+    name: Eclipse p2 ZIP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build Eclipse repository
+        working-directory: ide/eclipse
+        run: |
+          mvn --version
+          mvn --batch-mode --no-transfer-progress clean verify
+      - name: Validate and archive p2 repository
+        run: python scripts/package_artifacts.py eclipse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Eclipse
+          path: package-out/eclipse/
+          if-no-files-found: error
+          retention-days: 30
+
+  browser:
+    name: Chrome and Edge ZIP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Package permission-free extension
+        run: python scripts/package_artifacts.py browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Browser
+          path: package-out/browser/
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-installer:
+    name: Windows self-contained installer
+    runs-on: windows-2025
+    needs: windows-runtime
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Runtime-Bundle
+          path: packaging/windows/runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: ATOF-Python-Bundle
+          path: packaging/windows/python-runtime
+      - name: Install pinned build tools
+        run: |
+          python -m pip install --disable-pip-version-check "PyInstaller==6.11.1"
+          python -m pip install --disable-pip-version-check -e ".[dev]"
+          choco install innosetup --yes --no-progress
+      - name: Run complete Python regression suite
+        run: python -m pytest -q
+      - name: Smoke standalone runtime entry
+        shell: pwsh
+        run: |
+          $smokeRoot = Join-Path $env:RUNNER_TEMP "atof-runtime-smoke"
+          $runtimeDirectory = Join-Path $smokeRoot "ATOF\runtime"
+          New-Item -ItemType Directory -Force $runtimeDirectory | Out-Null
+          Copy-Item packaging/windows/runtime/* $runtimeDirectory -Recurse -Force
+          $env:LOCALAPPDATA = $smokeRoot
+          $runtime = Resolve-Path (Join-Path $runtimeDirectory "ATOF-Runtime.exe")
+          $originalPath = $env:PATH
+          $started = $false
+          try {
+            $env:PATH = Join-Path $env:WINDIR "System32"
+            & $runtime status
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $hook = & $runtime hook userPromptSubmitted
+            if ($LASTEXITCODE -ne 0 -or $hook -ne "{}") { throw "Frozen hook dispatch failed: $hook" }
+            $help = & $runtime onboard --help
+            if ($LASTEXITCODE -ne 0) { throw "Frozen onboarding help command failed: $help" }
+            & $runtime register --allow-alternate
+            if ($LASTEXITCODE -ne 0) { throw "Runtime registration failed without developer tools on PATH" }
+            $startedRuntime = & $runtime start | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw "Runtime startup failed without developer tools on PATH" }
+            $started = $true
+            $status = Invoke-RestMethod "http://127.0.0.1:$($startedRuntime.config.port)/v1/runtime/status" -TimeoutSec 15
+            if ($status.schema -ne "atof-local-runtime/1") { throw "Runtime health identity failed" }
+            & $runtime stop
+            if ($LASTEXITCODE -ne 0) { throw "Runtime stop failed" }
+            $started = $false
+          } finally {
+            if ($started) { & $runtime stop | Out-Null }
+            $env:PATH = $originalPath
+          }
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe unavailable" }
+          & $iscc /O"package-out\installer" /DAtofVersion="0.18.0" packaging/windows/ATOF.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Validate and stage installer
+        run: python scripts/package_artifacts.py installer
+      - name: Test real installer and lifecycle acceptance
+        shell: pwsh
+        run: |
+          python scripts/phase16_windows_acceptance.py --installer package-out/installer/ATOF-Windows-Setup.exe --report package-out/phase16-acceptance.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Windows-Installer
+          path: |
+            package-out/installer/ATOF-Windows-Setup.exe
+            package-out/phase16-acceptance.json
+          if-no-files-found: error
+          retention-days: 30
+
+  team-edition:
+    name: Assemble verified SharePoint release bundle
+    runs-on: ubuntu-24.04
+    needs: [intellij, intellij-263, vscode, windows-installer]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          path: package-input
+      - name: Assemble and verify all release packages
+        run: |
+          python scripts/create_phase16_release.py `
+            --source package-input `
+            --acceptance package-input/ATOF-Windows-Installer/phase16-acceptance.json `
+            --version "0.18.0"
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Team-Edition
+          path: package-out/ATOF-Team-Edition/
+          if-no-files-found: error
+          retention-days: 30
+
+  core-windows:
+    name: Windows Python engine bundle
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Build engine and dependency wheels
+        run: |
+          python -m pip wheel --only-binary=:all: --wheel-dir package-staging/wheelhouse .
+      - name: Verify offline wheel installation
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP\atof-wheel-test"
+          $python = "$env:RUNNER_TEMP\atof-wheel-test\Scripts\python.exe"
+          & $python -m pip install --no-index --find-links package-staging/wheelhouse atof-intelligent-token-optimizer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -I -c "from atof.api import health; from importlib.resources import files; from atof.registry import FeatureRegistry; from atof.phase11_acceptance import build_report; assert health()['status']=='ok'; assert len(FeatureRegistry().all())==48; assert build_report()['total_features']==48; assert files('atof').joinpath('ui/dashboard.html').is_file(); assert files('atof').joinpath('ui/browser.js').is_file(); print(health())"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package offline Python bundle
+        run: python scripts/package_artifacts.py core
+      - name: Validate installed managed runtime lifecycle on Windows
+        run: python scripts/smoke_managed_windows.py package-out/core/ATOF-Core-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Core-Windows
+          path: package-out/core/
+          if-no-files-found: error
+          retention-days: 30

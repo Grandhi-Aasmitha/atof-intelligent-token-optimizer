@@ -1,0 +1,72 @@
+# Manually queued DEV pilot pipeline. Existing service connection and agent required.
+trigger: none
+pr: none
+parameters:
+- name: mode
+  type: string
+  default: foundation
+  values:
+  - foundation
+  - deploy
+- name: azureServiceConnection
+  type: string
+  default: ATOF-DEV-AZURE
+- name: agentPool
+  type: string
+  default: ATOF-Private-Linux
+- name: releaseDigest
+  type: string
+  default: build
+variables:
+- group: atof-azure-dev
+pool:
+  name: ${{ parameters.agentPool }}
+stages:
+- stage: Validate
+  jobs:
+  - job: Tests
+    steps:
+    - checkout: self
+    - script: python -m pip install -e ".[dev]"
+      displayName: Install ATOF in approved agent environment
+    - script: python -m pytest -q
+      displayName: Regression suite
+    - script: python -m atof.phase13_verify
+      displayName: One-command optimization verification
+- stage: Deploy
+  dependsOn: Validate
+  condition: succeeded()
+  jobs:
+  - deployment: DeployPrivatePilot
+    environment: atof-dev
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+          - script: python -m pip install -e .
+            displayName: Install smoke test client
+          - task: AzureCLI@2
+            displayName: Provision foundation or deploy immutable image
+            inputs:
+              azureSubscription: ${{ parameters.azureServiceConnection }}
+              scriptType: bash
+              scriptLocation: scriptPath
+              scriptPath: deploy/azure/deploy.sh
+              addSpnToEnvironment: false
+              visibleAzLogin: false
+            env:
+              ATOF_DEPLOY_MODE: ${{ parameters.mode }}
+              ATOF_RELEASE_DIGEST: ${{ parameters.releaseDigest }}
+              ATOF_AZURE_RG: $(ATOF_AZURE_RG)
+              ATOF_AZURE_LOCATION: $(ATOF_AZURE_LOCATION)
+              ATOF_ACR_NAME: $(ATOF_ACR_NAME)
+              ATOF_VAULT_NAME: $(ATOF_VAULT_NAME)
+              ATOF_ENV_NAME: $(ATOF_ENV_NAME)
+              ATOF_IDENTITY_NAME: $(ATOF_IDENTITY_NAME)
+              ATOF_SUBNET_ID: $(ATOF_SUBNET_ID)
+              ATOF_VNET_ID: $(ATOF_VNET_ID)
+              ATOF_LOG_WORKSPACE: $(ATOF_LOG_WORKSPACE)
+              ATOF_APP_NAME: $(ATOF_APP_NAME)
+              ATOF_CLIENTS_SECRET_URI: $(ATOF_CLIENTS_SECRET_URI)
+              ATOF_SMOKE_TOKEN: $(ATOF_SMOKE_TOKEN)

@@ -9,11 +9,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import os
 from typing import Any
 
 from pydantic import ValidationError
 from .models import OptimizeRequest
-from .service import optimize
+from .adapters import adapter_for_mcp
 from .agent_capabilities import capabilities, AGENTS
 
 PROTOCOL_VERSION = '2025-06-18'
@@ -36,6 +37,9 @@ REQUEST_SCHEMA = {
         'diff': {'type':'string','description':'Optional complete git diff text'},
         'test_output': {'type':'string','description':'Optional test runner output'},
         'error_output': {'type':'string','description':'Optional exception/diagnostic output'},
+        'context': {'type':'string','description':'Authorized text; identical consecutive lines may be encoded with explicit repeat counts'},
+        'tool_output': {'type':'string','description':'Authorized tool output; identical consecutive lines may be encoded with explicit repeat counts'},
+        'optimization_enabled': {'type':'boolean','description':'False disables transformation'},
         'feature_override': {'type':'string','description':'Optional exact feature ID; cannot override eligibility checks'},
         'max_optimizers': {'type':'integer','minimum':1,'maximum':5},
         'token_budget': {'type':'integer','minimum':64},
@@ -52,7 +56,7 @@ TOOL_DEFS = [
     },
     {
         'name':'atof_analyze',
-        'description':'Inspect supplied source, diff, test and error evidence; report only relevant optimization features without executing.',
+        'description':'Inspect supplied source, diff, test, error, context and tool-output evidence; report only relevant optimization features without executing.',
         'inputSchema': REQUEST_SCHEMA,
     },
     {
@@ -97,7 +101,7 @@ def _call_tool(name: str, arguments: dict, agent: str) -> dict:
     except (ValidationError, TypeError, ValueError):
         return _tool_result({'error':'invalid_optimization_request'}, is_error=True)
     try:
-        response=optimize(validated, transport='mcp_explicit')
+        response=adapter_for_mcp(agent).tool(validated, synthetic=os.getenv('ATOF_MCP_SMOKE_TEST') == '1')
     except Exception:
         return _tool_result({'error':'internal_optimizer_error'},is_error=True)
     return _tool_result(response.model_dump(mode='json', exclude_none=False))

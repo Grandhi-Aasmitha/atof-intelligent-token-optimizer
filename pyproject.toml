@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atof-intelligent-token-optimizer"
-version = "0.8.0"
+version = "0.18.0"
 description = "Capability-aware token optimization platform, phase 8"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.30,<1", "pydantic>=2,<3"]
+dependencies = ["fastapi>=0.110,<1", "uvicorn>=0.30,<1", "pydantic>=2,<3", "httpx>=0.27,<1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "httpx>=0.27,<1"]
@@ -18,12 +18,19 @@ atof-phase1 = "atof.cli:main"
 atof-mcp = "atof.mcp_server:main"
 atof-mcp-setup = "atof.mcp_setup:main"
 atof-benchmark = "atof.benchmark_cli:main"
+atof-universal = "atof.universal_cli:main"
+atof-universal-onboard = "atof.universal_onboard:main"
+atof-runtime = "atof.runtime:main"
+atof-phase11-acceptance = "atof.phase11_acceptance:main"
+atof-enterprise = "atof.enterprise:main"
+atof-verify = "atof.phase13_verify:main"
+atof-cloud-smoke = "atof.cloud_smoke:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-atof = ["catalog/*.json", "ui/*.html"]
+atof = ["catalog/*.json", "ui/*.html", "ui/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

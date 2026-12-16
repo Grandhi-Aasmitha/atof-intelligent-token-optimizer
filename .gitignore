@@ -11,5 +11,25 @@ __pycache__/
 .audit/
 dist/
 build/
+target/
 .coverage
 demo-results/
+
+# Generated local Copilot hook; machine-specific paths and consent.
+.github/hooks/atof-native-local.json
+.idea/
+phase11-out/
+package-out/
+ide/vscode/*.vsix
+ide/vscode/node_modules/
+
+# Enterprise local artifacts and credentials
+phase11-out/
+*.db
+*.pem
+*.key
+.env
+
+# Generated runtime package inputs
+packaging/windows/python-runtime/
+ide/vscode/runtime/

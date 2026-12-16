@@ -3,6 +3,18 @@ on:
   push:
   pull_request:
 jobs:
+  vscode-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate VS Code extension and console evidence
+        working-directory: ide/vscode
+        run: |
+          npm run check
+          npm test
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -11,4 +23,36 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -e ".[dev]"
+      - name: Validate shared foundation inventory
+        run: python -m atof.foundation
       - run: python -m pytest -q
+      - name: Verify cloud candidate and combined launcher
+        run: python -m pytest -q tests/test_cloud_candidate.py
+      - name: Verify Phase 15 smoke checks
+        run: python -m pytest -q tests/test_phase15_cloud_smoke.py
+      - name: Verify Phase 14 scoped cloud API
+        run: python -m pytest -q tests/test_phase14_cloud.py
+      - name: Verify Phase 12 enterprise boundaries
+        run: python -m pytest -q tests/test_enterprise_phase12.py
+      - name: Verify complete Phase 6 feature matrix
+        run: python -m atof.verify_features
+      - name: Verify unforced text feature detection
+        run: python -m atof.detection
+      - name: Print five-feature offline review results
+        run: python -m atof.review_runtime
+
+      - name: Run Phase 13 quick verification
+        run: python -m atof.phase13_verify --output phase13-verification.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Phase13-Verification
+          path: phase13-verification.json
+          if-no-files-found: error
+      - name: Generate Phase 11 acceptance reports
+        run: python -m atof.phase11_acceptance --output-dir phase11-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ATOF-Phase11-Acceptance
+          path: phase11-out/
+          if-no-files-found: error
+          retention-days: 30

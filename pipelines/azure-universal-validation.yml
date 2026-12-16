@@ -1,0 +1,59 @@
+# Azure Pipelines STEPS template, not a self-contained triggered pipeline.
+# Parent orchestration must check out an approved immutable GitLab commit
+# using an authorized service connection/agent before calling this template.
+parameters:
+- name: sourceDirectory
+  type: string
+- name: pythonCommand
+  type: string
+  default: python
+steps:
+- script: |
+    ${{ parameters.pythonCommand }} -m pip install -e ".[dev]"
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Install shared ATOF package
+- script: |
+    ${{ parameters.pythonCommand }} -m pytest -q --junitxml="$(Agent.TempDirectory)/atof-universal-tests.xml"
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  env:
+    ATOF_CONTROL_DB: $(Agent.TempDirectory)/atof-control-$(Build.BuildId).sqlite
+    ATOF_ANALYTICS_DB: $(Agent.TempDirectory)/atof-analytics-$(Build.BuildId).sqlite
+    ATOF_ANALYTICS_ENABLED: '1'
+  displayName: Run full regression and universal MCP tests
+- task: PublishTestResults@2
+  condition: succeededOrFailed()
+  inputs:
+    testResultsFormat: JUnit
+    testResultsFiles: '$(Agent.TempDirectory)/atof-universal-tests.xml'
+    testRunTitle: ATOF Universal Regression
+    failTaskOnFailedTests: true
+- script: |
+    ${{ parameters.pythonCommand }} -m atof.review_runtime
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Five-feature controlled verification (no paid model requests)
+
+- script: |
+    ${{ parameters.pythonCommand }} -m atof.phase11_acceptance --output-dir "$(Agent.TempDirectory)/atof-phase11"
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Generate Phase 11 machine and human reports
+- task: PublishBuildArtifacts@1
+  condition: succeededOrFailed()
+  inputs:
+    PathtoPublish: '$(Agent.TempDirectory)/atof-phase11'
+    ArtifactName: 'atof-phase11-acceptance'
+    publishLocation: Container
+
+- script: |
+    ${{ parameters.pythonCommand }} -m pytest -q tests/test_enterprise_phase12.py
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Validate Phase 12 enterprise pilot boundaries (no deployment)
+
+- script: |
+    ${{ parameters.pythonCommand }} -m pytest -q tests/test_phase14_cloud.py
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Validate Phase 14 scoped cloud API (no deployment)
+
+- script: |
+    ${{ parameters.pythonCommand }} -m pytest -q tests/test_phase15_cloud_smoke.py
+  workingDirectory: ${{ parameters.sourceDirectory }}
+  displayName: Validate Phase 15 smoke checks (no deployment)

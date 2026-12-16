@@ -1,0 +1,41 @@
+name: ATOF Azure deployment validation
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e ".[dev]"
+      - name: Compile infrastructure templates (no Azure login)
+        run: |
+          az bicep install
+          az bicep build --file deploy/azure/foundation.bicep --outfile "$RUNNER_TEMP/foundation.json"
+          az bicep build --file deploy/azure/app.bicep --outfile "$RUNNER_TEMP/app.json"
+          bash -n deploy/azure/deploy.sh
+      - name: Build cloud container
+        run: docker build -f deploy/cloud/Dockerfile -t atof-cloud:ci .
+      - name: Smoke test real local container over loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ATOF_SMOKE_TOKEN=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+          echo "::add-mask::$ATOF_SMOKE_TOKEN"
+          export ATOF_CLOUD_CLIENTS_JSON=$(python -c 'import os,hashlib,time,json; print(json.dumps([dict(id="ci",sha256=hashlib.sha256(os.environ["ATOF_SMOKE_TOKEN"].encode()).hexdigest(),scopes=["read","optimize","compare"],expires_at=int(time.time())+600)]))')
+          trap 'docker rm -f atof-cloud-ci >/dev/null 2>&1 || true' EXIT
+          docker run -d --name atof-cloud-ci -e ATOF_CLOUD_CLIENTS_JSON -p 127.0.0.1:18082:8080 atof-cloud:ci
+          python -m atof.cloud_smoke --url http://127.0.0.1:18082 --allow-loopback-http --wait 20 | tee "$RUNNER_TEMP/cloud-smoke.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ATOF-Azure-validation
+          path: |
+            ${{ runner.temp }}/foundation.json
+            ${{ runner.temp }}/app.json
+            ${{ runner.temp }}/cloud-smoke.json

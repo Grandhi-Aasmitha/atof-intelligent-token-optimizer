@@ -1,23 +1,115 @@
 {
   "name": "atof-selection-optimizer",
-  "displayName": "ATOF Selection Optimizer",
-  "description": "Explicit local optimization of selected code and diagnostic text",
-  "version": "0.7.0",
+  "displayName": "ATOF Control Center",
+  "description": "Shared local optimization controls and approved VS Code model and MCP integrations",
+  "version": "0.18.0",
   "publisher": "atof-local",
   "private": true,
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.105.0"
   },
   "main": "./extension.js",
   "contributes": {
     "commands": [
       {
-        "command": "atof.optimizeSelection",
-        "title": "ATOF: Optimize Selection"
+        "command": "atof.toggleOptimization",
+        "title": "ATOF: Toggle Optimization"
       },
       {
-        "command": "atof.openDashboard",
-        "title": "ATOF: Open Dashboard"
+        "command": "atof.askAI",
+        "title": "ATOF: Ask AI with ATOF"
+      },
+      {
+        "command": "atof.optimizeSelection",
+        "title": "ATOF: Optimize Selection (Local Candidate Only)"
+      },
+      {
+        "command": "atof.configureCopilot",
+        "title": "ATOF: Configure Optional Copilot MCP"
+      },
+      {
+        "command": "atof.disableCopilot",
+        "title": "ATOF: Remove Extension-Provided Copilot MCP"
+      },
+      {
+        "command": "atof.configureNative",
+        "title": "ATOF: Enable Automatic Copilot Optimization"
+      },
+      {
+        "command": "atof.nativeDiagnostics",
+        "title": "ATOF: Native Integration Diagnostics"
+      },
+      {
+        "command": "atof.connectUniversal",
+        "title": "ATOF: Connect Copilot (One-Time Setup)"
+      },
+      {
+        "command": "atof.connectCodex",
+        "title": "ATOF: Connect Codex (Local MCP)"
+      },
+      {
+        "command": "atof.connectClaudeCode",
+        "title": "ATOF: Connect Claude Code (Local MCP)"
+      },
+      {
+        "command": "atof.disconnectAgent",
+        "title": "ATOF: Disconnect Codex or Claude Code"
+      },
+      {
+        "command": "atof.universalDiagnostics",
+        "title": "ATOF: Universal Connection Diagnostics"
+      },
+      {
+        "command": "atof.showUsage",
+        "title": "ATOF: Show Usage Summary"
+      },
+      {
+        "command": "atof.startRuntime",
+        "title": "ATOF: Start or Resume Runtime"
+      },
+      {
+        "command": "atof.updateRuntime",
+        "title": "ATOF: Check for Runtime Updates"
+      },
+      {
+        "command": "atof.verify",
+        "title": "ATOF: Verify ATOF"
+      },
+      {
+        "command": "atof.diagnostics",
+        "title": "ATOF: View Diagnostics"
+      },
+      {
+        "command": "atof.removeIntegration",
+        "title": "ATOF: Disconnect Copilot Integration"
+      },
+      {
+        "command": "atof.removeNative",
+        "title": "ATOF: Remove Automatic Copilot Hooks"
+      },
+      {
+        "command": "atof.cloudSelection",
+        "title": "ATOF: Optimize Selection (Cloud Candidate)"
+      },
+      {
+        "command": "atof.clearCloudCredential",
+        "title": "ATOF: Forget Cloud Credential"
+      },
+      {
+        "command": "atof.setupApprovedPython",
+        "title": "ATOF: Set Up Approved Python Runtime"
+      },
+      {
+        "command": "atof.showValidation",
+        "title": "ATOF: Open Validation Console"
+      },
+      {
+        "command": "atof.validateLocal",
+        "title": "ATOF: Validate Optimization Locally (Synthetic)"
+      },
+      {
+        "command": "atof.validateCopilot",
+        "title": "ATOF: Validate Copilot Dispatch (Synthetic)"
       }
     ],
     "configuration": {
@@ -25,27 +117,147 @@
       "properties": {
         "atof.apiUrl": {
           "type": "string",
-          "default": "http://127.0.0.1:8080"
+          "default": "http://127.0.0.1:8080",
+          "scope": "machine",
+          "description": "Local ATOF service origin; HTTP loopback only."
         },
         "atof.tokenBudget": {
           "type": "integer",
           "default": 1600,
-          "minimum": 64
+          "minimum": 64,
+          "scope": "machine"
+        },
+        "atof.cloudUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Approved HTTPS cloud candidate service origin; separate from local MCP."
+        },
+        "atof.notificationsEnabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show notifications for new eligible local optimization reports."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "atof-control-center",
+          "title": "ATOF",
+          "icon": "resources/atof.svg"
+        }
+      ]
+    },
+    "views": {
+      "atof-control-center": [
+        {
+          "id": "atof.controlCenter",
+          "name": "Control Center"
+        }
+      ]
     },
     "menus": {
       "editor/context": [
         {
-          "command": "atof.optimizeSelection",
+          "command": "atof.askAI",
           "when": "editorHasSelection",
           "group": "navigation@50"
         }
       ]
-    }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "atof.localMcp",
+        "label": "ATOF (optional Copilot MCP)"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "atof_read_context",
+        "displayName": "ATOF: Read optimized source",
+        "toolReferenceName": "atofContext",
+        "canBeReferencedInPrompt": true,
+        "when": "atof.optimizationEnabled && isWorkspaceTrusted && !atof.universalConfigured",
+        "userDescription": "Read and optimize authorized source files or a saved diagnostic artifact.",
+        "modelDescription": "For read-only code explanations, dependency and repository questions, saved build/error/test logs or saved diffs, prefer this tool before reading full evidence. Discover relevant paths with normal authorized workspace search; pass up to eight source paths or one saved artifact and the actual task. Never use for edits or exact full-file reviews. If insufficient, use ordinary authorized tools.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "task"
+          ],
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "Actual narrow task including target symbol"
+            },
+            "path": {
+              "type": "string",
+              "description": "Source file path relative to the single trusted local workspace"
+            },
+            "paths": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "string"
+              },
+              "description": "Relevant workspace-relative paths discovered using authorized search"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "source",
+                "error_output",
+                "test_output",
+                "diff"
+              ],
+              "description": "Saved evidence type; default source"
+            }
+          }
+        }
+      }
+    ],
+    "chatInstructions": [
+      {
+        "path": "./agents/atof.instructions.md",
+        "when": "atof.optimizationEnabled && isWorkspaceTrusted && !atof.universalConfigured"
+      }
+    ],
+    "chatAgents": [
+      {
+        "path": "./agents/atof.agent.md"
+      }
+    ]
   },
   "scripts": {
-    "check": "node --check extension.js"
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check console-validation.js",
+    "test": "node --test test/*.test.js",
+    "package": "vsce package --no-dependencies"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Grandhi-Aasmitha/atof-intelligent-token-optimizer.git",
+    "directory": "ide/vscode"
+  }
 }
