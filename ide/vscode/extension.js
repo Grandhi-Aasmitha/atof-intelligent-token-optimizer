@@ -10,7 +10,7 @@ const native=require('./native-setup');
 const universal=require('./universal-setup');
 const managed=require('./managed-runtime');
 const {createProvider}=require('./control-center');
-const {summary:usageSummary}=require('./usage-summary');
+const {compactUsage:usageSummary}=require('./usage-summary');
 const {claim:claimNotification}=require('./notification-dedupe');
 const config=()=>vscode.workspace.getConfiguration('atof');
 // The old default was http://127.0.0.1:8081. The new wizard saves the selected port.
@@ -23,35 +23,47 @@ function trustedLocal() {
 function safeError(message) { vscode.window.showErrorMessage('ATOF: '+message); }
 let validationOutput;
 function emitValidation(report,show=false){if(validationOutput){validationOutput.appendLine(JSON.stringify(report,null,2));if(show)validationOutput.show(true);}}
-async function readUsage(){try{return usageSummary(await api('/v1/dashboard/state'))}catch(_){return usageSummary(null)}}
-function usageTooltip(enabled,s){
+function effectivePolicy(raw){
+  if(raw?.available!==true||typeof raw.settings?.enabled!=='boolean')return {enabled:null,label:'UNAVAILABLE'};
+  if(raw.enterprise_policy?.managed===true&&raw.enterprise_policy.enabled!==true)return {enabled:null,label:'BLOCKED'};
+  return {enabled:raw.settings.enabled,label:raw.settings.enabled?'ON':'OFF'};
+}
+async function readUsage(){try{trustedLocal();return usageSummary(await api('/v1/universal/usage'))}catch(_){return usageSummary(null)}}
+function usageTooltip(enabled,s,label){
   const md=new vscode.MarkdownString();
-  md.isTrusted={enabledCommands:['atof.showValidation','atof.connectUniversal','atof.toggleOptimization']};
+  md.isTrusted={enabledCommands:['atof.showValidation','atof.connectUniversal','atof.toggleOptimization','atof.showUsage']};
   md.appendMarkdown('**ATOF · Token Optimization**\n\n');
-  md.appendText('GitHub Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'));
+  md.appendText('Local engine · '+(label||(enabled===null?'Service unavailable':enabled?'ON':'OFF'))+' · agent delivery verified separately');
   md.appendMarkdown('\n\n---\n\n');
-  md.appendText('5-hour estimated savings: '+s.five+'\n7-day estimated savings: '+s.week+'\nLatest context: '+s.latest+'\nLatest reduction: '+s.reduction);
+  md.appendMarkdown('**Latest estimated context reduction: '+s.reduction+'**\n\n');
+  md.appendText(s.progress);
+  md.appendMarkdown('\n\n');
+  md.appendText('Original tokens (before ATOF): '+s.before+' tokens\nOptimized tokens (after ATOF): '+s.after+' tokens\nEstimated tokens reduced: '+s.saved+'\nLast 5 hours (retained): '+s.five+'\nLast 24 hours (retained): '+s.day+'\nLast 7 days (retained): '+s.week+'\nLast 30 days (retained): '+s.month);
   md.appendMarkdown('\n\n---\n\n');
   md.appendText(s.note);
-  md.appendMarkdown('\n\n[Validation console](command:atof.showValidation)  ·  [Connect Copilot](command:atof.connectUniversal)');
+  md.appendMarkdown('\n\n[Usage](command:atof.showUsage) · [Validation console](command:atof.showValidation)');
   if(enabled!==null)md.appendMarkdown('  ·  [Turn '+(enabled?'OFF':'ON')+'](command:atof.toggleOptimization)');
   return md;
 }
 async function showUsage(status){
   const s=await readUsage();
-  let enabled=null;try{const c=await api('/v1/control');if(c.available)enabled=c.settings.enabled}catch(_){}
+  let enabled=null,label='Service unavailable';try{const c=await api('/v1/control');const state=effectivePolicy(c);enabled=state.enabled;label=state.label;}catch(_){}
   const items=[
-    {label:'5-hour estimated savings',description:s.five},
-    {label:'7-day estimated savings',description:s.week},
-    {label:'Latest context',description:s.latest},
-    {label:'Latest reduction',description:s.reduction},
+    {label:'Latest estimated reduction: '+s.reduction,description:s.progress},
+    {label:'Original tokens (before ATOF)',description:s.before+' tokens'},
+    {label:'Optimized tokens (after ATOF)',description:s.after+' tokens'},
+    {label:'Estimated tokens reduced',description:s.saved},
+    {label:'Last 5 hours (retained)',description:s.five},
+    {label:'Last 24 hours (retained)',description:s.day},
+    {label:'Last 7 days (retained)',description:s.week},
+    {label:'Last 30 days (retained)',description:s.month},
     {label:'Actions',kind:vscode.QuickPickItemKind.Separator},
     {label:'$(output) Open validation console',action:'atof.showValidation'},
     {label:'$(plug) Connect Copilot',action:'atof.connectUniversal'},
     {label:'$(zap) Enable automatic optimization',action:'atof.configureNative'}
   ];
   if(enabled!==null)items.push({label:'$(shield) Turn '+(enabled?'OFF':'ON'),action:'atof.toggleOptimization'});
-  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · Copilot · '+(enabled===null?'Service unavailable':enabled?'ON':'OFF'),placeHolder:s.note});
+  const picked=await vscode.window.showQuickPick(items,{title:'ATOF · '+label,placeHolder:s.note});
   if(picked?.action)await vscode.commands.executeCommand(picked.action);
 }
 async function controlStatus(status) {
@@ -59,7 +71,7 @@ async function controlStatus(status) {
     const c=await api('/v1/control');
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',Boolean(c.available&&c.settings.enabled&&vscode.workspace.isTrusted&&!vscode.env.remoteName));
     status.text=c.available?'$(shield) ATOF '+(c.settings.enabled?'ON':'OFF'):'$(warning) ATOF unavailable';
-    status.tooltip=usageTooltip(c.available?c.settings.enabled:null,await readUsage());
+    const state=effectivePolicy(c);status.tooltip=usageTooltip(state.enabled,await readUsage(),state.label);
   } catch (_) {
     await vscode.commands.executeCommand('setContext','atof.optimizationEnabled',false);
     status.text='$(debug-disconnect) ATOF offline';
@@ -70,9 +82,9 @@ async function toggle(status) {
   try {
     trustedLocal();
     const c=await api('/v1/control');
-    if(!c.available) throw Error('Settings unavailable');
+    if(effectivePolicy(c).enabled===null) throw Error('Settings unavailable or blocked');
     const updated=await api('/v1/control/enabled','PUT',{enabled:!c.settings.enabled},{'X-ATOF-Control':'1'});
-    if(!updated.available) throw Error('Change unconfirmed');
+    if(effectivePolicy(updated).enabled!==!c.settings.enabled) throw Error('Change unconfirmed');
     await controlStatus(status);
     vscode.window.showInformationMessage('ATOF '+(updated.settings.enabled?'enabled':'disabled')+' for supported request paths.');
   } catch (_) { safeError('Could not change policy. Start ATOF and check the Control Center.'); }
@@ -169,6 +181,7 @@ async function cloudSelection(ctx){
   }catch(_){safeError('Cloud candidate unavailable. Check approved HTTPS origin and credential; original was not changed.');}
 }
 function activate(ctx) {
+  require('./update-notifier').activate(vscode,ctx);
   const status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,90);
   status.command='atof.showUsage';status.text='$(shield) ATOF';status.show();
   ctx.subscriptions.push(status);
