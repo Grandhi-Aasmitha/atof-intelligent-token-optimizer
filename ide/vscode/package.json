@@ -110,6 +110,18 @@
       {
         "command": "atof.validateCopilot",
         "title": "ATOF: Validate Copilot Dispatch (Synthetic)"
+      },
+      {
+        "command": "atof.checkForUpdates",
+        "title": "ATOF: Check for Updates"
+      },
+      {
+        "command": "atof.setReleaseCredential",
+        "title": "ATOF: Set GitLab Release Credential"
+      },
+      {
+        "command": "atof.clearReleaseCredential",
+        "title": "ATOF: Clear GitLab Release Credential"
       }
     ],
     "configuration": {
@@ -138,6 +150,12 @@
           "default": true,
           "scope": "window",
           "description": "Show notifications for new eligible local optimization reports."
+        },
+        "atof.releasePublicKey": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Pinned Ed25519 public key used to verify signed ATOF release metadata. Obtain the key from ATOF IT through a trusted channel."
         }
       }
     },
@@ -233,7 +251,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check console-validation.js",
+    "check": "node --check extension.js && node --check client.js && node --check owned.js && node --check chat-tool.js && node --check native-setup.js && node --check universal-setup.js && node --check usage-summary.js && node --check managed-runtime.js && node --check control-center.js && node --check notification-dedupe.js && node --check cloud-client.js && node --check approved-python.js && node --check console-validation.js && node --check release-updater.js && node --check update-notifier.js",
     "test": "node --test test/*.test.js",
     "package": "vsce package --no-dependencies"
   },
